@@ -1,9 +1,10 @@
 // The neighbours' GeoJSON beside the house (`site.context`, #406), as the editor makes and reads it (#794). Pure:
 // no page and no network. Nothing here puts a coordinate in a message.
 import { contextBuildings, type SiteGeo } from '../core/geo.ts';
+import { changedByHand, type Collection } from '../core/neighbour-merge.ts';
 import { safeRelativePath } from '../io/project-deps.ts';
 
-export interface Collection { type: 'FeatureCollection'; features: unknown[]; attribution?: string; source?: string }
+export type { Collection } from '../core/neighbour-merge.ts';
 
 /** `<house>.context.geojson`, the name `geo fetch-context` gives it. */
 export function contextName(houseFile: string): string {
@@ -22,11 +23,11 @@ export function originOf(file: unknown): 'osm' | 'lm' | 'other' {
 }
 
 /** Whether a file is still as fetching from OpenStreetMap leaves it: one line of JSON, every outline with its way
- *  number and no other words than fetching writes. Anything else may be somebody's work, and is not replaced unsaid. */
+ *  number and no other words than fetching writes, and looking as it did when it came (#894). Anything else may be somebody's work, and is not replaced unsaid. */
 export function asFetched(text: string): boolean {
   try {
     const f = JSON.parse(text);
-    if (originOf(f) !== 'osm' || f.source !== undefined || JSON.stringify(f) !== text.trimEnd() || !Array.isArray(f.features)) return false;
+    if (originOf(f) !== 'osm' || f.source !== undefined || JSON.stringify(f) !== text.trimEnd() || !Array.isArray(f.features) || changedByHand(f)) return false;
     const known = new Set(['osm_id', 'building', 'height', 'building:levels']);
     return f.features.every((x: any) => x?.properties?.osm_id !== undefined && Object.keys(x.properties).every((k) => known.has(k)));
   } catch { return false; }
@@ -43,7 +44,7 @@ export function merged(files: readonly Collection[]): Collection {
 
 /** How many of them are drawn as neighbours: as the viewer counts, so the house's own buildings (their middle on the
  *  plot) are not among them. Throws for what is no GeoJSON. */
-export const neighbourCount = (file: unknown, geo: SiteGeo, plot?: readonly number[]): number => contextBuildings(file, geo, { plot }).length;
+export const neighbourCount = (file: unknown, geo: SiteGeo, plot?: readonly number[], radius?: number): number => contextBuildings(file, geo, { plot, radius }).length;
 
 // The file may change under the same name, so what is drawn from it is told.
 let changes = 0;

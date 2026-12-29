@@ -4,7 +4,7 @@
 // a question with a field gets typed into it (null: Cancel). Works across page loads.
 import type { Page } from 'playwright-core';
 
-export type Ask = { answer: boolean; text: string | null; asked: string[]; last: () => string;
+export type Ask = { answer: boolean; text: string | null; /** what is clicked in the question first: a choice in it */ pick?: string; asked: string[]; last: () => string;
   /** Waits until `n` questions have been asked and answered (the dialog is gone). */ until: (n: number) => Promise<void> };
 
 export async function answerAsks(page: Page, answer = true): Promise<Ask> {
@@ -13,7 +13,7 @@ export async function answerAsks(page: Page, answer = true): Promise<Ask> {
       for (let i = 0; i < 300 && ask.asked.length < n; i++) await new Promise((r) => setTimeout(r, 20));
       await page.waitForFunction(() => !document.querySelector('dialog[data-ask-dialog]'));
     } };
-  await page.exposeFunction('__askAnswer', () => ({ answer: ask.answer, text: ask.text }));
+  await page.exposeFunction('__askAnswer', () => ({ answer: ask.answer, text: ask.text, pick: ask.pick }));
   await page.exposeFunction('__askLog', (m: string) => { ask.asked.push(m); });
   const install = () => {
     const w = window as any;
@@ -26,6 +26,7 @@ export async function answerAsks(page: Page, answer = true): Promise<Ask> {
       const a = await w.__askAnswer();
       w.__askLog(message);
       if (input && a.text !== null) input.value = a.text;
+      if (a.pick) d.querySelector<HTMLElement>(a.pick)?.click();
       d.querySelector<HTMLButtonElement>(`[data-ask=${a.answer && (!input || a.text !== null || input.value) ? 'ok' : 'cancel'}]`)!.click();
     };
     new MutationObserver((list) => {

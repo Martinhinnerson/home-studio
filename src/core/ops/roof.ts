@@ -11,9 +11,10 @@
 // keeps them: on its roof level (src/core/roof-level.ts), else in site.roofs (until `home-studio migrate`).
 // The old single `site.roof` becomes a one-roof `site.roofs` on the first roof command.
 import { gambrelOf } from '../../geom/gambrel.ts';
+import { slopeOf, slopeProfile } from '../../geom/dormer.ts';
 import type { HouseDocument } from '../document.ts';
 import { normalize } from '../normalize.ts';
-import type { Floor, House, Rect, Roof } from '../spec.ts';
+import type { Floor, House, Rect, Roof, Side } from '../spec.ts';
 import { parseLength } from '../units.ts';
 import { OpError, parseWallRef } from '../edit-ops.ts';
 import { buildRoofs } from '../../geom/roof.ts';
@@ -24,6 +25,7 @@ import type { FloorBuild } from '../../geom/scene.ts';
 import { leanSide, leansOn } from '../lean-to.ts';
 import { rawRoofs, roofLevelIndex, roofsPath, roofSrcPrefix } from '../roof-level.ts';
 import { moveRoofsToLevel } from '../../migrate/roof-level.ts';
+import { floorIdProblem } from '../stable-ids.ts';
 
 export const ROOF_TYPES = ['gable', 'hip', 'shed', 'flat', 'gambrel'] as const;
 export type RoofType = typeof ROOF_TYPES[number];
@@ -556,7 +558,9 @@ export function addDormer(doc: HouseDocument, c: RoofCommand, aliases: Aliases =
 function smallerDormer(doc: HouseDocument, i: number, k: number, entry: Record<string, unknown>, roof: Roof, info: RoofInfo): Record<string, unknown> | null {
   const slope = Math.tan((roof.pitch * Math.PI) / 180), tp = 0.12 / Math.cos((roof.pitch * Math.PI) / 180);
   const setback = typeof entry.setback === 'number' ? entry.setback : 0.5;
-  const front = info.eave + setback * slope + tp;          // the roof's top at the dormer's front
+  // the roof's top at the dormer's front (on a gambrel's steep slope, or past its break: #877)
+  const prof = roof.type === 'gambrel' ? slopeProfile(roof, slopeOf(roof, info.axis, info.rect, entry.side as Side).span, 0.12) : null;
+  const front = prof ? info.eave + prof.top(setback) : info.eave + setback * slope + tp;
   const path = roofPathOf(doc, i, 'dormers', k);
   for (const rise of [1.2, 1.0, 0.8, 0.6]) {
     for (const width of [1.6, 1.2, 1.0, 0.8]) {
@@ -610,6 +614,8 @@ export function roofLevel(doc: HouseDocument, c: RoofCommand): Record<string, un
   const raw = doc.raw();
   if (!Array.isArray(raw?.floors) || !raw.floors.length) fail('add a floor first', 'floor');
   if (c.id !== undefined && (typeof c.id !== 'string' || !c.id || raw.floors.some((f: any) => String(f?.id) === c.id))) fail('id is a new level id: no floor has it', 'id');
+  const reserved = typeof c.id === 'string' ? floorIdProblem(c.id) : null;
+  if (reserved) fail(reserved, 'id');
   const r = moveRoofsToLevel(doc, { create: true, id: c.id as string | undefined });
   return { roofLevel: r.id, moved: r.moved, created: r.created };
 }

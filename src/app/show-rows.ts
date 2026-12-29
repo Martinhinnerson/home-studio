@@ -3,7 +3,7 @@
 import { missingFor, type Needs } from './command-go.ts';
 import { msg } from './i18n.ts';
 
-export const SHOW_ROWS = ['whole', 'roof', 'auto', 'xray', 'walls-hidden', 'below', 'plot', 'map', 'neighbours', 'christmas', 'realistic', 'drawing', 'layers', 'lens', 'grid'] as const;
+export const SHOW_ROWS = ['whole', 'roof', 'auto', 'xray', 'walls-hidden', 'below', 'plot', 'map', 'neighbours', 'distance', 'christmas', 'realistic', 'drawing', 'layers', 'lens', 'grid'] as const;
 export type ShowRow = (typeof SHOW_ROWS)[number];
 
 export interface ShowState {
@@ -75,6 +75,9 @@ export function rowNow(row: ShowRow, s: ShowState): RowNow {
     case 'xray': return at({ view: 'floor' }) ?? {};
     case 'walls-hidden': return at({ level: 'floor' }) ?? {};
     case 'below': return at({ level: 'floor', view: 'floor' }, msg('Always shown here')) ?? {};
+    // the land and the water are round every house, also one with no place on the map (#894)
+    case 'distance':
+      return s.mode === 'plan' && !s.site ? { why: msg('3D or the whole plot'), needs: { view: 'floor' } } : s.mode !== 'plan' && !outside && !s.showContext ? { why: msg('Turn on the garden first') } : {};
     case 'map': case 'neighbours': case 'christmas': {
       if (row !== 'christmas' && s.liningUp) return { why: msg('Shown while you line up with the map') };
       if (row === 'christmas' && !s.christmas) return { why: msg('From Advent to 13 January') };

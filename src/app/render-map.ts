@@ -4,6 +4,7 @@
 // The ground can be a street map (OpenStreetMap), an aerial photo (Esri World Imagery) or, in Sweden, Lantmäteriet's
 // orthophoto through the dev server, which adds the owner's credentials (src/app/map-lm-api.ts, #692), or any tile address.
 import type { House } from '../core/spec.ts';
+import { aroundDistance } from '../viewer/around.ts';
 import type { MountOptions } from '../viewer/contract.ts';
 import { h } from './panel.ts';
 import { t } from './i18n.ts';
@@ -16,7 +17,7 @@ export const ESRI_TERMS = 'https://www.esri.com/en-us/legal/terms/full-master-ag
 export const LM_TILES = 'api/map/lm/{z}/{x}/{y}';
 /** Each service's credit, as it asks to be named wherever its tiles are shown (Render, and an underlay from a map). */
 export const MAP_CREDITS = { osm: '© OpenStreetMap contributors', esri: 'Powered by Esri · Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community', lm: '© Lantmäteriet' } as const;
-const KEY = 'home-studio:map', TILES_KEY = 'home-studio:map-tiles', SOURCE_KEY = 'home-studio:map-source', NEIGHBOURS_KEY = 'home-studio:map-neighbours', OK_KEY = 'home-studio:map-agreed', CHRISTMAS_KEY = 'home-studio:christmas';
+const KEY = 'home-studio:map', TILES_KEY = 'home-studio:map-tiles', SOURCE_KEY = 'home-studio:map-source', NEIGHBOURS_KEY = 'home-studio:map-neighbours', OK_KEY = 'home-studio:map-agreed', CHRISTMAS_KEY = 'home-studio:christmas', DISTANCE_KEY = 'home-studio:around-distance';
 export type MapSource = 'osm' | 'esri' | 'lm' | 'custom';
 const SOURCES: readonly MapSource[] = ['osm', 'esri', 'lm', 'custom'];
 
@@ -42,6 +43,8 @@ const choice = {
   /** The services whose note has been answered yes, one per line. */
   agreed: new Set((read(OK_KEY) ?? '').split('\n').filter(Boolean)),
   christmas: read(CHRISTMAS_KEY) === 'on',
+  /** How far round the plot it is all drawn (m, #894); null: each as far as it usually is. */
+  distance: aroundDistance(read(DISTANCE_KEY)),
 };
 {
   const s = read(SOURCE_KEY) as MapSource | null;
@@ -60,15 +63,16 @@ export const groundHeld = (): boolean => held;
 export function holdGround(on: boolean): void { if (on !== held) { held = on; changed(); } }
 
 /** The part of the viewer's mount options these choices make. No `map` key at all while the map is off. */
-export function surroundingsOptions(house: House | undefined): { map?: { tiles: string; attribution: string }; neighbours?: false; decorations?: NonNullable<MountOptions['features']>['decorations'] } {
+export function surroundingsOptions(house: House | undefined): { map?: { tiles: string; attribution: string }; neighbours?: false; around?: number; decorations?: NonNullable<MountOptions['features']>['decorations'] } {
   return {
+    ...(choice.distance !== null && { around: choice.distance }),
     ...(mapOn() && !held && house?.site.geo && { map: { tiles: tilesOf(choice.source), attribution: '' } }),     // Render writes the credit itself
     ...((!choice.neighbours || held) && { neighbours: false as const }),
     ...(choice.christmas && { decorations: { advent_stars: true, advent_candles: true, wreath: true, eave_lights: true } }),
   };
 }
 /** Changes when the view must be mounted again. The neighbours are not in it: they switch in the view that is shown (#691). */
-export const surroundingsKey = (): string => `${mapOn() ? tilesOf(choice.source) : ''}|${choice.christmas}`;
+export const surroundingsKey = (): string => `${mapOn() ? tilesOf(choice.source) : ''}|${choice.christmas}|${choice.distance ?? ''}`;
 
 const link = (href: string, text: string) => h('a', { href, target: '_blank', rel: 'noreferrer' }, text);
 /** The map's credit, over the view: Render's panel would cover the viewer's own corner. */
@@ -140,8 +144,8 @@ const changed = () => { for (const f of [...listeners]) f(); };
 
 /** The choices as they are: the ground shown (null: none, or its note not yet answered), the source picked for it,
  *  the neighbours and the decorations. */
-export function surroundChoice(): { ground: MapSource | null; source: MapSource; neighbours: boolean; christmas: boolean } {
-  return { ground: mapOn() ? choice.source : null, source: choice.source, neighbours: choice.neighbours, christmas: choice.christmas };
+export function surroundChoice(): { ground: MapSource | null; source: MapSource; neighbours: boolean; christmas: boolean; distance: number | null } {
+  return { ground: mapOn() ? choice.source : null, source: choice.source, neighbours: choice.neighbours, christmas: choice.christmas, distance: choice.distance };
 }
 /** Show a ground (after its service's note, once per service) or none. `done` says whether it was taken. */
 export function setGround(source: MapSource | null, done: (ok: boolean) => void = () => {}, parent?: HTMLElement): void {
@@ -153,6 +157,12 @@ export function setGround(source: MapSource | null, done: (ok: boolean) => void 
   }, parent);
 }
 export function setNeighboursShown(on: boolean): void { choice.neighbours = on; write(NEIGHBOURS_KEY, on ? null : 'off'); changed(); }
+/** How far round the plot all of it is drawn (#894), in this browser as the other choices; null: as far as usual. */
+export function setAroundDistance(metres: number | null): void {
+  choice.distance = aroundDistance(metres);
+  write(DISTANCE_KEY, choice.distance === null ? null : String(choice.distance));
+  changed();
+}
 export function setChristmas(on: boolean): void { choice.christmas = on; write(CHRISTMAS_KEY, on ? 'on' : null); changed(); }
 /** Whether a day is in the decorations' season: from the first Sunday of Advent to 13 January, as the viewer's. */
 export function christmasSeason(d: Date = new Date()): boolean {
@@ -168,6 +178,8 @@ export interface SurroundingsHost {
   neighbours(on: boolean): void;
   /** Go to House ▸ Place on map. */
   place(): void;
+  /** The row "How far round the house" (around-distance.ts, #894). */
+  distance?(): HTMLElement;
 }
 
 /** `christmas: false`: without the decorations, which only Render shows (the Realistic panel, #415). */
@@ -191,6 +203,7 @@ export function surroundingsSection(host: SurroundingsHost, show: { christmas?: 
     const n = check(t('Neighbouring buildings'), 'neighbours', choice.neighbours);
     n.onchange = () => { choice.neighbours = n.checked; write(NEIGHBOURS_KEY, n.checked ? null : 'off'); host.neighbours(n.checked); changed(); };
   }
+  if (host.distance) el.append(host.distance());
   if (show.christmas !== false) {
     const xmas = check(t('Christmas decorations'), 'christmas', choice.christmas);
     xmas.onchange = () => { choice.christmas = xmas.checked; write(CHRISTMAS_KEY, xmas.checked ? 'on' : null); host.changed(); changed(); };

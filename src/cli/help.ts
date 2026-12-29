@@ -113,7 +113,7 @@ export const USAGE: Record<string, string> = {
   seasons: `  home-studio seasons <house.yaml> -o sheet.png [--all] [--date-time ISO ...]  (simulated seasons side by side, one camera)`,
   capture: `  home-studio capture <house.yaml> import <scan.json|plan.csv>|trace|list|confirm <id> [value]|adopt  (assisted capture: suggestions from a room scan, a measured plan or the walls in an underlay picture, adopted as an alternative)`,
   snapshot: `  home-studio snapshot <house> [create --name N|list|diff <id>|restore <id> [--to P]|prune --keep N]  (named snapshots, restore as a copy)`,
-  alt: `  home-studio alt create|list|compare|show|adopt|apply-preview <house.yaml> ...  (design alternatives against a base revision, compare, adopt; --building: designs of one detached building)`,
+  alt: `  home-studio alt create|edit|list|compare|show|adopt|apply-preview|rename|duplicate <house.yaml> ...  (design alternatives against a base revision, compare, adopt; --building: designs of one detached building; --look: colours, materials and furniture pieces only)`,
   timeline: `  home-studio timeline <house.yaml> [--at 2031-06 [-o plan.png|.glb]]  (dated past and planned changes; the house at a date; timeline --help)`,
   trial: `  home-studio trial run|compare|list|adopt|propose|discard <house.yaml> <set> ...  (isolated layout trials from one revision: compare clearance, collisions, storage, structure)`,
   coverage: `  home-studio coverage <house.yaml> [--floor F] [--kind motion|camera] | --tech wifi|zigbee|thread|radio [--measured f.json] [--png out] [--json]  (sensor/camera coverage; Wi-Fi/Zigbee/Thread signal through walls, mesh routes)`,

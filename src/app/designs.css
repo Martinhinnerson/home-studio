@@ -28,8 +28,6 @@ details.designs .actions button.danger { color: var(--danger, #b3261e); }
 .limit-met { font-weight: 600; }
 .limit-not-met { font-weight: 600; color: var(--danger, #b3261e); }
 .limit-unknown { font-weight: 600; color: var(--muted); }
-.alt-designs { list-style: none; margin: 4px 0; padding: 0; }
-.alt-designs li { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 
 .design-dialog { width: min(440px, calc(100vw - 24px)); box-sizing: border-box; max-height: 90dvh; overflow: auto; }
 .design-dialog label { display: flex; flex-direction: column; align-items: stretch; gap: 2px; margin: 6px 0; text-align: left; }

@@ -81,6 +81,7 @@ export function altText(text: string, rewrite: (t: string) => string, dir: 'in' 
   const base = rewrite(a.base.text);
   const out: any = { ...a, base: { ...a.base, text: base }, ...(a.text !== undefined ? { text: rewrite(a.text) } : {}) };
   if (Array.isArray(a.ops)) out.ops = relinkOps(a.ops, refs);
+  if (Array.isArray(a.look)) out.look = relinkOps(a.look, refs);
   if (dir === 'in') {
     if (base !== a.base.text) { out.migrated_from = a.base.revision; if (a.base.revision === sha(a.base.text)) out.base.revision = sha(base); }
   } else if (a.migrated_from) { out.base.revision = a.migrated_from; delete out.migrated_from; }

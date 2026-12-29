@@ -1,8 +1,9 @@
 // Design alternatives in the editor (#388), the DOM-free part: the house one gives, what it changes in plain words, and
 // the house beside it. Deciding whether it may be taken is core/adopt.ts. Pure: texts in, data out.
 import { parse } from 'yaml';
-import { takeOnto } from '../core/adopt.ts';
+import { kindOf, takeOnto } from '../core/adopt.ts';
 import { diffElements, type Alternative, type Change } from '../core/alternatives.ts';
+import { lookList, type LookLeft } from '../core/look.ts';
 import { compareAlts, metricsOf, type Costs } from '../core/compare-alts.ts';
 import { showArea } from '../core/display-units.ts';
 import { loadHouse } from '../core/index.ts';
@@ -11,7 +12,7 @@ import type { House } from '../core/spec.ts';
 import { clearanceCount, metres } from './fits-logic.ts';
 import { diffHouse, type Altered } from './history-diff.ts';
 import { changeWords, weight } from './history-words.ts';
-import { lang, t } from './i18n.ts';
+import { lang, msg, t } from './i18n.ts';
 import { altHouseText } from './renovation-logic.ts';
 import { describeDiff, type DiffWords } from './versions-words.ts';
 
@@ -22,16 +23,40 @@ export function altTitle(a: Pick<Alternative, 'name' | 'title'>): string {
   return kept ? t('House before {date}', { date: kept[1]! }) + (kept[2] ? ` (${kept[2]})` : '') : a.name;
 }
 
+/** What an alternative is of, as its row says it. */
+export function kindWords(a: Pick<Alternative, 'building' | 'look'>): string {
+  const kind = kindOf(a);
+  return kind === 'look' ? t('Look only') : kind === 'building' ? t('Only {building}', { building: a.building! }) : t('The whole house');
+}
+const THING: Record<string, string> = { walls: msg('A wall'), openings: msg('A door or window'), rooms: msg('A room'), roofs: msg('A roof'), stairs: msg('A staircase'), lamps: msg('A lamp'), materials: msg('A material') };
+/** What of a look could not be put on the house, a line each (#855). */
+export function leftWords(left: LookLeft[]): string[] {
+  return left.map((l) => {
+    const name = l.name && !l.id.endsWith(`/${l.name}`) ? l.name : THING[lookList(l.id)] ? t(THING[lookList(l.id)]!) : l.name;
+    switch (l.why) {
+      case 'gone': return t('{name}: not in the house any more', { name });
+      case 'other': return t('{name}: another piece now', { name });
+      case 'confirmed': return t('{name}: it would change a confirmed measurement', { name });
+      case 'bound': return t('{name}: linked to Home Assistant', { name });
+      case 'taken': return t('{name}: the house has another one by that name', { name });
+      case 'nothing': return t('{name}: nothing there to colour', { name });
+      default: return t('{name}: not something a look may change', { name });
+    }
+  });
+}
+
 export interface Given {
   /** the house as this alternative would leave it; `asMade`: both changed the same things, so its own house as it was made */
   text: string; asMade: boolean;
   /** what was changed in both, when `asMade` */
   conflicts: Change[];
+  /** what of a look could not be put on the house (#855) */
+  left?: LookLeft[];
 }
 export function givenBy(a: Alternative, current: string): Given {
   const own = altHouseText(a), m = takeOnto(a, own, current);
   if (m.mode === 'conflict' || m.text === undefined) return { text: own, asMade: true, conflicts: m.conflicts.map((c) => ({ key: c.key, op: 'change' })) };
-  return { text: m.text, asMade: false, conflicts: [] };
+  return { text: m.text, asMade: false, conflicts: [], ...(m.left ? { left: m.left } : {}) };
 }
 
 const none = { added: [], removed: [], changed: [] };

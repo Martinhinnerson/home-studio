@@ -19,9 +19,10 @@ import { flatWalls } from '../geom/arc.ts';
 import { slabUnder, buildupTotal } from '../core/buildup.ts';
 import { resolveOpening } from '../geom/openings.ts';
 import { roofFaces } from '../geom/roof.ts';
+import { topAt } from '../geom/roof-faces.ts';
 import { frameKey, toOwn, toSite, type SiteFrame } from '../core/frame.ts';
 import { ceilingOf, outerBox, topFloor, type CeilingFn } from '../geom/site.ts';
-import { DORMER_WALL, dormerFrame, type DormerFrame } from '../geom/dormer.ts';
+import { DORMER_WALL, dormerFrame, dormerHole, type DormerFrame } from '../geom/dormer.ts';
 import { stairLayout, treadPoly, treadThickness } from '../geom/stair-layout.ts';
 import { wellPolys, wellRail } from '../geom/stairwell.ts';
 import { siteSurface } from '../geom/cut-fill.ts';
@@ -280,7 +281,7 @@ export function sectionSvg(house: House, cut: SectionCut, opts: SectionOptions =
   }
 
   // --- dormers: where they sit (their frames), the holes they cut in the slopes ---
-  const dormers: { d: Dormer; f: DormerFrame; z: number; id: string; frame?: SiteFrame }[] = [];
+  const dormers: { d: Dormer; f: DormerFrame; z: number; id: string; frame?: SiteFrame; over: number }[] = [];
   const topF = house.floors.length ? topFloor(house) : null;
   for (const roof of house.site.roofs ?? []) {
     if (!roof.dormers?.length || roof.type === 'flat') continue;
@@ -292,23 +293,24 @@ export function sectionSvg(house: House, cut: SectionCut, opts: SectionOptions =
     const eave = roof.eave ?? (knee || floor.height), full = knee ? floor.height : null;
     const axis = roof.ridge ?? (rect[2] - rect[0] >= rect[3] - rect[1] ? 'x' : 'y');
     for (const d of roof.dormers) {
-      try { dormers.push({ d, f: dormerFrame(d, roof, rect, eave, axis, full, ROOF_T), z: floor.z, id: d.src, frame: floor.frame }); } catch { /* the 3D build reports it */ }
+      try { dormers.push({ d, f: dormerFrame(d, roof, rect, eave, axis, full, ROOF_T, floor), z: floor.z, id: d.src, frame: floor.frame, over: Math.max(Number(roof.overhang ?? 0.4), Number(roof.verge ?? roof.overhang ?? 0.4)) }); } catch { /* the 3D build reports it */ }
     }
   }
-  const dormerHoles = merge(dormers.flatMap(({ f, frame }) => { const { A, B } = cutIn({ frame }), t = clipConvex(A, B, rectPoly(f.hole)); return t ? [[t[0] * L, t[1] * L] as Iv] : []; }), 1e-6);
+  const dormerHoles = merge(dormers.flatMap(({ f, frame, over }) => { const { A, B } = cutIn({ frame }), t = clipConvex(A, B, rectPoly(dormerHole(f, over))); return t ? [[t[0] * L, t[1] * L] as Iv] : []; }), 1e-6);
 
   // --- roofs: each face's slab along the cut, open where a dormer stands in it ---
   let ridge = -Infinity;
   for (const face of roofFaces(house)) {
     const { A, B, at } = cutIn(face), t = clipConvex(A, B, face.poly as P2[]);
     if (!t) continue;
-    const { a, b, c } = face.plane, dz = face.dz ?? ROOF_T * Math.hypot(1, a, b);
+    const { a, b, c } = face.plane;
     const zOf = (s: number) => { const p = at(s); return a * p[0] + b * p[1] + c; };
+    const tOf = (s: number) => { const p = at(s); return topAt(face, p[0], p[1], ROOF_T); };
     for (const [s0, s1] of minus([[t[0] * L, t[1] * L]], dormerHoles)) {
       const z0 = zOf(s0), z1 = zOf(s1);
-      addPiece('roof', 'roof', undefined, [[s0, z0], [s1, z1], [s1, z1 + dz], [s0, z0 + dz]]);
+      addPiece('roof', 'roof', undefined, [[s0, z0], [s1, z1], [s1, tOf(s1)], [s0, tOf(s0)]]);
     }
-    ridge = Math.max(ridge, zOf(t[0] * L) + dz, zOf(t[1] * L) + dz);
+    ridge = Math.max(ridge, tOf(t[0] * L), tOf(t[1] * L));
   }
 
   // --- dormers cut: the front wall (under and over its window), the cheeks, its roof ---
@@ -316,7 +318,7 @@ export function sectionSvg(house: House, cut: SectionCut, opts: SectionOptions =
     const { A, B, at } = cutIn({ frame });
     const tw = DORMER_WALL, o = d.overhang, dtd = 0.1 / Math.cos((d.pitch * Math.PI) / 180);
     const reach = Math.max(f.ve, f.end(d.at));
-    const u0 = f.uL - o, u1 = f.uR + o, v0 = f.vf - o;
+    const u0 = f.uL - o, u1 = f.uR + o, v0 = f.vf - f.fo - o, v1 = f.vf + f.tf;   // (a front on the wall is as thick as it, #897)
     const foot: P2[] = [[u0, v0], [u1, v0], [u1, reach], [u0, reach]].map(([u, v]) => { const p = f.at(u, v, 0); return [p[0], p[1]] as P2; });
     const t = clipConvex(A, B, foot);
     if (!t) continue;
@@ -326,18 +328,18 @@ export function sectionSvg(house: House, cut: SectionCut, opts: SectionOptions =
     const layers: ((s: number) => Iv | null)[] = [
       (s) => {   // the front, up to the sill where the window is
         const [u, v] = uv(s);
-        if (u < f.uL || u > f.uR || v < f.vf || v > f.vf + tw) return null;
+        if (u < f.uL || u > f.uR || v < f.vf - f.fo || v > v1) return null;
         return [f.zb, w && u > w.u0 && u < w.u1 ? w.sill : topOf(u)];
       },
       (s) => {   // over the window's head
         const [u, v] = uv(s);
-        if (!w || u <= w.u0 || u >= w.u1 || v < f.vf || v > f.vf + tw) return null;
+        if (!w || u <= w.u0 || u >= w.u1 || v < f.vf - f.fo || v > v1) return null;
         return [w.head, topOf(u)];
       },
       (s) => {   // a cheek, on the slope
         const [u, v] = uv(s);
-        if (!((u >= f.uL && u <= f.uL + tw) || (u >= f.uR - tw && u <= f.uR)) || v <= f.vf + tw || v > f.ve) return null;
-        return [f.eave + v * f.slope, d.type === 'gable' ? f.zf : f.zf + (v - f.vf) * f.sd];
+        if (!((u >= f.uL && u <= f.uL + tw) || (u >= f.uR - tw && u <= f.uR)) || v <= v1 || v > f.ve) return null;
+        return [f.under(v), d.type === 'gable' ? f.zf : f.zf + (v - f.vf) * f.sd];
       },
       (s) => {   // its roof, ending where it meets the slope
         const [u, v] = uv(s);
@@ -359,7 +361,7 @@ export function sectionSvg(house: House, cut: SectionCut, opts: SectionOptions =
       flush();
     }
     if (w) {   // the glass, where the cut crosses the front through the window
-      const inWin = ss.filter((s) => { const [u, v] = uv(s); return u > w.u0 && u < w.u1 && v >= f.vf && v <= f.vf + tw; });
+      const inWin = ss.filter((s) => { const [u, v] = uv(s); return u > w.u0 && u < w.u1 && v >= f.vf - f.fo && v <= v1; });
       if (inWin.length) openingsCut.push({ s0: inWin[0], s1: inWin[inWin.length - 1], z0: fz + w.sill, z1: fz + w.head, kind: 'window' });
     }
     seen.push({ kind: 'dormer', id, cut: true });

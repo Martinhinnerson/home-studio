@@ -12,6 +12,16 @@ import type { HouseDocument, Path } from './document.ts';
 
 export type StableKind = 'wall' | 'opening' | 'room';
 export const ID_RE = /^[A-Za-z][\w-]{0,40}$/;
+
+/** Why a floor cannot be called this (#903), else null. `site` is the word for the garden where a floor is asked
+ *  for, and `@` marks a name given within a list of changes, so some commands could not reach such a floor. A new
+ *  or changed id is refused; a file that already has one opens with a warning. */
+export function floorIdProblem(id: string): string | null {
+  if (id === 'site') return "a floor cannot be called 'site': that word means the garden. Give the floor another id";
+  if (id.startsWith('@')) return `a floor id cannot start with @: that marks a name given in a list of changes (got '${id}'). Give the floor another id`;
+  return null;
+}
+
 const PREFIX: Record<StableKind, string> = { wall: 'w', opening: 'o', room: 'r' };
 
 export class StableRefError extends Error {

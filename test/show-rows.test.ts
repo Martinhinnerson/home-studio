@@ -11,7 +11,7 @@ test('each view greys what does nothing there', () => {
   expect(grey(floor3d)).toEqual({ plot: 'On the whole plot', drawing: 'Plan only', layers: 'Plan only' });
   expect(grey(roof3d)).toEqual({ plot: 'On the whole plot', whole: 'Always whole here', auto: 'On a floor only', 'walls-hidden': 'On a floor only', below: 'Always shown here', drawing: 'Plan only', layers: 'Plan only' });
   expect(grey(site3d)).toEqual({ ...grey(roof3d), plot: undefined, roof: 'Always shown here' });
-  expect(grey(plan)).toEqual({ plot: 'On the whole plot', whole: '3D only', auto: '3D only', xray: '3D only', below: '3D only', map: '3D or the whole plot', neighbours: '3D or the whole plot', christmas: '3D only', realistic: '3D only', lens: '3D only' });
+  expect(grey(plan)).toEqual({ plot: 'On the whole plot', whole: '3D only', auto: '3D only', xray: '3D only', below: '3D only', map: '3D or the whole plot', neighbours: '3D or the whole plot', distance: '3D or the whole plot', christmas: '3D only', realistic: '3D only', lens: '3D only' });
   expect(grey(sitePlan)).toEqual({ whole: 'On a floor in 3D', roof: 'Always shown here', auto: 'On a floor in 3D', xray: '3D only', 'walls-hidden': 'On a floor only', below: 'On a floor in 3D', christmas: '3D only', realistic: '3D only', lens: '3D only' });
 });
 
@@ -34,6 +34,7 @@ test('what the house, the season or the device lacks has no Switch', () => {
   expect(rowNow('realistic', { ...base, plain: 'small' }).why).toBe('Needs a larger screen');
   expect(rowNow('realistic', { ...plan, plain: 'weak' }).needs).toEqual({ view: 'floor' });
   expect(rowNow('map', { ...base, showContext: false })).toEqual({ why: 'Turn on the garden first' });
+  expect(rowNow('distance', { ...base, placed: false, hasNeighbours: false })).toEqual({});       // the land is round every house
 });
 
 test('the ticks tell what is seen: a house opens on its roof with whole walls', () => {

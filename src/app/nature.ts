@@ -12,6 +12,7 @@
 // (x, -z). Materials are the editor's shared ones (MaterialCache), patched once; the uniforms are shared too.
 
 import * as THREE from 'three';
+import { WHOLE } from '../viewer/around.ts';
 import { LOOK } from './look.ts';
 
 /** How far from the shore bare ground turns to rock (m), and the water reaches its deep colour. */
@@ -352,6 +353,10 @@ export class Nature {
   /** the upward triangles of a water or lawn mesh, as last walked (by its geometry; `said`: where, as what, drawn with what) */
   private walked = new WeakMap<THREE.BufferGeometry, { said: string; tris: Map<THREE.Material, number[]> }>();
   private shoreOf: { from: number[][]; said: string } | null = null;
+  /** what the apron was last asked to be laid from, for another distance (#894) */
+  private last: Parameters<Nature['layApron']> | null = null;
+  /** metres from the plot's edge the land and the water reach; null: each its own (NATURE.apron) */
+  private distance: number | null = null;
   /** what the apron was last made from (its corners and colours): the same again is left standing */
   private apronOf: { w: number[]; g: number[]; col: number[]; water: string; plot: string } | null = null;
   /** counts for checks: aprons laid, and aprons left standing because they would be the same */
@@ -446,6 +451,13 @@ export class Nature {
     this.layApron(pl, plot, water, lawn, toRoot);
   }
 
+  /** How far round the plot the land and the water go on (#894); null: as far as they usually do. */
+  setDistance(metres: number | null): void {
+    if (metres === this.distance) return;
+    this.distance = metres;
+    if (this.last) this.layApron(...this.last);
+  }
+
   private clearApron(): void {
     for (const c of [...this.apron.children]) { (c as THREE.Mesh).geometry?.dispose(); this.apron.remove(c); }
     for (const m of this.owned) m.dispose();
@@ -453,6 +465,7 @@ export class Nature {
   }
 
   private layApron(plate: THREE.Mesh | null, plot: [number, number, number, number] | null, water: Surface[], lawn: Surface[], toRoot: THREE.Matrix4): void {
+    this.last = [plate, plot, water, lawn, toRoot];
     this.plate = plate;
     if (!plate || !plot) { this.clearApron(); this.apronOf = null; return; }
     const [x0, y0, x1, y1] = plot;
@@ -505,7 +518,8 @@ export class Nature {
     };
     // the edge in steps of about 2 m, and how far out each ring lies
     const steps = (a: number, b: number) => { const n = Math.max(1, Math.round((b - a) / 2)); return Array.from({ length: n + 1 }, (_, i) => a + (b - a) * i / n); };
-    const RING = [0, 1.5, 4, 9, 18, 34, 60, 100, NATURE.apron.water];
+    const chosen = this.distance, reach = chosen ?? NATURE.apron.water;
+    const RING = [...[0, 1.5, 4, 9, 18, 34, 60, 100, 200, 350, 600].filter((d) => d < reach), reach];
     const xs = [...RING.slice(1).reverse().map((d) => x0 - d), ...steps(x0, x1), ...RING.slice(1).map((d) => x1 + d)];
     const ys = [...RING.slice(1).reverse().map((d) => y0 - d), ...steps(y0, y1), ...RING.slice(1).map((d) => y1 + d)];
     const edge = new Map<string, ReturnType<typeof at>>();
@@ -516,20 +530,42 @@ export class Nature {
       return r;
     };
     const wPos: number[] = [], gPos: number[] = [], gCol: number[] = [];
+    // the ground's height and colour at a corner of a ground cell `c`
+    const groundAt = (c: ReturnType<typeof at>, x: number, y: number) => {
+      const e = onEdge(snap(x, x0, x1), snap(y, y0, y1));
+      return { z: (e.water ? c.z : e.z) - 0.01, col: e.colour ?? c.colour! };
+    };
+    const cells: (ReturnType<typeof at> | null)[][] = ys.map(() => xs.map(() => null));
     let wMat: THREE.MeshStandardMaterial | null = null;
     for (let j = 0; j + 1 < ys.length; j++) for (let i = 0; i + 1 < xs.length; i++) {
       const cx = (xs[i] + xs[i + 1]) / 2, cy = (ys[j] + ys[j + 1]) / 2;
       if (cx > x0 && cx < x1 && cy > y0 && cy < y1) continue;           // the plot itself
-      const c = onEdge(snap(cx, x0, x1), snap(cy, y0, y1));
+      const c = cells[j][i] = onEdge(snap(cx, x0, x1), snap(cy, y0, y1));
       const quad = [[xs[i], ys[j]], [xs[i + 1], ys[j]], [xs[i + 1], ys[j + 1]], [xs[i], ys[j + 1]]];
       if (c.water) {
         wMat ??= c.water.mat;
         for (const q of [0, 1, 2, 0, 2, 3]) wPos.push(quad[q][0], quad[q][1], c.z - 0.005);
       } else {
         for (const q of [0, 1, 2, 0, 2, 3]) {
-          const e = onEdge(snap(quad[q][0], x0, x1), snap(quad[q][1], y0, y1));
-          const col = e.colour ?? c.colour!;
-          gPos.push(quad[q][0], quad[q][1], (e.water ? c.z : e.z) - 0.01);
+          const { z, col } = groundAt(c, quad[q][0], quad[q][1]);
+          gPos.push(quad[q][0], quad[q][1], z);
+          gCol.push(col.r, col.g, col.b);
+        }
+      }
+    }
+    // Where the ground out there meets the water, it stands higher: a bank down into the water closes the gap between
+    // them, through which the light sky showed as a thin line along the edge (#894).
+    for (let j = 0; j + 1 < ys.length; j++) for (let i = 0; i + 1 < xs.length; i++) {
+      const c = cells[j][i];
+      if (!c || c.water) continue;
+      const [xa, xb, ya, yb] = [xs[i], xs[i + 1], ys[j], ys[j + 1]];
+      // the four sides, each with the water on its right
+      for (const [n, ax, ay, bx, by] of [[cells[j][i + 1], xb, ya, xb, yb], [cells[j][i - 1], xa, yb, xa, ya], [cells[j + 1]?.[i], xb, yb, xa, yb], [cells[j - 1]?.[i], xa, ya, xb, ya]] as const) {
+        if (!n?.water) continue;
+        const a = groundAt(c, ax, ay), b = groundAt(c, bx, by), foot = n.z - 0.02;
+        if (Math.max(a.z, b.z) <= foot) continue;
+        for (const [x, y, z, col] of [[ax, ay, a.z, a.col], [ax, ay, foot, a.col], [bx, by, foot, b.col], [ax, ay, a.z, a.col], [bx, by, foot, b.col], [bx, by, b.z, b.col]] as const) {
+          gPos.push(x, y, z);
           gCol.push(col.r, col.g, col.b);
         }
       }
@@ -537,7 +573,7 @@ export class Nature {
     // The same corners and colours as the apron that lies there (a lawn in the middle was cut round a deck that
     // moved; the ground was cut where a terrace sank): it stays, with its materials. A new one would be the same
     // numbers, and its new materials would have their shaders compiled again, on every step of a drag.
-    const now = { w: wPos, g: gPos, col: gCol, water: wMat ? `${wMat.color.r},${wMat.color.g},${wMat.color.b},${wMat.roughness}` : '', plot: plot.join() };
+    const now = { w: wPos, g: gPos, col: gCol, water: wMat ? `${wMat.color.r},${wMat.color.g},${wMat.color.b},${wMat.roughness}` : '', plot: `${plot.join()}|${chosen ?? ''}` };
     const was = this.apronOf;
     this.apronOf = now;
     if (was && was.water === now.water && was.plot === now.plot && sameNumbers(was.w, now.w) && sameNumbers(was.g, now.g) && sameNumbers(was.col, now.col) && (this.apron.children.length > 0 || !(now.w.length + now.g.length))) { this.work.stood++; return; }
@@ -560,12 +596,12 @@ export class Nature {
     if (wMat) {
       const m = new THREE.MeshStandardMaterial({ name: 'Surroundings water', color: wMat.color, roughness: wMat.roughness, metalness: 0 });
       patchNature(m, 'water');
-      patchFade(m, rect, 4, NATURE.apron.water);
+      patchFade(m, rect, chosen === null ? 4 : chosen * WHOLE, reach);
       add(wPos, m);
     }
     const g = new THREE.MeshStandardMaterial({ name: 'Surroundings ground', vertexColors: true, roughness: 1, metalness: 0 });
     patchNature(g, 'grass');
-    patchFade(g, rect, 1.5, NATURE.apron.ground);
+    patchFade(g, rect, chosen === null ? 1.5 : chosen * WHOLE, chosen ?? NATURE.apron.ground);
     add(gPos, g, gCol);
   }
 

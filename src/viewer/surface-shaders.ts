@@ -182,9 +182,9 @@ normal = normalize(normal + (viewMatrix * vec4(lBump, 0.0)).xyz * 1.1);`);
 }
 
 // The land round the plot melts into the sky: opaque at the plot's edge, gone FAR metres out.
-// rect: the plot in three.js x/z [x0, z0, x1, z1]
+// rect: the plot in three.js x/z [x0, z0, x1, z1]; far, from: gone and still whole so many metres out (#894)
 export const FAR = 26;
-export function patchFar(m, rect) {
+export function patchFar(m, rect, far = FAR, from = 0) {
   m.transparent = true;
   m.depthWrite = false;
   m.onBeforeCompile = (sh) => {
@@ -195,10 +195,10 @@ export function patchFar(m, rect) {
     sh.fragmentShader = sh.fragmentShader
       .replace('void main() {', 'varying vec2 vFarPos;\nuniform vec4 uFarRect;\nvoid main() {')
       .replace('#include <map_fragment>', `#include <map_fragment>
-float farT = clamp(1.0 - length(max(max(uFarRect.xy - vFarPos, vFarPos - uFarRect.zw), 0.0)) / ${FAR.toFixed(1)}, 0.0, 1.0);
+float farT = clamp((${far.toFixed(1)} - length(max(max(uFarRect.xy - vFarPos, vFarPos - uFarRect.zw), 0.0))) / ${(far - from).toFixed(1)}, 0.0, 1.0);
 diffuseColor.a *= farT * farT * (3.0 - 2.0 * farT);`);
   };
-  m.customProgramCacheKey = () => 'far';
+  m.customProgramCacheKey = () => `far${far}-${from}`;
   m.userData.farPatched = true;
 }
 

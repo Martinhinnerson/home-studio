@@ -12,7 +12,7 @@ import { closeShow, openShow } from './show-open.ts';
 
 deadline(420000);
 stepTimeout(60000);
-const ROWS = ['whole', 'roof', 'auto', 'xray', 'walls-hidden', 'below', 'plot', 'map', 'neighbours', 'christmas', 'realistic', 'lens', 'drawing', 'layers', 'grid'];
+const ROWS = ['whole', 'roof', 'auto', 'xray', 'walls-hidden', 'below', 'plot', 'map', 'neighbours', 'distance', 'christmas', 'realistic', 'lens', 'drawing', 'layers', 'grid'];
 const walls = (w: number, d: number) => [[0, 0, w, 0], [w, 0, w, d], [w, d, 0, d], [0, d, 0, 0]].map(([a, b, c, e]) => `      - {from: [${a}, ${b}], to: [${c}, ${e}], outer: true}`).join('\n');
 const HOUSE = `house: Show
 site: {geo: {lat: 59.3, lon: 18.1}, ground: lawn, plot: [-6, -6, 14, 12], roof: {type: gable, pitch: 30, overhang: 0.4}}

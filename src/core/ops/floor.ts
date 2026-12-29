@@ -17,6 +17,7 @@ import { buildingEntry, dropEmptyEntry } from '../building-foundation.ts';
 import { stackOf } from '../outbuild.ts';
 import { floorReached } from '../../geom/stairwell.ts';
 import { isRoofLevel, roofLevelIndex } from '../roof-level.ts';
+import { floorIdProblem } from '../stable-ids.ts';
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000 + 0;
 const EPS = 1e-6;
@@ -114,6 +115,8 @@ export function insertFloor(doc: HouseDocument, c: { above?: string; below?: str
   const raw = doc.raw();
   const ri = floorIndex(raw, ref);
   if (isRoofLevel(raw.floors[ri])) throw new OpError(`${ref} is the roof level; insert next to a floor`, side);
+  const reserved = typeof c.id === 'string' ? floorIdProblem(c.id) : null;
+  if (reserved) throw new OpError(reserved, 'id');
   if (c.id !== undefined && (typeof c.id !== 'string' || !ID.test(c.id))) throw new OpError('a floor id is a short id: a letter, then letters, digits, _ or -', 'id');
   if (c.id !== undefined && (raw.floors ?? []).some((f: any) => String(f?.id) === c.id)) throw new OpError(`floor '${c.id}' already exists`, 'id');
   if (c.height !== undefined && !(c.height > 0.5 && c.height < 20)) throw new OpError('height is a floor height in metres, more than 0.5', 'height');

@@ -1,4 +1,4 @@
-// Render a picture (#823): the setup that is only started by its button, a picture from the 3D view, stopping, what the
+// Render a picture (#823): the setup that is only started by its button, a picture from the 3D view, the picture so far (#867), stopping, what the
 // panel says where it cannot, search, Swedish and a phone. The renderer is a small stand-in.
 import { strict as assert } from 'node:assert';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -9,7 +9,7 @@ import type { PhotoState } from '../../src/app/photo-api.ts';
 import { writePng } from '../../src/photo/image.ts';
 import { chromium, serveEditor } from './guard.ts';
 
-const root = mkdtempSync(join(tmpdir(), 'picture-')), seen = join(root, 'seen.json'), slow = join(root, 'slow'), fake = join(root, 'fake.ts');
+const root = mkdtempSync(join(tmpdir(), 'picture-')), seen = join(root, 'seen.json'), slow = join(root, 'slow'), look = join(root, 'look'), fake = join(root, 'fake.ts');
 process.env.HOME_STUDIO_PHOTO = join(root, 'photo');       // nothing is set up there, whatever this computer has: the whole download is offered
 const house = (geo: string) => `house: Little house
 site: {ground: false${geo}}
@@ -27,6 +27,7 @@ writeFileSync(fake, `import { copyFileSync, existsSync, readFileSync, rmSync, wr
 const dir = process.argv[2], job = JSON.parse(readFileSync(dir + '/job.json', 'utf8'));
 writeFileSync(${JSON.stringify(seen)}, JSON.stringify({ job, house: job.setup ? '' : readFileSync(dir + '/house.yaml', 'utf8') }));
 console.log(JSON.stringify({ step: job.setup ? 'setup' : 'render' }));
+if (existsSync(${JSON.stringify(look)})) { copyFileSync(${JSON.stringify(look)}, dir + '/look.png'); console.log(JSON.stringify({ step: 'render', look: 1 })); }
 while (existsSync(${JSON.stringify(slow)})) await new Promise((r) => setTimeout(r, 50));
 if (job.setup) writeFileSync(${JSON.stringify(join(root, 'ready'))}, ''); else copyFileSync(${JSON.stringify(join(root, 'p.png'))}, dir + '/photo.png');
 console.log(JSON.stringify({ done: true }));`);
@@ -73,7 +74,7 @@ try {
   assert.ok(Math.abs(job.wish.width / job.wish.height - size.aspect) < 0.02);
   assert.ok(Math.abs(job.wish.camera.fov - size.fov) < 0.01 && Math.abs(job.wish.camera.position[2] - size.z) < 0.01);
   assert.match(text, /Little house/);
-  assert.equal(await page.locator('.pic-result img').evaluate((i: HTMLImageElement) => i.decode().then(() => i.naturalWidth)), 60);
+  assert.equal(await page.locator('.pic-result:not(.pic-look) img').evaluate((i: HTMLImageElement) => i.decode().then(() => i.naturalWidth)), 60);
   const [file] = await Promise.all([page.waitForEvent('download'), page.click(`${panel} [data-act=save]`)]);
   assert.equal(file.suggestedFilename(), 'little-house.png');
 
@@ -107,6 +108,30 @@ try {
   const best = await sent(null);
   assert.deepEqual([best.shown, best.camera], [undefined, undefined]);
   await page.selectOption(`${panel} [data-pick=view]`, 'this');
+
+  // --- the picture so far, while it is being rendered (#867): shown with Stop, there again when the panel is opened ------
+  const soFar = page.locator(`${panel} .pic-look`), wideOf = (p: Page) => p.locator('.pic-look img').evaluate((i: HTMLImageElement) => i.decode().then(() => i.naturalWidth));
+  writeFileSync(look, writePng(30, 20, new Uint8Array(30 * 20 * 3).fill(200)));
+  flag(true);
+  await render.click();
+  await soFar.waitFor();
+  assert.equal(await wideOf(page), 30);
+  assert.match(await soFar.innerText(), /rough first look/);
+  assert.equal(await page.locator('.pic-result:not(.pic-look)').isVisible(), false);
+  await shot(page, 'look');
+  await page.click(`${panel} [data-act=close]`);
+  await page.click('#picture-button');
+  await soFar.waitFor();
+  await page.click(`${panel} [data-act=stop]`);
+  await says(page, 'Stopped.');
+  assert.equal(await soFar.isVisible(), false);
+  await render.click();
+  await soFar.waitFor();
+  flag(false);
+  await says(page, 'Rendered in');
+  assert.equal(await soFar.isVisible(), false);
+  assert.equal(await page.locator('.pic-result:not(.pic-look) img').evaluate((i: HTMLImageElement) => i.decode().then(() => i.naturalWidth)), 60);
+  rmSync(look);
 
   // --- stopping, closing meanwhile, the sun at a time, full size, an alternative -------------------------------------
   flag(true);
@@ -167,6 +192,16 @@ try {
   assert.equal(await phone.locator(`${panel} [data-pick=light] option`).nth(1).isDisabled(), true);
   assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   await shot(phone, 'phone');
+  writeFileSync(look, writePng(30, 20, new Uint8Array(30 * 20 * 3).fill(200)));
+  flag(true);
+  await phone.click(`${panel} [data-act=render]`);
+  await phone.locator(`${panel} .pic-look`).waitFor();
+  await phone.waitForFunction(() => { const b = document.querySelector('.pic-look img')!.getBoundingClientRect(); return b.top < innerHeight && b.bottom > 0 && b.right <= innerWidth; });       // scrolled to
+  assert.match(await phone.locator('.pic-look').innerText(), /En första grov bild/);
+  await shot(phone, 'phone-look');
+  flag(false);
+  await says(phone, 'Renderad på');
+  rmSync(look);
   await phone.close();
 
   // --- where it cannot be done --------------------------------------------------------------------------------------

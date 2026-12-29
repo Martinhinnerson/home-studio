@@ -5,6 +5,13 @@
 #panel .alts .alt-list strong { display: block; overflow-wrap: anywhere; }
 #panel .alts .alt-list small { color: var(--muted); }
 #panel .alts .actions { margin-top: 6px; }
+#panel .alts .alt-more > summary { display: inline-block; padding: 4px 10px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; list-style: none; }
+#panel .alts .alt-more > summary::-webkit-details-marker { display: none; }
+#panel .alts .alt-more > summary::after { content: ' ▾'; }
+#panel .alts .alt-more[open] { flex-basis: 100%; }
+#panel .alts .alt-more[open] > summary { background: var(--soft); border-color: var(--btn-on); }
+:is(.alt-compare, .alt-dialog) .alt-left { margin: 10px 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; }
+:is(.alt-compare, .alt-dialog) .alt-left p { margin: 0; }
 #panel .alts [aria-expanded=true] { background: var(--soft); border-color: var(--btn-on); }
 #panel .alts h4 { margin: 12px 0 2px; font-size: 13px; }
 #panel .alt-compare table { width: 100%; margin-top: 10px; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }

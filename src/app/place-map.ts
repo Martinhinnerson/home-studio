@@ -22,7 +22,8 @@ import { connected, fileGeo, readPair } from './panel-place.ts';
 import { ESRI_TERMS, MAP_CREDITS, agreeTo, agreedTo, lmStatus, mapService, mapSource, mapTiles, setNeighboursShown, tileHost, type MapSource } from './render-map.ts';
 import { keep } from './house-files.ts';
 import { asFetched, contextName, fileBytes, merged, neighbourCount, neighbourFileChanged, type Collection } from './neighbour-file.ts';
-import { fetchBuildings, OVERPASS_HOST, searchAddress, type Place } from './place-map-data.ts';
+import { stamped } from '../core/neighbour-merge.ts';
+import { fetchBuildings, OVERPASS_HOST, RADIUS, searchAddress, type Place } from './place-map-data.ts';
 import { fitView, scaleBar, tilesInView, toGround, toScreen, zoomAt, MAX_TILE_ZOOM, type View } from './place-map-logic.ts';
 import type { Editor } from './editor.ts';
 
@@ -549,7 +550,7 @@ export function openPlaceMap(ed: Editor): void {
       const file = merged(answers);
       if (neighbourCount(file, { ...to, anchor }, house!.site.plot)) {
         use.disabled = true;
-        const stored = await keep(source, newPath, fileBytes(file), 'neighbours.geojson');
+        const stored = await keep(source, newPath, fileBytes(stamped(file, RADIUS)), 'neighbours.geojson');
         neighbourFileChanged();
         if (closed) return;
         context = newPath;
@@ -563,7 +564,7 @@ export function openPlaceMap(ed: Editor): void {
         agreeTo(OVERPASS_HOST);
         const got = await fetchBuildings(to.lat, to.lon);
         if (closed) return;
-        const stored = await keep(source, contextPath, fileBytes(got.file as Collection), 'neighbours.geojson');
+        const stored = await keep(source, contextPath, fileBytes(stamped(got.file as Collection, RADIUS)), 'neighbours.geojson');
         neighbourFileChanged();
         note = stored.written ? t('The neighbouring buildings were fetched again.') : t('The neighbouring buildings were fetched again. This browser cannot write them beside the house: a project archive takes them along.');
       } catch {

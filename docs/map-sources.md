@@ -67,6 +67,13 @@ address) and saves them beside the house as `<house>.context.geojson` with the O
 `geo fetch-context` writes. Only a house whose folder can be written takes it. Buildings on the plot are in the file
 and are not drawn: they are the house's own.
 
+With a larger **How far round the house** (Show ▸ Around it, #894; at most 500 m) the same request asks for that radius, and
+the dialog says which. The file notes how far it was asked for (`radius`) and what each outline looked like when it came
+(`fetched`: way number and a short mark), so fetching again (here or with `geo fetch-context`) keeps the buildings somebody
+changed, added or took out. A file without those notes (older, made by hand, from Lantmäteriet) is kept whole, and only
+buildings further out than it reaches are added. To start over: `geo fetch-context --replace`, or delete the file.
+`geo fetch-context --source lantmateriet` writes the file anew.
+
 ## Neighbouring buildings and the property line from Lantmäteriet (#694)
 
 Two commands use the same account file (`<config>/lantmateriet.json`, its `username` and `password`; the `url` there

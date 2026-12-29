@@ -266,6 +266,9 @@ export interface MountOptions {
   problemsBox?: HTMLElementLike;
   /** Metres from the plot's edge at which the neighbours have faded out (1.15, #691; default 150, 20..1000). */
   neighbourFade?: number;
+  /** Metres from the plot's edge to which the land, the streets, the map and the neighbours all reach (1.17, #894;
+   *  20..1000). Absent: each its usual distance. `map.radius` and `neighbourFade`, when given, win for theirs. */
+  around?: number;
   /** The layers on at start (1.4); absent: ['lighting'] plus whatever the host remembered. Unknown ids are ignored. */
   layers?: readonly TwinLayer[];
   states?: StateSource;            // absent: 'offline'

@@ -114,10 +114,9 @@ export function continueRoofs(roofs: Roof[], raws: readonly any[], floors: Floor
     // the main roof's knee, as the build has it; its dormers and roof windows do not matter for that
     const knee = main.eave === null && fm.ceiling ? ceilingOf(fm, { ...house, site: { roofs: roofs.map((o) => ({ ...o, dormers: undefined, windows: undefined })) } } as unknown as House)?.knee : null;
     const eave = main.eave ?? (knee || fm.height);
-    // the undersides lie in one plane, and so do the tops; a gambrel's covering is thinner than a steep lean-to's (as
-    // drawn, 12 cm square to its upper slope), and there it is the tops that are seen
-    const thick = gam ? 0.12 * (Math.hypot(1, slope) - Math.hypot(1, gam.s2)) : 0;
-    r.eave = fm.z + eave - at.to * slope - fl.z - thick;
+    // the undersides lie in one plane, and so do the tops: every roof is covered 12 cm square to its slope (a gambrel's
+    // steep slope too, #877)
+    r.eave = fm.z + eave - at.to * slope - fl.z;
     if (r.eave <= 0) stop(`${r.src}.continues: at ${Math.round(r.pitch * 10) / 10}° '${r.name}' would come down to its floor before its low side: make it at least ${lenText(-r.eave / slope + 0.01, 2)} shallower, or the pitch of '${main.name}' lower`);
     against.push([r, HIGH[side]]);
     // along the whole side the main roof ends at its wall, where this one takes over: no overhang or gutter between them

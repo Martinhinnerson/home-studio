@@ -2,6 +2,7 @@
 // house as `geo fetch-context` saves them, and named by `site.context` (one `site.set`, one undo step). Nothing is
 // sent before the yes, and no coordinate is logged or put in a message.
 import { lenText } from '../core/display-units.ts';
+import { changedByHand, mergeFetched, reachOf, stamped, type Collection } from '../core/neighbour-merge.ts';
 import { contextFile } from '../io/project-deps.ts';
 import { askOffer } from './ask-dialog.ts';
 import { applyCommands, type EditCommand } from './commands.ts';
@@ -12,11 +13,11 @@ import type { Source } from './files.ts';
 import { keep } from './house-files.ts';
 import { t, tn } from './i18n.ts';
 import { serverHandle } from './server-house.ts';
-import { asFetched, contextName, fileBytes, neighbourCount, neighbourFileChanged, neighbourFileVersion, originOf } from './neighbour-file.ts';
+import { contextName, fileBytes, neighbourCount, neighbourFileChanged, neighbourFileVersion, originOf } from './neighbour-file.ts';
 import { h } from './panel.ts';
 import { fileGeo } from './panel-place.ts';
-import { fetchBuildings, OVERPASS_HOST, RADIUS } from './place-map-data.ts';
-import { agreeTo, setNeighboursShown } from './render-map.ts';
+import { fetchBuildings, MOST_RADIUS, OVERPASS_HOST, RADIUS } from './place-map-data.ts';
+import { agreeTo, setNeighboursShown, surroundChoice } from './render-map.ts';
 
 const busy = new WeakSet<Editor>();
 /** Why the last try did nothing, kept while the panel is drawn again. */
@@ -31,7 +32,7 @@ export function neighbourRows(ed: Editor): HTMLElement {
   const status = h('div', { class: 'place-note', role: 'status', 'data-neighbours-status': '' }, (source && failed.get(source)) ?? '');
   fetchIt.disabled = !placed || busy.has(ed);
   if (busy.has(ed)) fetchIt.textContent = t('Getting building outlines…');
-  fetchIt.onclick = () => void fetchNeighbours(ed, fetchIt, status);
+  fetchIt.onclick = () => void fetchNeighbours(ed, status);
   const actions = h('div', { class: 'actions' }, fetchIt);
   if (has) {
     const remove = h('button', { type: 'button', 'data-neighbours': 'remove' }, t('Remove')) as HTMLButtonElement;
@@ -50,7 +51,7 @@ export function neighbourRows(ed: Editor): HTMLElement {
 
 /** The file last read for the panel, which is drawn again after every edit: read once per name and writing. */
 const read = new WeakMap<Source, { key: string; file: Promise<any> }>();
-function contents(source: Source, path: string): Promise<any> {
+export function contents(source: Source, path: string): Promise<any> {
   const key = `${neighbourFileVersion()} ${path}`;
   let last = read.get(source);
   if (last?.key !== key) {
@@ -65,8 +66,8 @@ async function describe(ed: Editor, path: string, into: HTMLElement): Promise<vo
   try {
     const file = await contents(ed.source!, path);
     const geo = fileGeo(ed.raw?.site ?? {});
-    const n = geo ? neighbourCount(file, geo, ed.house?.site.plot) : (file.features as unknown[]).length;
-    const origin = originOf(file), from = origin === 'osm' ? 'OpenStreetMap' : origin === 'lm' ? 'Lantmäteriet' : path;
+    const n = geo ? neighbourCount(file, geo, ed.house?.site.plot, 2000) : (file.features as unknown[]).length;
+    const origin = originOf(file), from = origin === 'osm' ? 'OpenStreetMap' : origin === 'lm' ? (String(file.attribution ?? '').includes('OpenStreetMap') ? t('Lantmäteriet and OpenStreetMap') : 'Lantmäteriet') : path;
     into.textContent = tn(n, '{n} neighbouring building, from {from}.', '{n} neighbouring buildings, from {from}.', { from });
   } catch { into.textContent = t('The neighbouring buildings kept with the house could not be read.'); }
 }
@@ -78,46 +79,52 @@ function failureWords(e: unknown): string {
   return t('Could not get an answer from {host}. Check that you are online and try again. Nothing was changed.', { host: OVERPASS_HOST });
 }
 
-async function fetchNeighbours(ed: Editor, button: HTMLButtonElement, status: HTMLElement): Promise<void> {
+/** How far to ask: as far as the house's surroundings are shown (#894), and never less than what is there already. */
+const radiusFor = (old: Collection | null, geo: Parameters<typeof reachOf>[1]): number =>
+  Math.min(MOST_RADIUS, Math.max(RADIUS, surroundChoice().distance ?? 0, old ? Math.ceil(reachOf(old, geo)) : 0));
+
+/** Ask, fetch and save; `status`: where a refusal is written besides the message. Resolves true when there is a new file. */
+export async function fetchNeighbours(ed: Editor, status?: HTMLElement): Promise<boolean> {
   const source = ed.source, doc = ed.doc, geo = fileGeo(ed.raw?.site ?? {});
-  if (!source || !doc || !geo || busy.has(ed) || ed.lookOnly()) return;
-  if (ed.designs) return ed.toast(lockedWords(ed.designs.buildings), { label: t('Back to present'), run: () => ed.leaveDesigns() });
-  const say = (words: string) => { failed.set(source, words); status.textContent = words; ed.toast(words); };
+  if (!source || !doc || !geo || busy.has(ed) || ed.lookOnly()) return false;
+  if (ed.designs) { ed.toast(lockedWords(ed.designs.buildings), { label: t('Back to present'), run: () => ed.leaveDesigns() }); return false; }
+  const say = (words: string) => { failed.set(source, words); if (status) status.textContent = words; ed.toast(words); return false; };
   failed.delete(source);
-  status.textContent = '';
+  if (status) status.textContent = '';
   if (!source.writeFile || serverHandle(source)) return say(t('This house has no folder to save the neighbouring buildings in. Open the house’s folder (Open house folder, in Chrome or Edge) and fetch there. Nothing was sent.'));
   const has = contextOf(ed);
   if (has && !has.safe) return say(t('The house names a neighbours’ file outside its folder, which is not written to. Nothing was sent.'));
   const path = has?.path ?? contextName(source.name);
-  const old = await source.readFile(path).then((b) => new TextDecoder().decode(b), () => null);
-  const radius = lenText(RADIUS, 0);
-  const text = [
-    t('{host} (OpenStreetMap) gets the latitude and longitude of the house’s place on the map and a radius of {radius}, and sees your IP address.', { host: OVERPASS_HOST, radius }),
-    old === null ? t('The building outlines it answers with are saved with the house, in {file}.', { file: path })
-      : t('The building outlines it answers with are saved with the house and replace {file}. Undo does not bring the old file back.', { file: path }),
-  ];
-  if (old !== null && !asFetched(old)) {
-    let lm = false;
-    try { lm = originOf(JSON.parse(old)) === 'lm'; } catch { /* not JSON */ }
-    text.push(lm ? t('That file is from Lantmäteriet. Its outlines are lost.')
-      : t('That file was not left as it is by fetching here: it may have been made or changed by hand. That work is lost.'));
+  const text0 = await source.readFile(path).then((b) => new TextDecoder().decode(b), () => null);
+  let old: Collection | null = null;
+  try { const f = text0 === null ? null : JSON.parse(text0); if (f?.type === 'FeatureCollection' && Array.isArray(f.features)) old = f; } catch { /* not JSON: said below */ }
+  const away = radiusFor(old, geo), radius = lenText(away, 0);
+  const text = [t('{host} (OpenStreetMap) gets the latitude and longitude of the house’s place on the map and a radius of {radius}, and sees your IP address.', { host: OVERPASS_HOST, radius })];
+  if (text0 === null) text.push(t('The building outlines it answers with are saved with the house, in {file}.', { file: path }));
+  else if (!old) text.push(t('The building outlines it answers with are saved with the house and replace {file}. Undo does not bring the old file back.', { file: path }), t('That file could not be read.'));
+  else {
+    text.push(t('The building outlines it answers with are put into {file}. Undo does not take them out again.', { file: path }));
+    if (changedByHand(old) !== null) text.push(t('Buildings changed, added or taken out in that file stay as they are.'));
+    else if (originOf(old) === 'lm') text.push(t('That file is from Lantmäteriet: all of it is kept, and only buildings further from the house than {reach} are added.', { reach: lenText(reachOf(old, geo), 0) }));
+    else text.push(t('That file does not say what was changed in it by hand: all of it is kept, and only buildings further from the house than {reach} are added.', { reach: lenText(reachOf(old, geo), 0) }));
   }
-  if (!await askOffer(t('Fetch neighbouring houses?'), text, t('Fetch'))) return;
+  if (!await askOffer(t('Fetch neighbouring houses?'), text, t('Fetch'))) return false;
   const same = () => ed.source === source && ed.doc === doc && !ed.designs && ed.alternative === null;
-  if (!same()) return;
+  if (!same()) return false;
   agreeTo(OVERPASS_HOST);
   busy.add(ed);
-  button.disabled = true;
-  button.textContent = t('Getting building outlines…');
+  const buttons = () => document.querySelectorAll<HTMLButtonElement>('[data-neighbours=fetch]');
+  for (const b of buttons()) { b.disabled = true; b.textContent = t('Getting building outlines…'); }
   try {
     let got;
-    try { got = await fetchBuildings(geo.lat, geo.lon, true); } catch (e) { if (same()) say(failureWords(e)); return; }
-    if (!same()) return;
-    const n = neighbourCount(got.file, geo, ed.house?.site.plot);
-    if (!n) return say(t('OpenStreetMap has no neighbouring buildings within {radius}. Nothing was changed.', { radius }));
-    const stored = await keep(source, path, fileBytes(got.file), 'neighbours.geojson');
+    try { got = await fetchBuildings(geo.lat, geo.lon, true, away); } catch (e) { if (same()) say(failureWords(e)); return false; }
+    if (!same()) return false;
+    if (!neighbourCount(got.file, geo, ed.house?.site.plot, away * 2)) return say(t('OpenStreetMap has no neighbouring buildings within {radius}. Nothing was changed.', { radius }));
+    const file = old ? mergeFetched(old, got.file, away, geo) : stamped(got.file as Collection, away);
+    const n = neighbourCount(file, geo, ed.house?.site.plot, away * 2);
+    const stored = await keep(source, path, fileBytes(file), 'neighbours.geojson');
     neighbourFileChanged();
-    if (!same()) return;
+    if (!same()) return false;
     if (!has) {
       const refused = editRefusal(ed, ed.edit((d) => { applyCommands(d, [{ op: 'site.set', context: path } as EditCommand]); }));
       if (refused) return say(typeof refused === 'string' ? refused : refused.message);
@@ -129,10 +136,11 @@ async function fetchNeighbours(ed: Editor, button: HTMLButtonElement, status: HT
       ...(stored.written ? [] : [t('It could not be written beside the house: a project archive takes it along.')])].join(' ');
     const { vp } = ed, seen = vp.mode === 'plan' ? vp.site : vp.site || vp.roof || vp.showContext;
     ed.toast(words, seen ? undefined : { label: t('Show the whole plot'), run: () => document.querySelector<HTMLButtonElement>('#floors button[data-site]')?.click() });
+    return true;
   } finally {
     busy.delete(ed);
     // the panel may have been drawn again meanwhile: the button that is there now
-    for (const b of [button, ...document.querySelectorAll<HTMLButtonElement>('[data-neighbours=fetch]')]) {
+    for (const b of buttons()) {
       b.disabled = false;
       b.textContent = contextOf(ed) ? t('Fetch again…') : t('Fetch neighbouring houses…');
     }

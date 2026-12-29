@@ -147,7 +147,9 @@ export function buildRoofsKept(house: House, built: FloorBuild[], mats: Material
   const roofs = house.site.roofs ?? [];
   if (!keep || !roofs.length) return buildRoofs(house, built, mats);
   const kind = keep.kind<Roofs>('roofs'), site = { roofs, grade: house.site.grade } as Site;
-  const floors = house.floors.map((f) => ({ id: f.id, z: f.z, height: f.height, facade: f.facade, building: f.building, frame: f.frame, walls: [] }) as unknown as Floor);
+  // a dormer on the wall line reads the straight outer walls under it (dormer.ts, wallUnder): only those, and only what it reads
+  const outer = (f: Floor) => f.walls.filter((w) => w.outer && w.angle == null && !w.arc).map((w) => ({ outer: true, horiz: w.horiz, rect: w.rect }));
+  const floors = house.floors.map((f) => ({ id: f.id, z: f.z, height: f.height, facade: f.facade, building: f.building, frame: f.frame, walls: outer(f) }) as unknown as Floor);
   const shells = built.map((b, i) => ({ key: b.key, boxOut: b.boxOut ?? outerBox(house.floors[i]!) ?? undefined, knee: b.knee }));
   const inputs = { site, floors, shells };
   let hit = kind.get('', inputs);

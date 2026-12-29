@@ -2,7 +2,7 @@
 // (the same query as `geo fetch-context`) and, only when Search is pressed, an address from OpenStreetMap's
 // Nominatim. One request at a time and at least a second apart, answers kept for the page. Nothing here is logged,
 // and no error carries an address or a coordinate.
-import { overpassToGeoJSON } from '../core/geo.ts';
+import { overpassQuery, overpassToGeoJSON } from '../core/geo.ts';
 import { onlyBuildings, placeQuery, streetsOf } from '../core/map-buildings.ts';
 
 export const OVERPASS = 'https://overpass-api.de/api/interpreter';
@@ -10,6 +10,8 @@ export const OVERPASS_HOST = 'overpass-api.de';
 export const NOMINATIM = 'https://nominatim.openstreetmap.org/search';
 /** How far round a point the outlines are asked for, metres (`geo fetch-context`'s usual radius). */
 export const RADIUS = 150;
+/** The furthest the editor asks for (#894): the service is free and shared. */
+export const MOST_RADIUS = 500;
 
 let chain: Promise<unknown> = Promise.resolve(), last = 0;
 /** One after another, a second apart: what both services ask of those who use them. */
@@ -35,11 +37,11 @@ function once<T>(key: string, run: () => Promise<T>, fresh = false): Promise<T> 
 }
 
 /** The buildings within RADIUS metres of a point, as GeoJSON with its credit, and the streets there. `fresh`: asked
- *  again, not from what the page kept (#794). */
-export const fetchBuildings = (lat: number, lon: number, fresh = false): Promise<{ file: ReturnType<typeof overpassToGeoJSON> & { attribution: string }; streets: [number, number][][] }> =>
-  once(`b ${lat.toFixed(4)} ${lon.toFixed(4)}`, async () => {
+ *  again, not from what the page kept (#794). A larger `radius` asks for the buildings only (#894). */
+export const fetchBuildings = (lat: number, lon: number, fresh = false, radius = RADIUS): Promise<{ file: ReturnType<typeof overpassToGeoJSON> & { attribution: string }; streets: [number, number][][] }> =>
+  once(`b ${lat.toFixed(4)} ${lon.toFixed(4)}${radius > RADIUS ? ` ${radius}` : ''}`, async () => {
     const r = await fetch(OVERPASS, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: 'data=' + encodeURIComponent(placeQuery(lat, lon, RADIUS)), credentials: 'omit', signal: AbortSignal.timeout(25000) });
+      body: 'data=' + encodeURIComponent((radius > RADIUS ? overpassQuery : placeQuery)(lat, lon, radius)), credentials: 'omit', signal: AbortSignal.timeout(25000) });
     if (!r.ok) throw new Error(String(r.status));
     const answer = await r.json();
     if (answer?.remark && !answer.elements?.length) throw new Error('unfinished');      // timed out there: not "no buildings"

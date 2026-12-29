@@ -84,7 +84,7 @@ function relinkAlternative(bytes: Uint8Array, found: Gathered, relink: (text: st
     const ops = (v: any): any => (typeof v === 'string' ? (found.assets.has(v) ? inAssets(v) : v) : Array.isArray(v) ? v.map(ops)
       : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, ops(x)])) : v);
     const next = { ...a, base: { ...a.base, revision: a.base.revision === revisionOf(a.base.text) ? revisionOf(base) : a.base.revision, text: base },
-      ...(typeof a.text === 'string' ? { text: relink(a.text) } : {}), ...(a.ops ? { ops: ops(a.ops) } : {}) };
+      ...(typeof a.text === 'string' ? { text: relink(a.text) } : {}), ...(a.ops ? { ops: ops(a.ops) } : {}), ...(a.look ? { look: ops(a.look) } : {}) };
     return new TextEncoder().encode(stringify(next, { lineWidth: 0 }));
   } catch { return bytes; }
 }

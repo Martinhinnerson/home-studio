@@ -13,6 +13,7 @@ import { COVER_GLOW, patchCover } from '../viewer/surface-shaders.ts';
 import { fallRain, fallSnow, precipObjects, RAIN_COLOUR, type Drop } from '../viewer/precip.ts';
 import { groundMap, neighbourBlocks } from '../viewer/ground-map.ts';
 import { plotRing } from '../viewer/neighbours.ts';
+import { aroundDistance, contextReach } from '../viewer/around.ts';
 import { siteFrom } from '../viewer/site.ts';
 import { growthScale, type SeasonState } from '../viewer/season.ts';
 import { neighbours } from '../build.ts';
@@ -95,8 +96,9 @@ export class Outside {
     const around = surroundingsOptions(house ?? undefined);
     this.world.visible = vp.site || vp.roof || vp.showContext;     // the floor alone has no surroundings
     this.ground(house);
-    this.syncMap(house, around.map);
-    this.syncNeighbours(house, around.neighbours !== false);
+    const distance = aroundDistance(around.around);
+    this.syncMap(house, around.map && { ...around.map, around: distance });
+    this.syncNeighbours(house, around.neighbours !== false, distance);
     this.syncPrecip(state);
   }
 
@@ -111,9 +113,9 @@ export class Outside {
     this.site = s ? siteFrom({ site: { footprint: s.footprint, plot: s.plot, grade: s.grade, geo: s.geo, terrain: twinTerrain(house!) ?? undefined } }) : null;
   }
 
-  private syncMap(house: House | null, config: { tiles: string; attribution: string } | undefined): void {
+  private syncMap(house: House | null, config: { tiles: string; attribution: string; around: number | null } | undefined): void {
     const geo = this.site?.geo;
-    const key = config && geo ? `${config.tiles}|${this.siteKey}` : '';
+    const key = config && geo ? `${config.tiles}|${config.around ?? ''}|${this.siteKey}` : '';
     if (key === this.mapKey) return;
     this.dropMap();
     this.mapKey = key;
@@ -134,18 +136,18 @@ export class Outside {
     this.map = null;
   }
 
-  private syncNeighbours(house: House | null, shown: boolean): void {
+  private syncNeighbours(house: House | null, shown: boolean, distance: number | null): void {
     const s = house?.site;
-    const key = s?.context && s.geo ? `${s.context}|${this.ed.source?.label}|${this.siteKey}|${neighbourFileVersion()}` : '';
+    const key = s?.context && s.geo ? `${s.context}|${this.ed.source?.label}|${this.siteKey}|${neighbourFileVersion()}|${distance ?? ''}` : '';
     if (this.blocks) this.blocks.visible = shown;
     if (key === this.blocksKey) return;
     this.dropNeighbours();
     this.blocksKey = key;
     if (!key) return;
     const read = this.ed.source?.readFile ?? (async (p: string) => { throw new Error(`no file ${p}`); });
-    void neighbours(house!, read).then((list) => {
+    void neighbours(house!, read, contextReach(distance, s!.geo!.anchor, s!.plot)).then((list) => {
       if (this.blocksKey !== key || !list || !this.site) return;
-      const meshes = neighbourBlocks(list, this.site, { ring: plotRing({ parcel: s!.parcel?.outline, plot: s!.plot, footprint: s!.footprint }) as any });
+      const meshes = neighbourBlocks(list, this.site, { ring: plotRing({ parcel: s!.parcel?.outline, plot: s!.plot, footprint: s!.footprint }) as any, around: distance as any });
       if (!meshes) return;
       this.blocks = new THREE.Group();
       this.blocks.name = 'Neighbours';

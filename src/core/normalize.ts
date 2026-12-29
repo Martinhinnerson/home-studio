@@ -58,6 +58,7 @@ import { freeLevelId, isRoofLevel, ROOF_LEVEL_KEYS } from './roof-level.ts';
 import { installProblems, resolveInstalls } from './installs.ts';
 import { assignDoorIds } from './element-ids.ts';
 import { LEAST_WALL_HEIGHT } from './wall-top.ts';
+import { floorIdProblem } from './stable-ids.ts';
 
 export class HouseError extends Error {
   constructor(message: string) {
@@ -1187,7 +1188,7 @@ function roof(r: any, src: string, floorIds: string[]): Roof {
   return out;
 }
 
-/** A gambrel's lower pitch and break (#871); refused on any other roof. What it cannot carry yet is refused too. */
+/** A gambrel's lower pitch and break (#871); refused on any other roof. It cannot run into another roof yet. */
 function gambrelKeys(out: Roof, r: Record<string, any>, src: string): void {
   const given = (k: string) => r[k] !== undefined && r[k] !== null;
   if (out.type !== 'gambrel') {
@@ -1205,9 +1206,7 @@ function gambrelKeys(out: Roof, r: Record<string, any>, src: string): void {
     if (b <= 0) throw new HouseError(`${src}.break: metres in from the walls, above 0`);
     out.break = b;
   }
-  for (const k of ['dormers', 'windows'] as const) {
-    if (Array.isArray(out[k]) && out[k]!.length) throw new HouseError(`${src}.${k}: a gambrel roof cannot carry ${k === 'dormers' ? 'dormers' : 'roof windows'} yet`);
-  }
+  // (dormers and roof windows it carries, on either slope: #877)
   if (out.joins) throw new HouseError(`${src}.joins: a gambrel roof cannot run into another roof yet (another roof can run into it)`);
 }
 
@@ -1560,6 +1559,10 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
     f.dimensions.linked = resolveLinked(house, fi, f, f.dimensions.linked, { door_width: num(fd.door_width, 'door_width'), window_width: num(fd.window_width, 'window_width') });
   }
   if (new Set(floorIds).size !== floorIds.length) throw new HouseError('floor ids must be different');
+  for (const id of [...floorIds, ...(levelRaw ? [pyStr(levelRaw.id)] : [])]) {   // #903: an older file still opens
+    const why = floorIdProblem(id);
+    if (why) warn(`floor ${id}: ${why}`);
+  }
   for (const f of outFloors) {                       // two rooms with one key on a floor (#624): sensors, motion and the build refer to a room by its key
     const first = new Map<string, number>();
     f.rooms.forEach((r: Room, i: number) => {

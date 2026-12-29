@@ -225,15 +225,15 @@ function takeRoofs(doc: HouseDocument, D: any, from: any[], to: any[], b: string
 }
 
 /** The changes of building `b` between two states of a house: its floors, its place and its roofs. */
-function changesOf(B: any, D: any, b: string, isMine: (r: unknown) => boolean): { elements: Change[]; all: Change[] } {
-  const mine = ownFloors(B, D, b), levels = new Set([levelId(B), levelId(D)].filter((x): x is string => !!x)), diff = diffElements(B, D);
+function changesOf(B: any, D: any, b: string, isMine: (r: unknown) => boolean, was?: ReturnType<typeof elements>): { elements: Change[]; all: Change[]; diff: Change[] } {
+  const mine = ownFloors(B, D, b), levels = new Set([levelId(B), levelId(D)].filter((x): x is string => !!x)), diff = diffElements(B, D, was);
   const things = siteThingsOf(B, D);
   const elements = diff.filter((c) => {
     const floor = floorOfKey(c.key) ?? '';
     return !isRoofKey(c.key, levels) && !levels.has(floor) && (c.key === `@buildings/name:${b}` || mine.has(floor) || things(c.key, b));
   });
   const roofs = (raw: any) => rawRoofs(raw).filter(isMine);
-  return { elements, all: [...elements, ...diff.filter((c) => isRoofKey(c.key, levels) && !same(roofs(B), roofs(D)))] };
+  return { elements, all: [...elements, ...diff.filter((c) => isRoofKey(c.key, levels) && !same(roofs(B), roofs(D)))], diff };
 }
 
 /** Whether building `b` is another in `text` than in `baseText`; what changed elsewhere in the house does not count. */
@@ -381,6 +381,31 @@ export function outsideShown(shown: string, edited: string, bs: string[]): strin
   const rest = differs(acc);
   // e.g. only a new material: no building was touched, so nothing would hold it
   return (rest.length || touched ? rest : differs(shown)).map(words);
+}
+
+/** Whether a house (raw data) certainly changes only building `b` against `shown`, which is read once: then outsideShown of
+ *  it is empty. False: not certain (a first roof, a new id that may be taken, anything elsewhere), outsideShown says. */
+export function staysIn(shown: string, b: string): (edited: unknown) => boolean {
+  const S = parse(shown) ?? {}, was = elements(S), known = idsIn(S, b), prefix = designPrefix(b), stem = stemOf(b), stood = floorsOfBuilding(S, b).length > 0;
+  return (edited) => {
+    const E: any = edited ?? {};
+    if (!stood || !floorsOfBuilding(E, b).length) return false;
+    const isMine = roofFilter([S, E], b), roofs = rawRoofs(S), now = rawRoofs(E), rest = (l: any[]) => l.filter((r) => !isMine(r));
+    if (roofs.length !== now.length || !same(rest(roofs), rest(now)) || !same([...roofNamesOf(roofs)], [...roofNamesOf(now)])) return false;
+    const { all, diff } = changesOf(S, E, b, isMine, was), ours = new Set(all);
+    if (!ours.size) return false;
+    for (const c of diff) {
+      if (ours.has(c)) continue;
+      const kind = c.key.slice(4), had = S[kind], has = E[kind];
+      // new materials and models go with it, those that were there stay as they are
+      if (!(c.key.startsWith('top/') && (DEFS as readonly string[]).includes(kind) && isObj(has) && Object.entries(isObj(had) ? had : {}).every(([id, v]) => same(has[id], v)))) return false;
+    }
+    const added = [...idsIn(E, b)].filter((id) => !known.has(id));
+    if (!added.length) return true;
+    // what is new gets the building's name in front (designText): nothing elsewhere may have such an id
+    const elsewhere = list(E.floors).filter((f) => isObj(f) && f.building !== b), used = [...takenIds({ floors: elsewhere, site: E.site }), ...elsewhere.map((f) => String(f.id))];
+    return added.every((id) => { const to = id.startsWith(prefix) || slug(id) === stem ? id : prefix + id; return !used.some((u) => u.startsWith(to)); });
+  };
 }
 
 /** The ids of definitions that the building's floors and roofs name, also through other definitions. */

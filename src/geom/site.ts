@@ -7,7 +7,7 @@ import { Mesh } from './mesh.ts';
 import type { Materials } from './materials.ts';
 import type { FloorBuild, SceneNode } from './scene.ts';
 import type { Floor, House, Rect, Roof } from '../core/spec.ts';
-import { DORMER_WALL, dormerFrame, slopeOf } from './dormer.ts';
+import { DORMER_WALL, dormerFrame, slopeOf, slopeProfile } from './dormer.ts';
 import { roofWindowFrames } from './roofwin.ts';
 import { buildFeatures, groundCuts } from './site-features.ts';
 import { buildingHoles, gridAt, retainingFaces, terrainGroundHeld, terrainGroundKept, terrainHoles, terrainOf } from './terrain-mesh.ts';
@@ -78,7 +78,7 @@ export function ceilingOf(floor: Floor, house: House): Ceiling | null {
     };
     const k = { s: y0 + run, n: y1 - run, w: x0 + run, e: x1 - run }[low];
     const sx = low === 's' || low === 'n' ? 'x' : 'y';
-    return withRoofWindows(withDormers({ ceil, kinks: low === 'w' || low === 'e' ? [[k], []] : [[], [k]], knee }, r as Roof, box, full, sx), r as Roof, box, knee, full, sx);
+    return withRoofWindows(withDormers({ ceil, kinks: low === 'w' || low === 'e' ? [[k], []] : [[], [k]], knee }, r as Roof, box, full, sx, floor), r as Roof, box, knee, full, sx);
   }
   const axis = r.ridge ?? (x1 - x0 >= y1 - y0 ? 'x' : 'y');
   const hip = type === 'hip';
@@ -87,11 +87,14 @@ export function ceilingOf(floor: Floor, house: House): Ceiling | null {
   if (gam) {                       // a gambrel (#871): steep from the knee walls up to the break, flatter above
     const ceil: CeilingFn = (x, y) => {
       const d = axis === 'x' ? Math.min(y - y0, y1 - y) : Math.min(x - x0, x1 - x);
-      return Math.min(full, knee + gambrelRise(gam, half, Math.max(0, d)));
+      // outside the walls (their façade's skin) the steep slope goes on down: level with the knee there it would reach
+      // into the roof (#877)
+      return Math.min(full, knee + gambrelRise(gam, half, d));
     };
     const ins = [...new Set([...(gam.breakRise < full - knee ? [gam.run] : []), gambrelIn(gam, half, full - knee)])].filter((d) => d < half);
     const k = ins.flatMap((d) => (axis === 'x' ? [y0 + d, y1 - d] : [x0 + d, x1 - d]));
-    return { ceil, kinks: axis === 'x' ? [[], k] : [k, []], knee };
+    // its dormers' rooms and roof windows' holes as on any roof (#877)
+    return withRoofWindows(withDormers({ ceil, kinks: axis === 'x' ? [[], k] : [k, []], knee }, r as Roof, box, full, axis, floor), r as Roof, box, knee, full, axis);
   }
   const ceil: CeilingFn = (x, y) => {
     const ds = axis === 'x' ? [y - y0, y1 - y] : [x - x0, x1 - x];
@@ -100,7 +103,7 @@ export function ceilingOf(floor: Floor, house: House): Ceiling | null {
   };
   const kx = axis === 'y' || hip ? [x0 + run, x1 - run] : [];
   const ky = axis === 'x' || hip ? [y0 + run, y1 - run] : [];
-  return withRoofWindows(withDormers({ ceil, kinks: [kx, ky], knee }, r as Roof, box, full, axis), r as Roof, box, knee, full, axis);
+  return withRoofWindows(withDormers({ ceil, kinks: [kx, ky], knee }, r as Roof, box, full, axis, floor), r as Roof, box, knee, full, axis);
 }
 
 /** Under each roof window the ceiling has a hole the window's size; its edges become kinks so the
@@ -110,10 +113,10 @@ function withRoofWindows(c: Ceiling, r: Roof, box: Rect, knee: number, full: num
   const rect = r.rect ?? box;
   let frames: ReturnType<typeof roofWindowFrames>;
   try { frames = roofWindowFrames(r, rect, axis); } catch { return c; }
-  const slope = Math.tan((Number(r.pitch) * Math.PI) / 180), eave = r.eave ?? (knee || full);
+  const eave = r.eave ?? (knee || full);
   const holes: CeilingHole[] = frames.map((f) => {
-    const { edge, inn } = slopeOf(r, axis, rect, f.win.side);
-    const top: CeilingFn = (x, y) => eave + Math.max(0, inn * ((axis === 'x' ? y : x) - edge)) * slope;
+    const { edge, inn, span } = slopeOf(r, axis, rect, f.win.side), P = slopeProfile(r, span, 0);   // (a gambrel's bends)
+    const top: CeilingFn = (x, y) => eave + P.rise(Math.max(0, inn * ((axis === 'x' ? y : x) - edge)));
     return { rect: f.hole, top };
   });
   const [kx, ky] = [[...c.kinks[0]], [...c.kinks[1]]];
@@ -122,8 +125,8 @@ function withRoofWindows(c: Ceiling, r: Roof, box: Rect, knee: number, full: num
 }
 
 /** Under a dormer the ceiling is flat at the dormer's eaves (or the floor's height). */
-function withDormers(c: Ceiling, r: Roof, box: Rect, full: number, axis: 'x' | 'y'): Ceiling {
-  const rooms = dormerRooms(r, box, c.knee ?? 1, full, axis);
+function withDormers(c: Ceiling, r: Roof, box: Rect, full: number, axis: 'x' | 'y', floor?: Floor): Ceiling {
+  const rooms = dormerRooms(r, box, c.knee ?? 1, full, axis, floor);
   if (!rooms.length) return c;
   const base = c.ceil;
   const ceil: CeilingFn = (x, y) => {
@@ -131,24 +134,27 @@ function withDormers(c: Ceiling, r: Roof, box: Rect, full: number, axis: 'x' | '
     for (const q of rooms) if (q.rect[0] <= x && x <= q.rect[2] && q.rect[1] <= y && y <= q.rect[3]) z = Math.max(z, q.z);
     return z;
   };
+  // the ceiling's grid lines run along the room's edges and the dormer's outer faces: it steps up into the room inside
+  // the cheeks and the front, never across a cell reaching out under the roof beside it (#899)
   const [kx, ky] = [[...c.kinks[0]], [...c.kinks[1]]];
-  for (const q of rooms) { kx.push(q.rect[0], q.rect[2]); ky.push(q.rect[1], q.rect[3]); }
+  for (const q of rooms) for (const r of [q.rect, q.outer]) { kx.push(r[0], r[2]); ky.push(r[1], r[3]); }
   return { ceil, kinks: [kx, ky], knee: c.knee };
 }
 
 /** The rooms dormers make under a roof: inside each dormer's walls, up the slope to where its
  *  cheeks meet the roof, and the height of its ceiling there. */
-function dormerRooms(r: Roof, box: Rect, knee: number, full: number, axis: 'x' | 'y'): { rect: Rect; z: number }[] {
+function dormerRooms(r: Roof, box: Rect, knee: number, full: number, axis: 'x' | 'y', floor?: Floor): { rect: Rect; outer: Rect; z: number }[] {
   if (!r.dormers?.length || r.type === 'flat') return [];
   const rect = r.rect ?? box;
   const eave = r.eave ?? knee;
   return r.dormers.map((d) => {
-    const f = dormerFrame(d, r, rect, eave, axis, full, 0.12);
+    const f = dormerFrame(d, r, rect, eave, axis, full, 0.12, floor);
     // the room starts behind the dormer's front, so an outer wall under the front (its centre line) is cut by
-    // the slope and the front with its window shows (#136)
-    const [a, b] = [f.edge + f.inn * (f.vf + DORMER_WALL), f.edge + f.inn * f.ve].sort((p, q) => p - q);
+    // the slope and the front with its window shows (#136); a front on the wall is as thick as the wall (#897)
+    const [a, b] = [f.edge + f.inn * (f.vf + f.tf), f.edge + f.inn * f.ve].sort((p, q) => p - q);
     const u0 = f.uL + DORMER_WALL, u1 = f.uR - DORMER_WALL;
-    return { rect: (axis === 'x' ? [u0, a, u1, b] : [a, u0, b, u1]) as Rect, z: Math.min(full, f.zf) };
+    const [oa, ob] = [f.edge + f.inn * (f.vf - f.fo), f.edge + f.inn * f.ve].sort((p, q) => p - q);      // its walls' outer faces
+    return { rect: (axis === 'x' ? [u0, a, u1, b] : [a, u0, b, u1]) as Rect, outer: (axis === 'x' ? [f.uL, oa, f.uR, ob] : [oa, f.uL, ob, f.uR]) as Rect, z: Math.min(full, f.zf) };
   });
 }
 

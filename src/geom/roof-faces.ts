@@ -14,7 +14,12 @@ export const lift = (p: Plane, dz: number): Plane => ({ a: p.a, b: p.b, c: p.c +
 
 /** A roof face: its outline in plan (convex, counter-clockwise) and the plane of its underside. */
 /** `frame`: where its building stands on the site, when the face is in that building's own coordinates (#603). */
-export interface Face { poly: V2[]; plane: Plane; frame?: SiteFrame; /** its covering straight up, when not the usual for its slope (a gambrel's: #871) */ dz?: number }
+export interface Face { poly: V2[]; plane: Plane; frame?: SiteFrame; /** the plane of its covering's top, when not its own slope's
+ *  usual thickness above the underside (a gambrel's: each slope its own, the steep one mitred to the flatter, #877) */ top?: Plane }
+
+/** How high a face's covering's top is at (x, y): its own top plane, or the roof's usual thickness above the underside. */
+export const topAt = (f: Face, x: number, y: number, T = 0.12): number =>
+  (f.top ? zAt(f.top, x, y) : zAt(f.plane, x, y) + T * Math.hypot(1, f.plane.a, f.plane.b));
 
 const EPS = 1e-9;
 
@@ -128,11 +133,12 @@ export function minusRects(poly: V2[], rects: readonly (readonly number[])[]): V
 
 /** A slab: the polygon lifted onto the plane (its underside) and dz higher (its top), closed round
  *  its edges. */
-export function slab(mesh: Mesh, poly: V2[], plane: Plane, dz: number, m: Material): void {
+export function slab(mesh: Mesh, poly: V2[], plane: Plane, dz: number | Plane, m: Material): void {
   if (poly.length < 3) return;
   const ccw = signedArea(poly) > 0 ? poly : [...poly].reverse();
   const n = ccw.length;
-  const verts: V3[] = [...ccw.map(([x, y]) => [x, y, zAt(plane, x, y)] as V3), ...ccw.map(([x, y]) => [x, y, zAt(plane, x, y) + dz] as V3)];
+  const top = (x: number, y: number) => (typeof dz === 'number' ? zAt(plane, x, y) + dz : zAt(dz, x, y));   // dz: a top plane of its own
+  const verts: V3[] = [...ccw.map(([x, y]) => [x, y, zAt(plane, x, y)] as V3), ...ccw.map(([x, y]) => [x, y, top(x, y)] as V3)];
   const faces: number[][] = [[...Array(n).keys()].reverse(), [...Array(n).keys()].map((i) => i + n)];
   for (let i = 0; i < n; i++) faces.push([i, (i + 1) % n, ((i + 1) % n) + n, i + n]);
   mesh.poly(verts, faces, m);

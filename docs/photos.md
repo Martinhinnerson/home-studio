@@ -12,6 +12,10 @@ is downloaded and sets it up. Then choose the view (as in the 3D view, or where 
 the size and the quality, and press **Render**. It says about how long that takes, and learns from each picture of the house. It goes on while you draw, or with
 the panel closed. **Save the picture** puts it with your downloads. An alternative or a design on show is what is rendered.
 
+While it renders, the panel shows the picture so far: a rough first look within some seconds, a little better a few times when the picture is large or fine, and then
+the finished picture in its place. **Stop** works all the time, so a wrong view or light need not be waited for. The finished picture is
+the same as without the looks, dot for dot; they make the rendering a few percent longer, a small draft up to a tenth.
+
 **As in the 3D view now** shows what the view shows, from the same place: the same floor, with no roof over it, walls
 whole, cut at half height or folded down towards the camera, the floors below and the garden as on screen (or the floor
 alone), and hidden things hidden. Cut walls are closed on top. With the roof off, daylight comes in from above. At the
@@ -80,8 +84,14 @@ only, one picture at a time, stopped after 20 minutes, or up to an hour for a la
 For the 3D view as it is, the page also sends what the view shows (`src/app/photo-shown.ts`), and `src/photo/shown.ts`
 takes the rest away from the built house, by the editor's own rule for what a view shows.
 
+`src/photo/live.ts` gives the picture so far (#867): it keeps the renderer running as Bloodshot's viewer worker and asks for a few small
+pictures with few light paths, each smoothed, and then for the picture in full. The worker can also add light paths to a picture it has,
+but it cannot smooth that sum, and an average of smoothed parts is a little less exact than one whole, so neither is used for the finished
+picture. If the worker is missing, refuses or ends, the picture is rendered in one go with `--still`, as `home-studio photo` always does.
+The job ends the worker when it is done, stopped, or its server is gone.
+
 `src/photo/scene.ts` turns the built model (`src/build.ts`) into a glTF scene, `patterns.ts` draws boards, tiles, bricks, herringbone and lattice,
 `grass.ts` grows the grass,
 `shot.ts` places the camera and the sun, and `photo.blood` is the small Bloodshot program that renders it. `setup.ts` fetches
-the parts and thins the trees (`foliage.ts`) from millions of triangles to a fraction of them. `test/photo.test.ts` and `test/photo-shown.test.ts` cover all but
+the parts and thins the trees (`foliage.ts`) from millions of triangles to a fraction of them. `test/photo.test.ts`, `test/photo-shown.test.ts` and `test/photo-live.test.ts` cover all but
 the rendering itself, which needs the Mac's graphics chip: after a change there, take a photo and look at it.

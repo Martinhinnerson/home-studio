@@ -26,7 +26,7 @@ import { RoomGeometryError, roomOutline } from '../geom/room-geometry.ts';
 import { markValue, marksOf } from './certainty-format.ts';
 import { backsEdge, followRooms, roomRing, signedArea, type WallMove } from './ops/room-follow.ts';
 import { generatedDoorName, referenceImpact, type RefImpact } from './references.ts';
-import { ensureStableId, findStable, newStableId, type StableHit, type StableKind } from './stable-ids.ts';
+import { ensureStableId, findStable, floorIdProblem, newStableId, type StableHit, type StableKind } from './stable-ids.ts';
 import { roomAt } from '../ha/match.ts';
 import { HOUSE_MODEL } from './model-spec.ts';
 import { houseModel } from './ops/model.ts';
@@ -1671,6 +1671,8 @@ export function initHouse(doc: HouseDocument, name: string) {
 export function addFloor(doc: HouseDocument, f: { id: string; z?: number; height?: number; name?: string; facade?: string | false }) {
   const raw = doc.raw();
   const floors: any[] = Array.isArray(raw.floors) ? raw.floors : [];
+  const reserved = typeof f.id === 'string' ? floorIdProblem(f.id) : null;
+  if (reserved) throw new OpError(reserved, 'id');
   if (typeof f.id !== 'string' || !/^[A-Za-z][\w-]{0,40}$/.test(f.id)) throw new OpError('a floor id is a short id: a letter, then letters, digits, _ or -', 'id');
   if (floors.some((x) => String(x?.id) === f.id)) throw new OpError(`There is already a floor called '${f.id}'.`, 'id');
   const lk = roofLevelIndex(raw), at = lk >= 0 ? lk : floors.length;   // under the roof level, which stays last (#368)

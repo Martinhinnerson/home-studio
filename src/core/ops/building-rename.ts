@@ -6,6 +6,7 @@
 import { slug, uids } from '../normalize.ts';
 import { unbound } from './group.ts';
 import { rawRoofs } from '../roof-level.ts';
+import { floorIdProblem } from '../stable-ids.ts';
 
 const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === 'object' && !Array.isArray(v);
 const list = (v: unknown): any[] => (Array.isArray(v) ? v : []);
@@ -127,7 +128,8 @@ export function renameBuilding(o: RenameInput): Renamed {
     const was = pinned(id);
     if (was !== undefined && !floorIds.has(was)) { floorIds.add(was); floorId.set(id, was); all.set(id, was); continue; }
     let want = prefix ? prefix + id : id;
-    if (floorIds.has(want)) want = oldStem && id.startsWith(oldStem) ? stem + id.slice(oldStem.length) : oldIds.length === 1 ? stem : `${stem}_${id}`;
+    if (floorIdProblem(want)) want = `${stem}_${want.replace(/^@+/, '')}`;   // #903: an id no new floor may have
+    else if (floorIds.has(want)) want = oldStem && id.startsWith(oldStem) ? stem + id.slice(oldStem.length) : oldIds.length === 1 ? stem : `${stem}_${id}`;
     let out = want;
     for (let n = 2; floorIds.has(out); n++) out = `${want}_${n}`;
     floorIds.add(out); floorId.set(id, out); all.set(id, out);

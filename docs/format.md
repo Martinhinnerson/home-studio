@@ -427,7 +427,7 @@ A roof's keys:
 | `ridge` | `x` (the ridge runs east–west) or `y`. Default: along the long side. |
 | `pitch` | Degrees. Default 35 (a shed roof 10, a flat roof 0). |
 | `lower_pitch` | A gambrel's lower slopes, degrees: steeper than `pitch` (its upper slopes, default 30) and under 85. Default 60. |
-| `break` | A gambrel: metres in from the eave walls, across the ridge, where its lower slopes meet the upper ones. Default a quarter of the way to the ridge. A gambrel takes no dormers, roof windows or `joins` yet; other roofs can join it. |
+| `break` | A gambrel: metres in from the eave walls, across the ridge, where its lower slopes meet the upper ones. Default a quarter of the way to the ridge. Each slope is covered 12 cm square to it, the steep one mitred to the flatter. A gambrel carries dormers and roof windows on either slope; it cannot `joins` another roof yet, but other roofs can join it. |
 | `overhang` | Metres past the walls. Default 0.4. `{eaves: 0.5, gables: 0.25}` gives the eaves and the gables each their own (a hip or flat roof uses `eaves` all round). |
 | `material` | Default `roof_tiles`. |
 | `gables` | The gable triangles' material. Default: the floor's façade. |
@@ -463,12 +463,12 @@ dormers:
 | `width` | Along the ridge. Default 1.6. |
 | `setback` | From the roof's edge over the wall up the slope to its front wall. Default 0.5. |
 | `eave` | Its eaves above the floor. Default: the floor's height under a roof with knee walls, else 1.2 m above the roof at its front. |
-| `pitch` | Its own roof's pitch. Default 35 (gable) or 8 (shed); a shed dormer's must be less than the roof's. |
+| `pitch` | Its own roof's pitch. Default 35 (gable) or 8 (shed); a shed dormer's must be less than the roof's (on a gambrel, than the slope it meets). On a gambrel a dormer stands on the steep slope, the flatter one or across the break: its cheeks follow the slope's bend. |
 | `overhang` | Its roof's overhang. Default 0.15. |
 | `material`, `walls` | Its roof (default: the roof's) and its front and cheeks (default: the roof's gables). |
 | `window` | `{width, sill, head}` (heights above the floor). Default: 0.5 m narrower than the dormer, from just above the roof to just under its eaves. `false`: none. |
 
-**Roof windows** (`windows:` on a roof; gable, hip and shed roofs) are rectangles lying in a slope: the slope is cut through, and so is a sloping ceiling under it (lined up to the roof where the ceiling runs flat), with a metal flashing collar, a frame and glass. `{side, at, up, width, height, frame, entity}`: `side` is the slope by the way it faces, `at` the middle along the ridge (the eave), `up` metres up the slope from the wall line to the lower edge, `height` along the slope (defaults: width 0.78, height 1.18, up 1), `frame` the sash's material (default `frame`), `entity` a contact sensor (or cover): the twin lists the window as a device of kind `window`. Commands `roof_window.add/set/remove` (older names `roofwin.add/set/delete`), e.g. `{"op":"roof_window.add","roof":"Main","side":"s","at":3,"up":1.2,"entity":"binary_sensor.attic_roof_window"}`. The Openings tool's **Roof window** choice places one on the roof under the pointer; Properties edits it. A window past the ridge, the walls or (hip roof) the hips is an error naming it. A file with no roof windows builds exactly as before.
+**Roof windows** (`windows:` on a roof; gable, hip, shed and gambrel roofs) are rectangles lying in a slope: the slope is cut through, and so is a sloping ceiling under it (lined up to the roof where the ceiling runs flat), with a metal flashing collar, a frame and glass. `{side, at, up, width, height, frame, entity}`: `side` is the slope by the way it faces, `at` the middle along the ridge (the eave), `up` metres up the slope from the wall line to the lower edge, `height` along the slope (defaults: width 0.78, height 1.18, up 1; on a gambrel `up` runs up the steep slope to the break and on up the flatter one, a window lies wholly on one of them, and `roof_window.add` centres it on the upper slope where it fits), `frame` the sash's material (default `frame`), `entity` a contact sensor (or cover): the twin lists the window as a device of kind `window`. Commands `roof_window.add/set/remove` (older names `roofwin.add/set/delete`), e.g. `{"op":"roof_window.add","roof":"Main","side":"s","at":3,"up":1.2,"entity":"binary_sensor.attic_roof_window"}`. The Openings tool's **Roof window** choice places one on the roof under the pointer; Properties edits it. A window past the ridge, the walls or (hip roof) the hips is an error naming it. A file with no roof windows builds exactly as before.
 
 A floor under that roof gets a flat ceiling at the dormer's eaves inside it. A dormer that would reach past the ridge, stick out past the walls, or whose window doesn't fit its front is an error that names it (`roof.roofs[0].dormers[1]: ...`).
 
@@ -1757,6 +1757,30 @@ Without `copy`, the alternative is a change set: `alt create --text`, **New alte
 house as it is then, and what was edited in the house meanwhile stays. Editing an alternative replaces its `ops` with
 `text` (none when it equals the base) and drops `adopted`; a whole copy stays a whole copy. `alt rename` changes only
 `title`; `alt duplicate` copies base and changes under a new name.
+
+**A look only (#855).** `look:` is a list of changes to colours, materials and furniture pieces, in place of `ops` or `text`
+(and never with `building` or `copy`). An empty list is a look that changes nothing yet.
+
+```yaml
+name: warm
+created: 2026-01-01T10:00:00.000Z
+base: {revision: ..., text: ...}      # the house it was made on: how a thing without an id is found again
+look:
+  - {id: main/walls/w-e, set: {finish.w: "#884422"}}             # colours and materials by key, a dot for one inside another
+  - {id: main/rooms/studio, name: Studio, unset: [floor]}        # back to the default
+  - {id: main/furniture/table, of: table, set: {material: oak}}  # `of`: only while it is still that piece
+  - {id: main/furniture/sofa, name: Sofa, piece: {type: armchair, size: [0.9, 0.9, 0.8]}}   # another piece in its place
+  - {id: main/furniture/rug, add: {type: rug, at: [3, 2], size: [2, 1.4]}}                  # one of its own
+  - {id: main/furniture/chair-2, name: Chair, remove: true}      # left out
+  - {id: materials/rust, add: {color: "#aa4411"}}                # a material it needs
+```
+
+Each change has an `id` and one of `set`/`unset`, `piece`, `add` and `remove`. It is always put on the house as it is now, so
+walls, ground and places changed since never conflict. A piece in the place of another stands where that one stands and keeps
+its name, Home Assistant link and marks. What cannot be put on is left out and named, and stays in the file: the thing is
+gone, it is another piece now, it would change a confirmed measurement, it is linked to Home Assistant (left-out pieces), the
+house has another definition by that id, or it is not something a look may change (places, measurements, links, also when
+written by hand). Code: `src/core/look.ts`. Older alternative files are unchanged and stay as they are until edited.
 
 ## Renovation phases
 

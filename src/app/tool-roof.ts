@@ -571,12 +571,12 @@ export function roofSection(ed: Editor, s: Selection, done: () => void): HTMLEle
     roof.type === 'shed' && !roof.continues && choose(t('Low side'), ['n', 's', 'e', 'w'].map((x) => [x, t(x)] as [string, string]), roof.low ?? 's', (v) => set({ low: v })),
   ].filter(Boolean) as HTMLElement[];
   const parts = el('div', { class: 'actions' });
-  if (roof.type !== 'flat' && roof.type !== 'gambrel' && !roof.outline) {
+  if (roof.type !== 'flat' && !roof.outline) {
     const b = el('button', { type: 'button' }, t('+ Dormer')) as HTMLButtonElement;
     b.onclick = () => { const cmd = dormerCommand(h, target.i); if (cmd) run(cmd as Record<string, unknown>); };
     parts.append(b);
   }
-  if (roof.type !== 'flat' && roof.type !== 'gambrel' && !roof.outline) {
+  if (roof.type !== 'flat' && !roof.outline) {
     const w = el('button', { type: 'button' }, t('+ Roof window')) as HTMLButtonElement;
     w.onclick = () => { const cmd = roofWindowCommand(h, target.i); if (cmd) run(cmd as Record<string, unknown>); };
     parts.append(w);

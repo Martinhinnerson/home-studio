@@ -9,7 +9,7 @@ import type { Floor, House, P2, Rect } from '../core/spec.ts';
 import { cutMesh, cutVolumes, rectOutline, type CutVolume } from './block-solid.ts';
 import type { Materials } from './materials.ts';
 import { Mesh, type V2 } from './mesh.ts';
-import { clipConvex, zAt } from './roof-faces.ts';
+import { clipConvex, topAt } from './roof-faces.ts';
 import { roofFaces, roofHeights } from './roof.ts';
 import type { FloorBuild, SceneNode } from './scene.ts';
 import { outerBox, roofFloor } from './site.ts';
@@ -38,8 +38,7 @@ function surfaceOver(house: House, floor: Floor, rect: Rect): { low: number; hig
   for (const f of roofFaces(house)) {
     if (frameKey(f) !== place) continue;
     const over = clipConvex(f.poly, rectOutline(rect) as V2[]);
-    const dz = f.dz ?? ROOF_T * Math.hypot(1, f.plane.a, f.plane.b);
-    if (over.length >= 3) zs.push(...over.map((p) => zAt(f.plane, p[0], p[1]) + dz));
+    if (over.length >= 3) zs.push(...over.map((p) => topAt(f, p[0], p[1], ROOF_T)));
   }
   return zs.length ? { low: Math.min(...zs), high: Math.max(...zs) } : null;
 }

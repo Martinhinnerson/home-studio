@@ -2,6 +2,7 @@
 // the existing/proposed pair, and the dates the timeline scrubber stops at. Pure: texts in, data out.
 import { takeOnto } from '../core/adopt.ts';
 import type { Alternative } from '../core/alternatives.ts';
+import { applyLook } from '../core/look.ts';
 import { renovation, type Renovation } from '../core/renovation.ts';
 import type { TimelineEvent, TimelinePhase } from '../core/timeline.ts';
 import { stageCommands } from './commands.ts';
@@ -9,6 +10,7 @@ import { stageCommands } from './commands.ts';
 /** The alternative's own house text: its snapshot, or its ops replayed on its base (as cli/alt.ts altText). */
 export function altHouseText(a: Alternative): string {
   if (a.text != null) return a.text;
+  if (a.look) return applyLook(a, a.base.text).text;      // #855
   if (!a.ops?.length) return a.base.text;
   const maxOps = (a as { capture?: unknown }).capture && a.ops.length > 100 ? { maxOps: a.ops.length } : {};      // a traced plan is a long batch (#612)
   return stageCommands(a.base.text, a.ops as never, false, maxOps).document.toString();

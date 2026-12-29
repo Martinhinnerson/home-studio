@@ -9,6 +9,7 @@ import { HouseDocument } from '../core/document.ts';
 import { normalize } from '../core/normalize.ts';
 import type { P2 } from '../core/spec.ts';
 import { bearing, contextBuildings, geoFromProjected, geoProblem, latLonToModel, modelToLatLon, overpassQuery, overpassToGeoJSON, type SiteGeo } from '../core/geo.ts';
+import { mergeFetched, stamped, type Collection } from '../core/neighbour-merge.ts';
 import { systemId, systemOf } from '../io/crs.ts';
 import { LM_ATTRIBUTION, LM_BUILDINGS_URL, LM_LICENCE, LM_MAX_RADIUS, LM_PARCELS_URL } from '../io/lantmateriet.ts';
 import { writeImportedParcel } from '../io/parcel-import.ts';
@@ -27,7 +28,7 @@ const HELP = `home-studio geo <house.yaml> show
 home-studio geo <house.yaml> set --lat N --lon E [--north DEG] [--anchor x,y] [--write]
 home-studio geo <house.yaml> from-registration [--crs EPSG:3006] [--anchor x,y] [--write]
 home-studio geo <house.yaml> fit --building <osm way id | lat,lon> [--direction N] [--endpoint URL] [--write]
-home-studio geo <house.yaml> fetch-context [--source osm|lantmateriet] [--radius 150] [--out file.geojson] [--endpoint URL] [--write]
+home-studio geo <house.yaml> fetch-context [--source osm|lantmateriet] [--radius 150] [--out file.geojson] [--endpoint URL] [--replace] [--write]
 home-studio geo <house.yaml> fetch-boundary [--collection ID] [--endpoint URL] [--default-setback M] [--replace] [--write]
 home-studio geo <house.yaml> fetch-heights [--source lantmateriet|copernicus] [--radius 100] [--out file.tif] [--datum H | --zero H] [--exclude '[[x,y],...]'] [--keep-clear NAME] [--endpoint URL] [--replace] [--write]
 Where the house is on the earth: site.geo {lat, lon, north_deg, anchor}. lat/lon (WGS84 degrees) is where the model point
@@ -45,6 +46,9 @@ fit lays the outline of the house (its ground floor's outer walls, or with the e
 fetch-context downloads the building outlines within --radius metres from OpenStreetMap through the Overpass API (the
   only network call; nothing is fetched otherwise) into a GeoJSON file next to the house (default <house>.context.geojson).
   Map data © OpenStreetMap contributors, ODbL. With --write the house's site.context is pointed at it.
+  Fetched again into the same file, buildings changed, added or taken out there stay as they are (the file notes what
+  each looked like when it came); of a file without those notes all is kept and only buildings further out than it
+  reaches are added. --replace starts over.
   --source lantmateriet asks Lantmäteriet's Byggnad Direkt instead (radius at most 500 m), with the account in
   <config>/lantmateriet.json (HOME_STUDIO_CONFIG, else ~/.config/home-studio); © Lantmäteriet, CC BY 4.0. The house's
   own buildings (their middle on the plot) are left out. Without an account it says how to get one (Geotorget).
@@ -193,10 +197,10 @@ export async function runGeo(argv: string[], deps: { fetch?: typeof fetch; timeo
       if (radius <= 0 || radius > most) throw new Error(`--radius: 1 to ${most} metres${lm ? ' (Lantmäteriet answers no larger area)' : ''}`);
       const dir = dirname(resolve(housePath));
       const file = resolve(values.out ?? join(dir, basename(housePath).replace(/\.ya?ml$/i, '') + '.context.geojson'));
-      let gj: { type: 'FeatureCollection'; features: unknown[]; attribution?: string; licence?: string; source?: string }, own: number | undefined;
+      let gj: Collection & { licence?: string }, own: number | undefined;
       if (lm) {
         const r = await lmBuildings(g, radius, site.plot, values.endpoint ?? LM_BUILDINGS_URL, deps);
-        gj = { type: 'FeatureCollection', features: r.features, attribution: LM_ATTRIBUTION, licence: LM_LICENCE, source: 'Lantmäteriet, Byggnad Direkt' };
+        gj = { type: 'FeatureCollection', features: r.features, attribution: LM_ATTRIBUTION, licence: LM_LICENCE, source: 'Lantmäteriet, Byggnad Direkt', radius };
         own = r.own;
       } else {
         const endpoint = values.endpoint ?? OVERPASS;
@@ -206,6 +210,8 @@ export async function runGeo(argv: string[], deps: { fetch?: typeof fetch; timeo
         if (!res.ok) throw new Error(`Overpass answered ${res.status} ${res.statusText}`);
         gj = overpassToGeoJSON(await res.json());
         gj.attribution = 'Map data © OpenStreetMap contributors, ODbL 1.0 (openstreetmap.org/copyright)';
+        const was = values.replace ? null : await readFile(file, 'utf8').then((s) => JSON.parse(s), () => null).catch(() => null);
+        gj = was?.type === 'FeatureCollection' && Array.isArray(was.features) ? mergeFetched(was, gj, radius, g) : stamped(gj, radius);
       }
       await writeFile(file, JSON.stringify(gj) + '\n');
       const rel = relative(dir, file).split('\\').join('/');

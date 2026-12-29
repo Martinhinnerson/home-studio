@@ -1,16 +1,19 @@
 // @ts-nocheck — the card's code, moved here from core.ts unchanged (#579); see docs/viewer-core.md.
 // The map on the ground round the plot and the neighbours' houses on it (#406).
 import * as THREE from 'three';
-import { latLonToTile, modelToLatLon, tilesAround, tileUrl, zoomFor } from '../core/geo.ts';
-import { NEIGHBOUR_FADE, SHADOW_ALPHA, neighbourAlpha, neighbourMassing, ringDistance } from './neighbours.ts';
+import { latLonToTile, metresPerDegree, modelToLatLon, tilesAround, tileUrl, zoomFor } from '../core/geo.ts';
+import { aroundAlpha, aroundDistance, neighboursWithin } from './around.ts';
+import { NEIGHBOUR_FADE, SHADOW_ALPHA, neighbourAlpha, neighbourMassing } from './neighbours.ts';
 
 // add(mesh): puts the map in the scene; labels: the layer for its attribution; gone(): whether the viewer was
-// disposed; redraw(): asks for a frame when a tile has come. Returns { mesh, tiles, attr? }, or null without tiles or at opacity 0.
+// disposed; redraw(): asks for a frame when a tile has come. mc.around (#894): metres from the plot's edge the map
+// reaches, instead of mc.radius round the anchor. Returns { mesh, tiles, attr? }, or null without tiles or at opacity 0.
 export function groundMap(geo, mc, { site, low, renderer, labels, add, gone, redraw }) {
   // opacity: absent or not a number means 1; 0 hides the map, so nothing of it is made, credited or fetched (#637)
   const op = mc.opacity;
   if ((typeof op === 'number' || (typeof op === 'string' && op.trim() !== '')) && Number(op) === 0) return null;
-  const R = THREE.MathUtils.clamp(Number(mc.radius) || 150, 20, 1000), S = site;
+  const S = site, out = aroundDistance(mc.around), P = S.plot;
+  const R = out === null ? THREE.MathUtils.clamp(Number(mc.radius) || 150, 20, 1000) : out + plotReach(geo, P);
   const z = Math.min(Number(mc.zoom) || 19, zoomFor(geo.lat, R, low ? 16 : 36));
   const tiles = tilesAround(geo, R, z);
   if (!tiles.length) return null;
@@ -24,15 +27,17 @@ export function groundMap(geo, mc, { site, low, renderer, labels, add, gone, red
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = renderer ? Math.min(8, renderer.capabilities.getMaxAnisotropy()) : 1;
   // a grid round the anchor (three.js x/z), its lines through the plot's edges, the plot cut out; on the ground
-  const P = S.plot, ax = geo.anchor[0], az = -geo.anchor[1], STEP = 6;
+  const ax = geo.anchor[0], az = -geo.anchor[1], STEP = out === null ? 6 : Math.max(6, out / 40);
   const lines = (a0, a1, e0, e1) => [...new Set([a0, a1, e0, e1].concat(Array.from({ length: Math.ceil((a1 - a0) / STEP) }, (_, i) => a0 + i * STEP)))]
     .filter((v) => v >= a0 && v <= a1).sort((p, q) => p - q);
-  const XS = lines(ax - R, ax + R, P.x0, P.x1), ZS = lines(az - R, az + R, P.z0, P.z1), w = XS.length;
+  const XS = out === null ? lines(ax - R, ax + R, P.x0, P.x1) : lines(P.x0 - out, P.x1 + out, P.x0, P.x1);
+  const ZS = out === null ? lines(az - R, az + R, P.z0, P.z1) : lines(P.z0 - out, P.z1 + out, P.z0, P.z1), w = XS.length;
   const pos = [], uv = [], col = [], idx = [], fade = (Number(mc.opacity) || 1);
   for (const zz of ZS) for (const xx of XS) {
     pos.push(xx, S.ground(xx, zz) + 0.04, zz);
     const [la, lo] = modelToLatLon(geo, [xx, -zz]), t = latLonToTile(la, lo, z);
     uv.push((t.x - tx0) / nx, 1 - (t.y - ty0) / ny);
+    if (out !== null) { col.push(1, 1, 1, fade * aroundAlpha(Math.hypot(Math.max(P.x0 - xx, 0, xx - P.x1), Math.max(P.z0 - zz, 0, zz - P.z1)), out)); continue; }
     const d = Math.hypot(xx - ax, zz - az) / R, k = THREE.MathUtils.clamp((1 - d) / 0.35, 0, 1);
     col.push(1, 1, 1, fade * k * k * (3 - 2 * k));
   }
@@ -83,16 +88,26 @@ export function groundMap(geo, mc, { site, low, renderer, labels, add, gone, red
   return map;
 }
 
+// How far the plot reaches north, south, east or west of the anchor (m): the tiles are asked for in those directions.
+function plotReach(geo, P) {
+  const k = metresPerDegree(geo.lat);
+  return Math.max(...[P.x0, P.x1].flatMap((x) => [P.z0, P.z1].flatMap((z) => {
+    const [lat, lon] = modelToLatLon(geo, [x, -z]);
+    return [Math.abs(lat - geo.lat) * k.lat, Math.abs(lon - geo.lon) * k.lon];
+  })));
+}
+
 // The neighbours' houses (#691): simple massing (neighbours.ts), at most two meshes with one material, each building as
 // opaque as its distance from the plot says (vertex alpha): `near` (casts shadows) and `far` (faint, casts none).
-// fade: metres to nothing; ring: the plot's outline (model metres). Returns the meshes, or null with nothing to show.
-export function neighbourBlocks(list, site, { fade = NEIGHBOUR_FADE, ring = null } = {}) {
+// fade: metres to nothing; ring: the plot's outline (model metres); around (#894): the chosen distance, whole for longer,
+// in place of fade. The nearest MOST_NEIGHBOURS at most. Returns the meshes, or null with nothing to show.
+export function neighbourBlocks(list, site, { fade = NEIGHBOUR_FADE, ring = null, around = null } = {}) {
   const S = site, sets = { near: { pos: [], col: [] }, far: { pos: [], col: [] } };
   const wall = new THREE.Color(0xd9d7d2), roof = new THREE.Color(0xbcbab5);    // lighter than the model's ground: context
-  for (const b of list) {
-    const p = Array.isArray(b && b.p) ? b.p.filter((q) => Array.isArray(q) && Number.isFinite(q[0]) && Number.isFinite(q[1])) : [];
-    if (p.length < 3) continue;
-    const d = ring ? ringDistance(p, ring) : 0, a = neighbourAlpha(d, fade);
+  const whole = list.map((b) => ({ h: b && b.h, p: Array.isArray(b && b.p) ? b.p.filter((q) => Array.isArray(q) && Number.isFinite(q[0]) && Number.isFinite(q[1])) : [] }))
+    .filter((b) => b.p.length >= 3);
+  for (const { b, d } of neighboursWithin(whole, ring, around ?? fade).shown) {
+    const p = b.p, a = around === null ? neighbourAlpha(d, fade) : aroundAlpha(d, around);
     if (a <= 0.01) continue;
     const m = neighbourMassing(p, b.h), set = a >= SHADOW_ALPHA ? sets.near : sets.far;
     const base = Math.min(...p.map((q) => S.ground(q[0], -q[1]))) - 0.1;

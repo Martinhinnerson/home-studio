@@ -73,6 +73,7 @@ export function openPicture(ed: Editor): void {
     clearTimeout(timer);
     root.remove();
     open = null;
+    if (soFar) URL.revokeObjectURL(soFar.url);
     ed.off(onEvent);
     views.disconnect();
     shape.disconnect();
@@ -119,11 +120,15 @@ export function openPicture(ed: Editor): void {
     const a = document.createElement('a');
     a.href = last.url; a.download = last.name; a.click();
   });
+  // the picture so far, while it is being rendered (#867)
+  let soFar: { of: string; url: string } | null = null, fetching = '';
+  const soFarImg = h('img', { alt: t('The picture so far') }) as HTMLImageElement;
+  const soFarBox = h('div', { class: 'pic-result pic-look' }, soFarImg, h('p', { class: 'pic-note' }, t('A rough first look. The finished picture takes its place.')));
   const large = h('a', { target: '_blank', title: t('Open the picture in a tab of its own') }, img) as HTMLAnchorElement;
   const result = h('div', { class: 'pic-result' }, large, save);
   const root = h('section', { id: 'picture-panel', 'aria-label': t('Render a picture') },
     h('header', {}, h('h2', {}, t('Render a picture')), button('×', 'close', close, { 'aria-label': t('Close'), class: 'pic-close' })),
-    h('div', { class: 'pic-body' }, setupBox, form, status, more, busy, result));
+    h('div', { class: 'pic-body' }, setupBox, form, status, more, busy, soFarBox, result));
   for (const type of ['keydown', 'keyup', 'paste', 'copy', 'cut']) root.addEventListener(type, (e) => {
     e.stopPropagation();
     if (type === 'keydown' && (e as KeyboardEvent).key === 'Escape') close();
@@ -164,6 +169,7 @@ export function openPicture(ed: Editor): void {
     more.textContent = running || sending ? '' : detail;
     seconds.textContent = running ? t('{n} s', { n: String(now!.job!.seconds) }) : '';
     result.hidden = !last || running;
+    soFarBox.hidden = !running || !soFar?.of.startsWith(now!.job!.id);
     if (last && img.src !== last.url) img.src = large.href = last.url;
   }
   /** What the server is doing; asked every second while it works. */
@@ -183,7 +189,25 @@ export function openPicture(ed: Editor): void {
     if (now.state === 'no') said = t('Pictures are rendered on a Mac with Apple silicon. This computer cannot do it.');
     else if (job && job.status !== 'running') await ended(job, before);
     draw();
-    if (job?.status === 'running') timer = setTimeout(() => void look(), 1000);
+    if (job?.status === 'running') { void lookAt(job); timer = setTimeout(() => void look(), 1000); }
+  }
+  /** Fetches the picture so far when there is a newer one. The first is scrolled to, unless somebody is choosing in the panel. */
+  async function lookAt(job: PhotoJob): Promise<void> {
+    const of = `${job.id} ${job.look}`;
+    if (!job.look || soFar?.of === of || fetching === of) return;
+    fetching = of;
+    try {
+      const r = await fetch(`api/photo/${job.id}-look.png`);
+      if (!r.ok) return;
+      const url = URL.createObjectURL(await r.blob()), first = !soFar?.of.startsWith(job.id);
+      if (!root.isConnected || fetching !== of) return URL.revokeObjectURL(url);
+      if (soFar) URL.revokeObjectURL(soFar.url);
+      soFar = { of, url };
+      soFarImg.src = url;
+      await soFarImg.decode();
+      draw();
+      if (first && !soFarBox.hidden && !document.activeElement?.matches('input, select')) soFarBox.scrollIntoView({ block: 'nearest' });
+    } catch { /* the next one, or the finished picture */ } finally { if (fetching === of) fetching = ''; }
   }
   async function ended(job: PhotoJob, watched: boolean): Promise<void> {
     if (job.status === 'done' && job.kind === 'photo') {

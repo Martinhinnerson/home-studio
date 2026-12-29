@@ -12,6 +12,9 @@ import * as THREE from 'three';
 import type { ContextBuilding } from '../core/geo.ts';
 import type { House } from '../core/spec.ts';
 import { neighbours as loadNeighbours } from '../build.ts';
+import { contextReach, neighboursWithin } from '../viewer/around.ts';
+import { plotRing } from '../viewer/neighbours.ts';
+import { distanceRow } from './around-distance.ts';
 import { eaveBulbs } from '../viewer/christmas.ts';
 import type { Editor } from './editor.ts';
 import { neighbourFileVersion } from './neighbour-file.ts';
@@ -33,6 +36,7 @@ export class SurroundingsView {
   private readonly ground = h('select', { 'data-around': 'ground', 'aria-label': t('Ground') }) as HTMLSelectElement;
   private readonly near = box('neighbours');
   private readonly xmas = box('christmas');
+  private readonly far: ReturnType<typeof distanceRow>;
   private readonly outside: Outside;
   /** "Line up with the map" (#763): under Map on the ground, and small over the drawing while the map shows. */
   private readonly lineUp = h('button', { type: 'button', 'data-around': 'line-up' }, t('Line up with the map…')) as HTMLButtonElement;
@@ -49,12 +53,15 @@ export class SurroundingsView {
 
   constructor(private ed: Editor, private vp: Viewport, private opts: { plan(): void; changed(): void; lineUp(): void; planUnder(): string }) {
     this.outside = new Outside(ed, vp);
+    this.far = distanceRow(ed, 'data-around');
+    vp.nature.setDistance(surroundChoice().distance);
     const row = (id: string, input: HTMLInputElement, text: string, title: string, ...more: HTMLElement[]) =>
       h('div', { class: 'row', 'data-show': id }, h('label', { title }, input, ' ' + text), ...more);
     this.menu.append(
       row('map', this.map, t('Map on the ground'), t('The same choice as Live\'s, kept in this browser. Shown in 3D and on the plan of the whole plot.'), this.ground),
       h('div', { class: 'row' }, this.lineUp),
       row('neighbours', this.near, t('Neighbouring buildings'), t('The buildings round the plot, as saved with the house')),
+      h('div', { class: 'row', 'data-show': 'distance' }, this.far.label, this.far.select, this.far.note),
       row('christmas', this.xmas, t('Christmas decorations'), t('Here, lights along the eaves; Live also hangs the wreath and the stars and candles in the windows.')));
     // the map is on once its service's note has been answered yes, never before
     this.map.onchange = () => { if (this.map.checked) this.show(surroundChoice().source); else setGround(null); };
@@ -63,7 +70,7 @@ export class SurroundingsView {
     this.xmas.onchange = () => setChristmas(this.xmas.checked);
     this.lineUp.onclick = this.chip.onclick = () => this.opts.lineUp();
     vp.el.append(this.chip);
-    onSurroundings(() => { this.fill(); this.vp.requestRender(); this.opts.plan(); });
+    onSurroundings(() => { vp.nature.setDistance(surroundChoice().distance); this.fill(); this.vp.requestRender(); this.opts.plan(); });
     ed.on((what) => { if (what === 'model') this.fill(); });
     void lmStatus().then((s) => { this.lm = !!s?.configured; this.fill(); });
     this.fill();
@@ -97,6 +104,7 @@ export class SurroundingsView {
     this.near.checked = hasNeighbours && (groundHeld() || now.neighbours);
     this.xmas.checked = christmas && now.christmas;
     this.lineUp.disabled = liningUp;
+    this.far.fill();
     this.opts.changed();
   }
 
@@ -170,26 +178,26 @@ export class SurroundingsView {
   planExtras(house: House): { neighbours?: P[][]; under?: string } {
     if (groundHeld()) { const under = this.opts.planUnder(); return under ? { under } : {}; }
     const s = house.site, now = surroundChoice();
-    const key = s.context && s.geo ? JSON.stringify([s.context, s.geo, s.plot, this.ed.source?.label, neighbourFileVersion()]) : '';
+    const key = s.context && s.geo ? JSON.stringify([s.context, s.geo, s.plot, this.ed.source?.label, neighbourFileVersion(), now.distance]) : '';
     if (key !== this.plan.key) {
       this.plan.key = key;
       this.plan.list = null;
       const read = this.ed.source?.readFile;
-      if (key && read) void loadNeighbours(house, read).then((list) => {
+      if (key && read) void loadNeighbours(house, read, contextReach(now.distance, s.geo!.anchor, s.plot)).then((list) => {
         if (this.plan.key !== key) return;
-        this.plan.list = list;
+        this.plan.list = list && now.distance !== null ? neighboursWithin(list, plotRing({ parcel: s.parcel?.outline, plot: s.plot, footprint: s.footprint }), now.distance).shown.map((x) => x.b) : list;
         this.opts.plan();
       });
     }
     const service = now.ground && now.ground !== 'custom' ? now.ground as MapService : null;
-    const mapKey = service && s.geo ? JSON.stringify([service, s.geo, s.plot]) : '';
+    const mapKey = service && s.geo ? JSON.stringify([service, s.geo, s.plot, now.distance]) : '';
     if (mapKey !== this.plan.mapKey) {
       if (this.plan.map.startsWith('blob:')) URL.revokeObjectURL(this.plan.map);
       this.plan.mapKey = mapKey;
       this.plan.map = '';
       this.plan.mapUnder = '';
       if (mapKey) {
-        const geo = s.geo!, cut = mapCut(geo, s.plot);
+        const geo = s.geo!, cut = mapCut(geo, s.plot, now.distance ?? undefined);
         void stitch(service!, cut).then((bytes) => {
           if (this.plan.mapKey !== mapKey) return;
           const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: service === 'osm' ? 'image/png' : 'image/jpeg' }));

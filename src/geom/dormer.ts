@@ -4,7 +4,8 @@
 // (the eaves' wall line), z above the floor.
 
 import { lenText } from '../core/display-units.ts';
-import type { Dormer, Rect, Roof, Side } from '../core/spec.ts';
+import type { Dormer, Floor, Rect, Roof, Side } from '../core/spec.ts';
+import { gambrelOf, type Gambrel } from './gambrel.ts';
 
 export const DORMER_WALL = 0.1;          // its front and cheeks' thickness
 
@@ -21,9 +22,14 @@ export interface DormerFrame {
   zf: number;               // its eaves
   zr: number;               // its ridge (a gable dormer), or its roof's underside at the back (shed)
   sd: number;               // its own roof's slope (rise per metre)
-  slope: number;            // the parent's slope
+  slope: number;            // the parent's slope (a gambrel's: the lower one)
   eave: number;             // the parent's eaves at the wall line
-  tp: number;               // the parent roof's thickness, measured vertically
+  tp: number;               // the parent roof's thickness, measured vertically (at its front)
+  under(d: number): number; // the slope's underside, d in from the wall line (a gambrel's bends at its break)
+  bend: number | null;      // a gambrel's break between its front and back, d in from the wall line
+  tf: number;               // its front's thickness: on an outer wall as thick as the wall, flush inside (#897)
+  fo: number;               // how far its front reaches out past vf (over the wall's façade skin)
+  onWall: boolean;          // its front stands on the wall line (a frontispiece): the eaves are cut there
   window: { u0: number; u1: number; sill: number; head: number } | null;
   /** world point from (u, d, z) */
   at(u: number, d: number, z: number): [number, number, number];
@@ -44,12 +50,60 @@ export function slopeOf(roof: Roof, axis: 'x' | 'y', rect: Rect, side: Side): { 
   }
 }
 
+/** A roof's slope across, d in from the wall line of its eaves: its underside and its covering's top above the eaves,
+ *  and where each reaches a height (the inverse). A plain slope one line; a gambrel's bends at its break, its top mitred
+ *  (#877). */
+export interface SlopeProfile { rise(d: number): number; top(d: number): number; riseIn(z: number): number; topIn(z: number): number; gam: Gambrel | null }
+
+export function slopeProfile(roof: Roof, span: number, T: number): SlopeProfile {
+  const gam = roof.type === 'gambrel' ? gambrelOf(roof, span) : null;
+  if (!gam) {
+    const s = Math.tan((Number(roof.pitch) * Math.PI) / 180), tp = T / Math.cos(Math.atan(s));
+    return { rise: (d) => d * s, top: (d) => d * s + tp, riseIn: (z) => z / s, topIn: (z) => (z - tp) / s, gam: null };
+  }
+  const { s1, s2, run, breakRise } = gam, dL = T * Math.hypot(1, s1), dU = T * Math.hypot(1, s2);
+  const rise = (d: number) => Math.min(d * s1, breakRise + (d - run) * s2);
+  const top = (d: number) => Math.min(d * s1 + dL, breakRise + (d - run) * s2 + dU);
+  const riseIn = (z: number) => Math.max(z / s1, run + (z - breakRise) / s2);
+  const topIn = (z: number) => Math.max((z - dL) / s1, run + (z - breakRise - dU) / s2);
+  return { rise, top, riseIn, topIn, gam };
+}
+
+/** Where a line rising `k` per metre from z0 at d0 meets a rising profile f (more steeply rising), from d0 on. */
+function meets(f: (d: number) => number, d0: number, z0: number, k: number, far: number): number {
+  let lo = d0, hi = far;
+  if (f(hi) < z0 + (hi - d0) * k) return Infinity;
+  for (let i = 0; i < 80; i++) { const m = (lo + hi) / 2; if (f(m) < z0 + (m - d0) * k) lo = m; else hi = m; }
+  return hi;
+}
+
+/** The hole a dormer cuts in its slope: on the wall line (#897) on out past the roof's overhang `over`, the eaves gone
+ *  under its front. */
+export function dormerHole(f: DormerFrame, over: number): Rect {
+  if (!f.onWall) return f.hole;
+  const out = over + 0.05, h = [...f.hole] as Rect;
+  if (f.axis === 'x') { if (f.inn > 0) h[1] -= out; else h[3] += out; } else { if (f.inn > 0) h[0] -= out; else h[2] += out; }
+  return h;
+}
+
+/** The outer wall under the eaves at a dormer: its thickness and façade skin (4 cm when the floor has a façade). */
+function wallUnder(floor: Floor | undefined, axis: 'x' | 'y', edge: number, inn: 1 | -1, uL: number, uR: number): { t: number; skin: number } | null {
+  for (const w of floor?.walls ?? []) {
+    if (!w.outer || w.angle != null || w.arc || w.horiz !== (axis === 'x')) continue;
+    const [a0, a1, o0, o1] = axis === 'x' ? [w.rect[0], w.rect[2], w.rect[1], w.rect[3]] : [w.rect[1], w.rect[3], w.rect[0], w.rect[2]];
+    if (Math.abs((inn > 0 ? o0 : o1) - edge) > 0.03 || a1 < uL + 1e-6 || a0 > uR - 1e-6) continue;
+    return { t: o1 - o0, skin: floor!.facade ? 0.04 : 0 };
+  }
+  return null;
+}
+
 /** A dormer's frame on a roof: rect and eave (above the floor) are the roof's, `full` the floor's
  *  height when the floor is under the roof (knee walls), else null. Throws with the dormer's src
  *  when it does not fit. */
-export function dormerFrame(d: Dormer, roof: Roof, rect: Rect, eave: number, axis: 'x' | 'y', full: number | null, T: number): DormerFrame {
+export function dormerFrame(d: Dormer, roof: Roof, rect: Rect, eave: number, axis: 'x' | 'y', full: number | null, T: number, floor?: Floor): DormerFrame {
   const pitch = (Number(roof.pitch) * Math.PI) / 180;
-  const slope = Math.tan(pitch), tp = T / Math.cos(pitch);
+  let slope = Math.tan(pitch);
+  let tp = T / Math.cos(pitch);
   const sd = Math.tan((d.pitch * Math.PI) / 180);
   const { edge, inn, span } = slopeOf(roof, axis, rect, d.side);
   const [w0, w1] = axis === 'x' ? [rect[0], rect[2]] : [rect[1], rect[3]];
@@ -58,8 +112,10 @@ export function dormerFrame(d: Dormer, roof: Roof, rect: Rect, eave: number, axi
     throw new Error(`${d.src}: the dormer (${uL.toFixed(2)} to ${uR.toFixed(2)} along ${axis}) does not fit inside the roof's walls (${w0.toFixed(2)} to ${w1.toFixed(2)})`);
   }
   const vf = d.setback;
-  const zp = (v: number) => eave + v * slope;
+  const P = slopeProfile(roof, span, T), gam = P.gam;
+  const zp = (v: number) => (gam ? eave + P.rise(v) : eave + v * slope);
   const zb = zp(vf);
+  if (gam) { tp = P.top(vf) - P.rise(vf); slope = gam.s1; }
   const zf = d.eave ?? (full !== null && full > zb + tp + 0.5 ? full : zb + tp + 1.2);
   if (zf < zb + tp + 0.4) {
     throw new Error(`${d.src}: its eaves (${lenText(zf, 2)}) must be at least 0.4 m above the roof at its front (${lenText((zb + tp), 2)}): raise eave or reduce setback`);
@@ -68,7 +124,22 @@ export function dormerFrame(d: Dormer, roof: Roof, rect: Rect, eave: number, axi
   // slope's underside (beyond that it would be inside the slope); holeEnd: where the slope's top
   // comes up to its roof, so the hole cut for it is covered all along
   let ve: number, holeEnd: number, zr: number, end: (u: number) => number;
-  if (d.type === 'gable') {
+  if (gam) {                                     // on a gambrel: against its profile, on either slope or across the break
+    zr = d.type === 'gable' ? zf + (d.width / 2) * sd : 0;
+    if (d.type === 'gable') {
+      ve = P.riseIn(zf - eave);
+      holeEnd = P.topIn(zf - eave);
+      end = (u) => P.riseIn(zf + (d.width / 2 - Math.abs(u - d.at)) * sd - eave);
+    } else {
+      const far = span + 1;
+      ve = meets(P.rise, vf, zf - eave, sd, far);
+      holeEnd = meets(P.top, vf, zf - eave, sd, far);
+      if (!Number.isFinite(ve) || ve > span + 1e-6) throw new Error(`${d.src}: a shed dormer's pitch (${d.pitch}°) must be less than the roof's where it meets it (${roof.pitch}° above the break)`);
+      zr = zf + (ve - vf) * sd;
+      const v = ve;
+      end = () => v;
+    }
+  } else if (d.type === 'gable') {
     zr = zf + (d.width / 2) * sd;
     ve = (zf - eave) / slope;
     holeEnd = (zf - eave - tp) / slope;
@@ -97,5 +168,12 @@ export function dormerFrame(d: Dormer, roof: Roof, rect: Rect, eave: number, axi
     axis === 'x' ? [u, edge + inn * v, z] : [edge + inn * v, u, z];
   const [a, b] = [edge + inn * vf, edge + inn * holeEnd].sort((p, q) => p - q);
   const hole: Rect = axis === 'x' ? [uL, a, uR, b] : [a, uL, b, uR];
-  return { axis, edge, inn, uL, uR, vf, ve, holeEnd, end, zb, zf, zr, sd, slope, eave, tp, window: win, at, hole };
+  const under = (v: number) => zp(v);
+  // a front on the outer wall (setback under the wall's thickness) carries the wall up: as thick, flush inside; on the
+  // wall line itself (setback 0) out over the façade skin too, the eaves cut under it (#897)
+  const wall = wallUnder(floor, axis, edge, inn, uL, uR);
+  const tf = wall && vf < wall.t - 1e-6 ? Math.max(DORMER_WALL, wall.t - vf) : DORMER_WALL;
+  const onWall = !!wall && vf <= 0.02, fo = onWall ? wall!.skin + vf : 0;
+  const bend = gam && gam.run > vf + 1e-6 && gam.run < ve - 1e-6 ? gam.run : null;
+  return { axis, edge, inn, uL, uR, vf, ve, holeEnd, end, zb, zf, zr, sd, slope, eave, tp, under, bend, tf, fo, onWall, window: win, at, hole };
 }

@@ -1279,6 +1279,9 @@ dialog.pdf-pages p { margin: 0; }
 
 /* Render ▸ Surroundings (#406) */
 .render-sec.surroundings label.r { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 0; }
+:is(.display-list, .show-rows) .row .around-note { flex: 1 1 100%; font-size: 12px; margin: 0 0 4px; }
+:is(.display-list, .show-rows) .row.off .around-note, .around-note[hidden] { display: none; }
+.render-sec.surroundings .around-note { font-size: 12px; }
 .render-sec.surroundings p { margin: 4px 0; font-size: 12px; }
 .render-sec.surroundings button.link { border: 0; background: none; padding: 0; color: var(--link); text-decoration: underline; }
 .render-sec.surroundings summary { cursor: pointer; margin: 6px 0; font-size: 12px; }

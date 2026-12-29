@@ -494,18 +494,19 @@ if (parts.includes(5)) {
   await page.evaluate(() => (window as any).studio.ed.redo());
   await page.waitForFunction(() => !!(window as any).studio.ed.raw.site.context);
 
-  // fetched again: it says the file is replaced, and more for one that is somebody's work
-  const mine = JSON.stringify(file, null, 2);
+  // fetched again: it says what stays, and more for a file that does not tell what was changed in it (#894)
+  const { fetched: _marks, radius: _radius, ...unmarked } = file;
+  const mine = JSON.stringify(unmarked, null, 2);
   await write(page, mine);
-  assert.match(await ask(page), /replace house\.context\.geojson.*made or changed by hand/s);
+  assert.match(await ask(page), /put into house\.context\.geojson.*changed in it by hand: all of it is kept/s);
   await answer(page, false);
   assert.equal(await kept(page), mine);
-  await write(page, JSON.stringify({ ...file, source: 'Lantmäteriet, Byggnad Direkt' }) + '\n');
+  await write(page, JSON.stringify({ ...unmarked, source: 'Lantmäteriet, Byggnad Direkt' }) + '\n');
   assert.match(await ask(page), /from Lantmäteriet/);
   await answer(page, false);
   await write(page, JSON.stringify(file) + '\n');
   const plain = await ask(page);
-  assert.match(plain, /replace house\.context\.geojson/);
+  assert.match(plain, /put into house\.context\.geojson.*taken out in that file stay as they are/s);
   assert.doesNotMatch(plain, /by hand|Lantmäteriet/);
   down.overpass = 'empty';                                      // and really asked again, not from what the page kept
   await answer(page, true);
@@ -521,6 +522,29 @@ if (parts.includes(5)) {
   await page.click('#floors button:not([data-site])');
   await rows(page);
   down.overpass = false;
+
+  // a larger distance round the house (#894): said that nothing is saved out there, asked for only after a yes, and a
+  // building taken out of the file does not come back
+  await write(page, JSON.stringify({ ...file, features: file.features.filter((f: any) => f.properties.osm_id !== 2) }) + '\n');
+  const sent = overpassAsked(away).length;
+  await page.click('#floors button[data-site]');      // on a floor's plan the choice is grey: nothing round the house is drawn
+  await page.click('#show-button');
+  await page.selectOption('#around-menu [data-around=distance]', '300');
+  await page.waitForFunction(() => /saved only 150 m/.test(document.querySelector('[data-around=distance-note]:not([hidden])')?.textContent ?? ''));
+  await page.click('[data-around=fetch-further]');
+  await page.waitForSelector(dialog);
+  assert.match(await page.locator(dialog).innerText(), /radius of 300 m/);
+  assert.equal(overpassAsked(away).length, sent, 'nothing is sent before a yes');
+  await answer(page, true);
+  await page.waitForFunction(() => document.querySelector<HTMLElement>('[data-around=distance-note]')!.hidden);
+  assert.match(overpassAsked(away).at(-1)!.body, /around:300,/);
+  const wider = JSON.parse((await kept(page))!);
+  assert.deepEqual([wider.radius, wider.features.map((f: any) => f.properties.osm_id).sort()], [300, [1, 3, 4]]);
+  await page.selectOption('#around-menu [data-around=distance]', '');
+  await page.click('#show-button');
+  await page.click('#floors button:not([data-site])');
+  await page.click('#panel-tabs [data-tab=house]');
+  await rows(page);
 
   // Remove keeps the file; Show ▸ Neighbouring buildings then leads back to the button
   await page.click('[data-neighbours=remove]');

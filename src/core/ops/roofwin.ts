@@ -6,6 +6,7 @@
 // the slope (and the sloping ceiling under it) and draws flashing, frame and glass. Each op is checked by the
 // normalizer and the roof builder (a window past the ridge or the walls is refused with its message).
 // Identity: "roof.roofs[0].windows[1]" ("site.roofs[0].windows[1]" too), "<roof name>.windows[1]" or an alias.
+import { gambrelOf } from '../../geom/gambrel.ts';
 import type { HouseDocument } from '../document.ts';
 import { parseLength } from '../units.ts';
 import { OpError } from '../edit-ops.ts';
@@ -79,6 +80,12 @@ export function addRoofWindow(doc: HouseDocument, c: RoofWinCommand, aliases: Al
     const across = q ? (axis === 'x' ? q[3] - q[1] : q[2] - q[0]) : 4;
     const span = (roof.type === 'shed' ? across : across / 2) / Math.cos((roof.pitch * Math.PI) / 180);
     up = r3(Math.max(0.2, (span - height) / 2));
+    // a gambrel's: centred on its upper slope where it fits there, else on the steep lower one (not across the break, #877)
+    const gam = roof.type === 'gambrel' ? gambrelOf(roof, across / 2) : null;
+    if (gam) {
+      const lower = gam.run * Math.hypot(1, gam.s1), upper = (across / 2 - gam.run) * Math.hypot(1, gam.s2);
+      up = r3(upper >= height + 0.3 ? lower + (upper - height) / 2 : Math.max(0.1, (lower - height) / 2));
+    }
   }
   const entry: Record<string, unknown> = { side, at, up, width, height };
   for (const k of ORDER) if (entry[k] === undefined && keys[k] !== undefined && keys[k] !== null) entry[k] = keys[k];

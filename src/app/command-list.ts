@@ -147,6 +147,7 @@ export const WORDS: Record<string, string> = {
   realistic: 'realistic|sun shadows|realistisk|sol skuggor|sun|shadows|sunlight|sol|skuggor|solljus',
   'around-ground': 'map|ground|street map|aerial photo|orthophoto|satellite|karta|mark|gatukarta|flygfoto|ortofoto',
   'around-neighbours': 'neighbours|neighbors|neighbouring buildings|houses around|grannar|grannhus|grannbyggnader',
+  'around-distance': 'distance|radius|how far|surroundings|horizon|avstånd|radie|hur långt|omgivning',
   'around-christmas': 'christmas|decorations|eave lights|jul|juldekorationer|julbelysning',
   walk: 'walk|first person|eye height|game|walkthrough|gå|promenad|ögonhöjd',
   drawing: 'drawing|drawing view|drawn plan|ritning|rendered plan',
@@ -459,6 +460,8 @@ export function commandList(deps: CommandDeps): Command[] {
       ground!.dispatchEvent(new Event('change'));
     }, { needs: aroundNeeds, words: o.text, reason: rowReason('map') || (now === value && !aroundNeeds.view ? t('Already shown') : '') });
   }
+  const far = one<HTMLSelectElement>('#around-menu [data-around=distance]');
+  if (far) add('around-distance', t('View'), t('How far round the house'), () => { openShow(); far.focus(); }, { needs: aroundNeeds, reason: rowReason('distance') });
   for (const id of ['neighbours', 'christmas'] as const) {
     const box = one<HTMLInputElement>(`#around-menu [data-around=${id}]`);
     if (!box) continue;

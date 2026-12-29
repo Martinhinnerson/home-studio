@@ -41,7 +41,8 @@ function onlyTo(url: URL): void {
 async function show(model: ShareModel, from: string): Promise<void> {
   let html: string;
   try { html = singleFile(model, await runtime); } catch { fail('viewer'); return; }
-  const frame = h('iframe', { sandbox: 'allow-scripts allow-forms allow-pointer-lock', title: t(VIEW_WORDS.view), referrerpolicy: 'no-referrer' });
+  // its name tells the frame which language this page is in, so the two never differ (page.ts)
+  const frame = h('iframe', { name: `home-studio-view:${lang}`, sandbox: 'allow-scripts allow-forms allow-pointer-lock', title: t(VIEW_WORDS.view), referrerpolicy: 'no-referrer' });
   frame.srcdoc = html;
   const another = h('a', { href: 'view.html' }, t(VIEW_WORDS.another));
   another.onclick = (e) => { e.preventDefault(); history.replaceState(null, '', location.pathname); location.reload(); };

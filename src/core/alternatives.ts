@@ -9,6 +9,7 @@ import { HouseDocument } from './document.ts';
 import { LISTS, uidKey, uids } from './normalize.ts';
 import { ensureStableId, fingerprint } from './stable-ids.ts';
 import { openProject } from '../io/project.ts';
+import type { LookLeft } from './look.ts';
 
 export interface Alternative {
   name: string; created: string;
@@ -20,6 +21,9 @@ export interface Alternative {
   building?: string;
   /** A building's kept present state (`<building>-before-<date>`): taken back onto its own base, it gives `text` exactly. */
   restore?: true;
+  /** Only a look (#855): what it changes of colours, materials and furniture pieces, by stable ids, and nothing else of
+   *  the house. Put on the house as it is (core/look.ts), so it outlives changes to walls and ground. */
+  look?: LookChange[];
   base: { revision: string; text: string };
   ops?: unknown[];
   text?: string;               // the alternative's full file text when it is a snapshot instead of ops
@@ -33,6 +37,24 @@ export interface Alternative {
   date?: string;               // YYYY, YYYY-MM or YYYY-MM-DD: when it was built (status done)
   planned?: string;            // the same: when it is planned (a future phase)
 }
+/** One change of a look-only alternative (#855, core/look.ts). */
+export interface LookChange {
+  /** the thing: its key among the house's elements, or materials/<id> (components/, models/, opening_styles/) */
+  id: string;
+  /** what it is called, to say when it is not there any more */
+  name?: string;
+  /** what the piece was when it was painted (its type and model): paint for a sofa is not put on the bed that replaced it */
+  of?: string;
+  /** colours and materials by key, `finish.n` for one inside another; `unset`: keys back to their default */
+  set?: Record<string, unknown>;
+  unset?: string[];
+  /** another piece of furniture in its place, whole: type, model, size, colours and options */
+  piece?: Obj;
+  /** a piece, or a material or other definition, that only this look has */
+  add?: Obj;
+  /** a piece that is left out */
+  remove?: true;
+}
 export const ALT_NAME = /^[A-Za-z0-9][\w.-]{0,60}$/;
 export class AltError extends Error { constructor(message: string, readonly code: 'invalid_input' | 'not_found' | 'exists' | 'stale' | 'conflict') { super(message); } }
 
@@ -42,8 +64,20 @@ export const parseAlt = (text: string): Alternative => {
   const a = parse(text);
   if (!a || typeof a.name !== 'string' || typeof a.base?.revision !== 'string' || typeof a.base?.text !== 'string') throw new AltError('not an alternative file', 'invalid_input');
   if (a.building !== undefined && (typeof a.building !== 'string' || !a.building)) throw new AltError('building: is a detached building\'s name', 'invalid_input');
+  if (a.look !== undefined) checkLook(a);
   return a;
 };
+/** A look-only file's shape; what a change may do is checked where it is put on a house (core/look.ts). */
+function checkLook(a: Obj): void {
+  const bad = (what: string): never => { throw new AltError(`look: ${what}`, 'invalid_input'); };
+  if (['building', 'ops', 'text', 'copy'].some((k) => a[k] !== undefined)) return bad('a look-only alternative has no building, ops, text or copy');
+  if (!Array.isArray(a.look)) return bad('is a list of changes');
+  for (const c of a.look) {
+    if (!isObj(c) || typeof c.id !== 'string' || !c.id) return bad('each change has the id of its thing');
+    if ([c.set, c.piece, c.add].some((x) => x !== undefined && !isObj(x)) || (c.unset !== undefined && !(Array.isArray(c.unset) && c.unset.every((k: unknown) => typeof k === 'string')))) return bad(`${c.id}: set, piece and add are mappings, and unset is a list of keys`);
+    if ([c.set ?? c.unset, c.piece, c.add, c.remove].filter((x) => x !== undefined).length !== 1) return bad(`${c.id}: give one of set/unset, piece, add and remove`);
+  }
+}
 export const stringifyAlt = (a: Alternative) => stringify(a, { lineWidth: 0 });
 
 type Obj = Record<string, any>;
@@ -232,15 +266,15 @@ export interface Change { key: string; op: 'add' | 'change' | 'remove'; ids?: tr
 /** `whole`: one side took away the thing itself (a wall, a floor) and the other changed something in it: what is in it
  *  goes the same way, whichever side is taken. */
 export interface Conflict { key: string; base: unknown; alternative: unknown; current: unknown; whole?: true }
-export interface MergeResult { mode: 'direct' | 'rebased' | 'partial' | 'conflict'; changes: Change[]; conflicts: Conflict[]; text?: string; skipped?: Change[] }
+export interface MergeResult { mode: 'direct' | 'rebased' | 'partial' | 'conflict'; changes: Change[]; conflicts: Conflict[]; text?: string; skipped?: Change[]; /** what of a look could not be put on the house (#855) */ left?: LookLeft[] }
 
 /** Whether `to` is `from` with an id it did not have, and nothing else. */
 const gotId = (from: unknown, to: unknown): boolean => isObj(from) && isObj(to) && !same(from, to) && content(from) === content(to)
   && (['id', 'uid'] as const).every((k) => from[k] === undefined || same(from[k], to[k]));
 
-/** Which elements `to` changes against `from`. */
-export function diffElements(from: any, to: any): Change[] {
-  return changesOf(elements(from), elements(to, from ?? {}));
+/** Which elements `to` changes against `from`; `was`: the elements of `from`, when they are known. */
+export function diffElements(from: any, to: any, was = elements(from)): Change[] {
+  return changesOf(was, elements(to, from ?? {}));
 }
 function changesOf(a: Map<string, Element>, b: Map<string, Element>): Change[] {
   const out: Change[] = [];

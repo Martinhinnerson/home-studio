@@ -8,7 +8,7 @@ import { wallSvg } from '../src/app/plan-walls.ts';
 import { doorFormIssues } from '../src/core/door-form-checks.ts';
 import { doorConflicts } from '../src/core/feasibility-checks.ts';
 import { doorZone, floorScene } from '../src/geom/clearance.ts';
-import { doorFrame, hasSwing, slidePanels, swingLeaves } from '../src/geom/door-forms.ts';
+import { doorFrame, hasSwing, LEAF_HALF, slidePanels, swingLeaves } from '../src/geom/door-forms.ts';
 import { OPENING_STYLES, resolveStyles, styleProblem } from '../src/geom/opening-styles.ts';
 import type { SceneNode } from '../src/geom/scene.ts';
 import { triangles } from './model-helpers.ts';
@@ -116,6 +116,21 @@ for (const hinge of ['start', 'end'] as const) for (const opens of ['n', 's'] as
       expect(s.box[1]).toBeLessThan(2 + W - (park < 0 ? 0.02 : 0) + EPS);
       const showing = park < 0 ? o.box[1] - 2 : 2 + W - o.box[0];
       expect(showing).toBeGreaterThan(0.02); expect(showing).toBeLessThan(0.1);
+    });
+
+    test('pocket: the jamb the leaf slides into is in two, a slot wider than the leaf; the other one is whole (#902)', async () => {
+      const r = await build(house(text('pocket')), { readFile: async () => { throw new Error('no models'); }, now: new Date(0) });
+      const all = (n: SceneNode): SceneNode[] => [n, ...(n.children ?? []).flatMap(all)];
+      const trim = r.nodes.flatMap(all).filter((n) => n.name.startsWith('Wall')).flatMap((n) => triangles(n)).filter((t) => t.material === 'trim');
+      /** How near the middle of the wall the 2 cm lining of the jamb at x = a..a + 0.02 comes. */
+      const near = (a: number) => {
+        const tris = trim.filter((t) => t.p.every((p) => p[0] > a - EPS && p[0] < a + 0.02 + EPS && p[2] < 1.5));   // below the head's lining
+        expect(tris.length).toBeGreaterThan(0);
+        return Math.min(...tris.map((t) => { const y = t.p.map((p) => p[1]); return Math.max(0, Math.min(...y), -Math.max(...y)); }));
+      };
+      const [into, other] = park < 0 ? [2, 2 + W - 0.02] : [2 + W - 0.02, 2];
+      expect(near(into)).toBeGreaterThan(LEAF_HALF);
+      expect(near(other)).toBe(0);
     });
 
     for (const style of ['patio', 'bypass']) test(`${style}: two panels inside the lining that never meet, one slides over the other`, async () => {

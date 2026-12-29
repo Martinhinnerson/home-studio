@@ -34,6 +34,10 @@ import { houseEntities } from './ha-live.ts';
 import { initialState } from './live-state.ts';
 import { StatusElement } from './render-state.ts';
 import { sunPosition } from '../core/solar.ts';
+import { neighbours } from '../build.ts';
+import { aroundDistance, contextReach } from '../viewer/around.ts';
+import { distanceRow } from './around-distance.ts';
+import { neighbourFileVersion } from './neighbour-file.ts';
 import { mapCredit, surroundingsKey, surroundingsOptions, surroundingsSection } from './render-map.ts';
 import { msg, t } from './i18n.ts';
 import { rendered } from './render-shown.ts';
@@ -393,7 +397,7 @@ export class RenderMode {
   }
 
   /** The graphics and surroundings choices: a change mounts the view again. */
-  private viewKey(): string { return `${this.graphics}|${surroundingsKey()}`; }
+  private viewKey(): string { return `${this.graphics}|${surroundingsKey()}|${neighbourFileVersion()}`; }
 
   // map and neighbours (#406): the panel part and the map's credit over the view
   private drawSurroundings(): void {
@@ -401,7 +405,14 @@ export class RenderMode {
     const house = this.drawn ?? undefined;
     const open = this.q('.render-surroundings').querySelector('details')?.open;
     const section = surroundingsSection({ house, changed: () => void this.rebuild(), place: () => this.place(),
-      neighbours: (on) => this.viewer?.setNeighbours?.(on) });
+      neighbours: (on) => this.viewer?.setNeighbours?.(on),
+      distance: () => {
+        const { label, select, note } = distanceRow(this.host.ed, 'data-surround', () => void this.rebuild());
+        select.addEventListener('change', () => void this.rebuild());
+        label.className = 'r';
+        label.append(select);
+        return h('div', {}, label, note);
+      } });
     if (open) section.querySelector('details')!.open = true;
     const focused = (document.activeElement as HTMLElement | null)?.dataset.surround;
     this.q('.render-surroundings').replaceChildren(section);
@@ -547,6 +558,13 @@ export class RenderMode {
 
   private async show(pair: Pair, expect: string, text: string): Promise<void> {
     const session = this.session;
+    // the build keeps the neighbours near the house: further out, or fetched since, they are read from the house's file (#894)
+    const house = this.drawn, distance = surroundingsOptions(house ?? undefined).around;
+    if (house?.site.context && house.site.geo && (distance !== undefined || neighbourFileVersion())) {
+      const { geo, plot } = house.site, context = await neighbours(house, this.readFile(), contextReach(aroundDistance(distance), geo.anchor, plot));
+      if (session !== this.session) return;
+      if (context) pair = { ...pair, twin: { ...pair.twin, site: { ...(pair.twin.site as object), context } } as Pair['twin'] };
+    }
     const old = this.viewer;
     if (old) {
       const walk = this.walking.suspend();              // the walk goes on in the new view
@@ -580,7 +598,7 @@ export class RenderMode {
     const view = this.viewKey(), around = surroundingsOptions(this.drawn ?? undefined);
     const look = graphicsOptions(this.graphics);
     const v = this.module!.mount(canvas, {
-      ...look, features: { ...look.features, ...(around.neighbours === false && { neighbours: false }), ...(around.decorations && { decorations: around.decorations }) }, map: around.map,
+      ...look, features: { ...look.features, ...(around.neighbours === false && { neighbours: false }), ...(around.decorations && { decorations: around.decorations }) }, map: around.map, ...(around.around !== undefined && { around: around.around }),
       model: { glbUrl: this.url, twin: pair.twin, buildId: expect },
       states: live ? live.viewStates : sim, actions: live ? (live.controlOn ? live.adapter : undefined) : this.simActions,
       strict: true, place, now: () => (this.source === 'live' ? new Date() : sim.now()), layers: this.layers,

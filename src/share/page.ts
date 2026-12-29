@@ -10,7 +10,9 @@ interface Data {
 }
 
 const data: Data = (window as any).SHARE_DATA ?? JSON.parse(document.getElementById('share-data')!.textContent!);
-const lang = /^sv\b/i.test(navigator.languages?.[0] ?? navigator.language) ? 'sv' : 'en';
+// inside the view page (view.ts) that page's language, else the browser's
+const lang = /^home-studio-view:(sv|en)$/.exec(window.name)?.[1] as 'sv' | 'en' | undefined
+  ?? (/^sv\b/i.test(navigator.languages?.[0] ?? navigator.language) ? 'sv' : 'en');
 document.documentElement.lang = lang;
 setLanguage(lang);
 if (lang === 'sv') addWords('sv', data.sv);

@@ -18,7 +18,7 @@ import type { FloorBuild, SceneNode } from './scene.ts';
 import type { Dormer, Floor, House, P2, Rect, Roof, RoofOutline, Side } from '../core/spec.ts';
 import { ceilingOf, outerBox, roofFloor, topFloor } from './site.ts';
 import { bar, lift, minusRect, notUnder, slab, slab3, zAt, type Face, type Plane } from './roof-faces.ts';
-import { DORMER_WALL, dormerFrame, type DormerFrame } from './dormer.ts';
+import { DORMER_WALL, dormerFrame, dormerHole, type DormerFrame } from './dormer.ts';
 import { eavesOf, growOutline, hipFaces, hipLines } from './roof-outline.ts';
 import { triangulate } from './triangulate.ts';
 import { frameKey } from '../core/frame.ts';
@@ -251,19 +251,29 @@ function eaveEdge(b: Mesh, c: Ctx, axis: 'x' | 'y', edge: number, out: number, w
 }
 
 /** An eave along w0..w1 (at `edge` across the ridge, outwards `out`) in pieces: without the stretches
- *  where a lower roof runs into this one under it (its outline with its overhang), each piece with
- *  the downpipes that fall in it. */
+ *  where a lower roof runs into this one under it (its outline with its overhang) or a lean-to continues it (#858),
+ *  each piece with the downpipes that fall in it. */
 function eaveRuns(c: Ctx, axis: 'x' | 'y', edge: number, w0: number, w1: number, pipes: number[]): [number, number, number[]][] {
   let runs: [number, number][] = [[w0, w1]];
   for (const o of c.all.values()) {
-    if (o.roof.joins !== c.roof.name) continue;
+    if (o.roof.joins !== c.roof.name && o.roof.continues !== c.roof.name) continue;
     const e = Math.max(o.over, o.verge);
     const [u0, u1, g0, g1] = axis === 'x' ? [o.y0 - e, o.y1 + e, o.x0 - e, o.x1 + e] : [o.x0 - e, o.x1 + e, o.y0 - e, o.y1 + e];
     if (edge < u0 || edge > u1) continue;
     runs = runs.flatMap(([a, b]) => [[a, Math.min(b, g0)], [Math.max(a, g1), b]] as [number, number][]).filter(([a, b]) => b - a > 0.05);
   }
+  // a dormer whose front stands on the wall line breaks the eaves under it (#897)
+  for (const d of c.roof.dormers ?? []) {
+    if (d.setback > 0.02) continue;
+    const across = axis === 'x' ? [c.y0, c.y1] : [c.x0, c.x1], low = edge < (across[0] + across[1]) / 2;
+    if (d.side !== (axis === 'x' ? (low ? 's' : 'n') : (low ? 'w' : 'e'))) continue;
+    const [g0, g1] = [d.at - d.width / 2, d.at + d.width / 2];
+    runs = runs.flatMap(([a, b]) => [[a, Math.min(b, g0)], [Math.max(a, g1), b]] as [number, number][]).filter(([a, b]) => b - a > 0.05);
+  }
   return runs.map(([a, b]) => [a, b, runs.length === 1 && a === w0 && b === w1 ? pipes : pipes.filter((p) => p > a && p < b)]);
 }
+
+const holeOf = (c: Ctx, f: DormerFrame): Rect => dormerHole(f, Math.max(c.over, c.verge));
 
 function gable(c: Ctx, nodes: SceneNode[]): Record<string, unknown> {
   if (c.roof.joins || c.roof.dormers?.length || c.roof.windows?.length) return planar(c, nodes);
@@ -278,8 +288,9 @@ function gable(c: Ctx, nodes: SceneNode[]): Record<string, unknown> {
   const ridge = eave + half * slope;
   const lo = eave - over * slope;
   const l0 = eave - o0 * slope, l1 = eave - o1 * slope;
-  const rt = ridge + T / Math.cos(pitch);
-  const prof: V2[] = [[a0 - o0, l0], [mid, ridge], [a1 + o1, l1], [a1 + o1, l1 + T], [mid, rt], [a0 - o0, l0 + T]];
+  // the covering 12 cm square to the slope, as on every other roof (#858: a lean-to that continues it meets it flush)
+  const dt = T / Math.cos(pitch), rt = ridge + dt;
+  const prof: V2[] = [[a0 - o0, l0], [mid, ridge], [a1 + o1, l1], [a1 + o1, l1 + dt], [mid, rt], [a0 - o0, l0 + dt]];
   // the profile runs across the ridge; prism() extrudes along y (u = x) or along x (u = y)
   const b = new Mesh();
   b.prism([prof[0], prof[1], prof[4], prof[5]], w0, w1, c.m, axis);
@@ -287,9 +298,9 @@ function gable(c: Ctx, nodes: SceneNode[]): Record<string, unknown> {
   const pipes = [w0 + g0 + 0.25, w1 - g1 - 0.25];
   for (const [edge, out, l, sd] of [[a0 - o0, -1, l0, sA0], [a1 + o1, 1, l1, sA1]] as [number, number, number, Side][]) {
     if (c.against.has(sd)) continue;
-    for (const [p, q, pp] of eaveRuns(c, axis, edge, w0, w1, pipes)) eaveEdge(b, c, axis, edge, out, out < 0 ? a0 - 0.09 : a1 + 0.09, p, q, l, l + T, pp);
+    for (const [p, q, pp] of eaveRuns(c, axis, edge, w0, w1, pipes)) eaveEdge(b, c, axis, edge, out, out < 0 ? a0 - 0.09 : a1 + 0.09, p, q, l, l + dt, pp);
   }
-  const edgeTop: V2[] = [[a0 - o0, l0 + T], [mid, rt], [a1 + o1, l1 + T]];
+  const edgeTop: V2[] = [[a0 - o0, l0 + dt], [mid, rt], [a1 + o1, l1 + dt]];
   if (!c.against.has(sW0)) barge(b, c, edgeTop, axis, w0, -1);
   if (!c.against.has(sW1)) barge(b, c, edgeTop, axis, w1, 1);
   ridgeCap(b, c, along(axis, w0, mid, rt), along(axis, w1, mid, rt));
@@ -342,13 +353,14 @@ function hip(c: Ctx, nodes: SceneNode[]): Record<string, unknown> {
   const { x0, y0, x1, y1 } = c;
   const { axis, X0, Y0, X1, Y1, lo, half, ridge, r0, r1, cx, cy } = hipGeom(c);
   const E: V2[] = [[X0, Y0], [X1, Y0], [X1, Y1], [X0, Y1]];
+  const dt = T / Math.cos(c.pitch);                   // 12 cm square to the slopes (#858)
   const verts: V3[] = [...E.map(([x, y]) => [x, y, lo] as V3), [r0[0], r0[1], ridge], [r1[0], r1[1], ridge],
-    ...E.map(([x, y]) => [x, y, lo + T] as V3), [r0[0], r0[1], ridge + T], [r1[0], r1[1], ridge + T]];
+    ...E.map(([x, y]) => [x, y, lo + dt] as V3), [r0[0], r0[1], ridge + dt], [r1[0], r1[1], ridge + dt]];
   const sides = axis === 'x' ? [[0, 1, 5, 4], [2, 3, 4, 5], [3, 0, 4], [1, 2, 5]] : [[1, 2, 5, 4], [3, 0, 4, 5], [0, 1, 4], [2, 3, 5]];
   if (r1[0] - r0[0] + (r1[1] - r0[1]) < 1e-3) {       // a pyramid: one point at the top
     const px = r0[0] + 1e-3 * (axis === 'x' ? 1 : 0), py = r0[1] + 1e-3 * (axis !== 'x' ? 1 : 0);
     verts[5] = [px, py, ridge];
-    verts[11] = [px, py, ridge + T];
+    verts[11] = [px, py, ridge + dt];
   }
   const b = new Mesh();
   const frames = hipDormers(c, axis);
@@ -358,9 +370,9 @@ function hip(c: Ctx, nodes: SceneNode[]): Record<string, unknown> {
     const { faces: fs } = facesOf(c);
     for (const f of fs) {
       let pieces: V2[][] = [f.poly];
-      for (const [d, fr] of frames) if (d.side === hipSide(f.plane)) pieces = pieces.flatMap((q) => minusRect(q, fr.hole));
+      for (const [d, fr] of frames) if (d.side === hipSide(f.plane)) pieces = pieces.flatMap((q) => minusRect(q, holeOf(c, fr)));
       for (const wf of wins) if (wf.win.side === hipSide(f.plane)) pieces = pieces.flatMap((q) => minusRect(q, wf.hole));
-      for (const q of pieces) slab(b, q, f.plane, T, c.m);
+      for (const q of pieces) slab(b, q, f.plane, dt, c.m);
     }
   } else {
     // the roof as a solid: the top surface T above the underside
@@ -368,33 +380,34 @@ function hip(c: Ctx, nodes: SceneNode[]): Record<string, unknown> {
     for (let i = 0; i < 4; i++) faces.push([i, (i + 1) % 4, ((i + 1) % 4) + 6, i + 6]);
     b.poly(verts, faces, c.m);
   }
-  const metal = gutterMat(c);
-  if (c.roof.fascia) {
-    const fm = c.mats.get(c.roof.fascia);
-    const [U0, V0, U1, V1, zt] = [X0 - PROUD, Y0 - PROUD, X1 + PROUD, Y1 + PROUD, lo + T + PROUD];
-    b.box(U0, V0, U1, Y0 + 0.025, lo - 0.16, zt, fm);
-    b.box(U0, Y1 - 0.025, U1, V1, lo - 0.16, zt, fm);
-    b.box(U0, V0, X0 + 0.025, V1, lo - 0.16, zt, fm);
-    b.box(X1 - 0.025, V0, U1, V1, lo - 0.16, zt, fm);
-  }
-  if (metal) {
-    b.box(X0 - 0.14, Y0 - 0.14, X1 + 0.14, Y0, lo - 0.13, lo - 0.02, metal);
-    b.box(X0 - 0.14, Y1, X1 + 0.14, Y1 + 0.14, lo - 0.13, lo - 0.02, metal);
-    b.box(X0 - 0.14, Y0, X0, Y1, lo - 0.13, lo - 0.02, metal);
-    b.box(X1, Y0, X1 + 0.14, Y1, lo - 0.13, lo - 0.02, metal);
-    for (const [px, py] of [[x0 - 0.09, y0 - 0.09], [x1 + 0.09, y0 - 0.09], [x1 + 0.09, y1 + 0.09], [x0 - 0.09, y1 + 0.09]]) {
-      b.cyl(px, py, 0.04, c.g + 0.15, lo - 0.1, metal, 12);
+  // fascia and gutters all round, broken where a lean-to continues the roof or a lower one runs into it (#858)
+  const metal = gutterMat(c), fm = c.roof.fascia ? c.mats.get(c.roof.fascia) : null, zt = lo + dt + PROUD;
+  const pipesAt: P2[] = [[x0 - 0.09, y0 - 0.09], [x1 + 0.09, y0 - 0.09], [x1 + 0.09, y1 + 0.09], [x0 - 0.09, y1 + 0.09]];
+  const kept = new Set<number>([0, 1, 2, 3]);
+  for (const [axis2, edge, out, w0, w1, ends] of [['x', Y0, -1, X0, X1, [0, 1]], ['x', Y1, 1, X0, X1, [3, 2]], ['y', X0, -1, Y0, Y1, [0, 3]], ['y', X1, 1, Y0, Y1, [1, 2]]] as ['x' | 'y', number, number, number, number, number[]][]) {
+    const runs = eaveRuns(c, axis2, edge, w0 - 0.14, w1 + 0.14, []);
+    const box = (a: number, b2: number, u0: number, u1: number, z0: number, z1: number, m: Material) => {
+      const [p, q] = [u0, u1].sort((m1, m2) => m1 - m2);
+      if (axis2 === 'x') b.box(a, p, b2, q, z0, z1, m); else b.box(p, a, q, b2, z0, z1, m);
+    };
+    for (const [p, q] of runs) {
+      if (fm) box(Math.max(p, w0 - PROUD), Math.min(q, w1 + PROUD), edge + out * PROUD, edge - out * 0.025, lo - 0.16, zt, fm);
+      // (the gutters along x run on round the corners; those along y fit between them)
+      if (metal) box(axis2 === 'x' ? p : Math.max(p, w0), axis2 === 'x' ? q : Math.min(q, w1), edge, edge + out * 0.14, lo - 0.13, lo - 0.02, metal);
     }
+    // a corner's downpipe goes where a gutter still runs to it
+    ends.forEach((k, j) => { const w = j ? w1 : w0; if (!runs.some(([p, q]) => w >= p - 1e-6 && w <= q + 1e-6)) kept.delete(k); });
   }
+  if (metal) for (const k of kept) b.cyl(pipesAt[k][0], pipesAt[k][1], 0.04, c.g + 0.15, lo - 0.1, metal, 12);
   if (c.roof.ridge_cap) {                             // along the ridge and down the four hips
-    const top = (p: V2): V3 => [p[0], p[1], ridge + T];
+    const top = (p: V2): V3 => [p[0], p[1], ridge + dt];
     ridgeCap(b, c, top(r0), top(r1));
     const near = (e: V2) => (Math.hypot(e[0] - r0[0], e[1] - r0[1]) < Math.hypot(e[0] - r1[0], e[1] - r1[1]) ? r0 : r1);
-    for (const e of E) ridgeCap(b, c, [e[0], e[1], lo + T], top(near(e)));
+    for (const e of E) ridgeCap(b, c, [e[0], e[1], lo + dt], top(near(e)));
   }
   nodes.push(node(c, c.names.roof, b, 'roof'));
   frames.forEach(([d, f], k) => dormer(c, nodes, d, f, k));
-  roofWindows(c, nodes, wins, facesOf(c).faces.map((f) => ({ ...f, side: hipSide(f.plane) })), T);
+  roofWindows(c, nodes, wins, facesOf(c).faces.map((f) => ({ ...f, side: hipSide(f.plane) })), dt);
   chimney(c, nodes, ridge + 0.7);
   const mid = axis === 'x' ? cy : cx;
   return { axis, ridge: r3(mid), half: r3(half), eave: r3(c.floor.z + lo), slope: r3(c.slope), type: 'hip' };
@@ -416,7 +429,7 @@ function hipDormers(c: Ctx, axis: 'x' | 'y'): [Dormer, DormerFrame][] {
     if ((axis === 'x') !== (d.side === 'n' || d.side === 's')) {
       throw new Error(`${d.src}: a hip roof's dormers go on its long slopes (${axis === 'x' ? 'n or s' : 'e or w'}, the ridge runs along ${axis}), not ${d.side}`);
     }
-    const f = dormerFrame(d, c.roof, rect, c.eave, axis, c.full, T);
+    const f = dormerFrame(d, c.roof, rect, c.eave, axis, c.full, T, c.floor);
     const o = d.overhang, ue = [f.uL - o, f.uR + o];
     // the hip's line is as far down-slope as it is along, counted from the wall corner
     const need = Math.max(f.ve, f.holeEnd, f.end(ue[0]), f.end(ue[1]));
@@ -438,7 +451,11 @@ function shedGeom(c: Ctx, ext: [number | null, number | null] = [null, null]): S
   const up: 1 | -1 = low === 's' || low === 'w' ? 1 : -1;            // +1: rising towards a1
   const sHigh = ({ s: 'n', n: 's', w: 'e', e: 'w' } as Record<Side, Side>)[low];
   const [sW0, sW1]: Side[] = axis === 'x' ? ['w', 'e'] : ['s', 'n'];
-  const oL = c.against.has(low) ? 0 : over, oH = c.against.has(sHigh) ? 0 : over;
+  // a lean-to that continues a roof which keeps its overhang there stops at that roof's edge: the two meet edge to edge
+  // in one plane rather than lying one in the other (#877)
+  const main = c.roof.continues ? c.all?.get(c.roof.continues) : undefined;
+  const under = main && !main.against.has(low) ? main.over : 0;
+  const oL = c.against.has(low) ? 0 : over, oH = c.against.has(sHigh) ? -under : over;
   const g0 = c.against.has(sW0) || ext[0] !== null ? 0 : c.verge, g1 = c.against.has(sW1) || ext[1] !== null ? 0 : c.verge;
   const [a0, a1] = axis === 'x' ? [y0, y1] : [x0, x1];
   const [e0, e1] = axis === 'x' ? [x0, x1] : [y0, y1];
@@ -538,7 +555,7 @@ function facesOf(c: Ctx): { faces: Face[]; top: number; foot: Rect } {
     const N: Face = { poly: H.axis === 'x' ? [r0, r1, [X1, Y1], [X0, Y1]] : [r1, [X1, Y1], [X0, Y1]], plane: { a: 0, b: -s, c: lo + Y1 * s } };
     const W: Face = { poly: H.axis === 'x' ? [[X0, Y0], r0, [X0, Y1]] : [[X0, Y0], r0, r1, [X0, Y1]], plane: { a: s, b: 0, c: lo - X0 * s } };
     const E: Face = { poly: H.axis === 'x' ? [[X1, Y0], [X1, Y1], r1] : [[X1, Y0], [X1, Y1], r1, r0], plane: { a: -s, b: 0, c: lo + X1 * s } };
-    return { faces: [S, N, W, E].filter((f) => f.poly.length >= 3), top: T, foot: [X0, Y0, X1, Y1] };
+    return { faces: [S, N, W, E].filter((f) => f.poly.length >= 3), top: T / Math.cos(pitch), foot: [X0, Y0, X1, Y1] };
   }
   const dt = T / Math.cos(pitch);
   if (t === 'shed') {
@@ -546,7 +563,7 @@ function facesOf(c: Ctx): { faces: Face[]; top: number; foot: Rect } {
     return { faces: [shedFace(c, G)], top: dt, foot: footOf(G.axis, Math.min(G.ul, G.uh), Math.max(G.ul, G.uh), G.w0, G.w1) };
   }
   const P = gableGeom(c, [null, null]);
-  return { faces: P.faces, top: P.gam ? T * Math.hypot(1, P.gam.s2) : dt, foot: footOf(P.axis, P.a0 - P.o0, P.a1 + P.o1, P.w0, P.w1) };
+  return { faces: P.faces, top: P.gam ? gambrelTops(P.gam).dL : dt, foot: footOf(P.axis, P.a0 - P.o0, P.a1 + P.o1, P.w0, P.w1) };
 }
 
 /** Every roof's slopes as flat polygons in the coordinates of its floor (Face.frame: a turned building's own), with their undersides as planes (z absolute).
@@ -559,8 +576,9 @@ export function roofFaces(house: House): Face[] {
     const rect = floor && (roof.rect ?? outerBox(floor));
     if (!floor || !rect) continue;
     const of = facesOf(faceCtx(house, roof, floor, rect));
-    const dz = roof.type === 'gambrel' ? { dz: of.top } : {};             // its slopes' common thickness (#871)
-    for (const f of of.faces) out.push({ poly: f.poly, plane: lift(f.plane, floor.z), ...dz, ...(floor.frame ? { frame: floor.frame } : {}) });
+    for (const f of of.faces) {
+      out.push({ poly: f.poly, plane: lift(f.plane, floor.z), ...(f.top ? { top: lift(f.top, floor.z) } : {}), ...(floor.frame ? { frame: floor.frame } : {}) });
+    }
   }
   return out;
 }
@@ -575,8 +593,8 @@ export function roofHeights(house: House, roofs: Roof[]): ({ ridge: number; eave
     if (!floor || !rect) return null;
     const c = faceCtx(house, roof, floor, rect);
     const { faces, top } = facesOf(c);
-    const ridge = Math.max(...faces.flatMap((f) => f.poly.map(([x, y]) => zAt(f.plane, x, y))));
-    return { ridge: floor.z + ridge + top, eaves: floor.z + c.eave + top, area: (rect[2] - rect[0]) * (rect[3] - rect[1]), floor: floor.id };
+    const ridge = Math.max(...faces.flatMap((f) => f.poly.map(([x, y]) => (f.top ? zAt(f.top, x, y) : zAt(f.plane, x, y) + top))));
+    return { ridge: floor.z + ridge, eaves: floor.z + c.eave + top, area: (rect[2] - rect[0]) * (rect[3] - rect[1]), floor: floor.id };
   });
 }
 
@@ -614,12 +632,20 @@ function gableGeom(c: Ctx, ext: [number | null, number | null]): GableGeom {
   const mid = (a0 + a1) / 2, half = (a1 - a0) / 2;
   const gam = gambrelOf(c.roof, half);
   if (gam) {                       // a gambrel (#871): a steep lower face and a flatter upper one on each side
+    // each slope its covering square to it; the tops meet in a mitre, `mitre` in from the wall line (inside the break,
+    // the steep slope being the thicker straight up): from there on in the lower face's top is the upper's (#877)
     const b0 = a0 + gam.run, b1 = a1 - gam.run, zb = eave + gam.breakRise;
+    const { dL, dU, mitre } = gambrelTops(gam);
+    const L0 = planeAcross(axis, a0, eave, gam.s1, 1), U0 = planeAcross(axis, b0, zb, gam.s2, 1);
+    const U1 = planeAcross(axis, b1, zb, gam.s2, -1), L1 = planeAcross(axis, a1, eave, gam.s1, -1);
+    const m0 = Math.max(a0 - o0, a0 + mitre), m1 = Math.min(a1 + o1, a1 - mitre);
     const faces = [
-      { poly: rectPoly(footOf(axis, a0 - o0, b0, w0, w1)), plane: planeAcross(axis, a0, eave, gam.s1, 1), side: sA0 },
-      { poly: rectPoly(footOf(axis, b0, mid, w0, w1)), plane: planeAcross(axis, b0, zb, gam.s2, 1), side: sA0 },
-      { poly: rectPoly(footOf(axis, mid, b1, w0, w1)), plane: planeAcross(axis, b1, zb, gam.s2, -1), side: sA1 },
-      { poly: rectPoly(footOf(axis, b1, a1 + o1, w0, w1)), plane: planeAcross(axis, a1, eave, gam.s1, -1), side: sA1 },
+      { poly: rectPoly(footOf(axis, a0 - o0, m0, w0, w1)), plane: L0, top: lift(L0, dL), side: sA0 },
+      { poly: rectPoly(footOf(axis, m0, b0, w0, w1)), plane: L0, top: lift(U0, dU), side: sA0 },
+      { poly: rectPoly(footOf(axis, b0, mid, w0, w1)), plane: U0, top: lift(U0, dU), side: sA0 },
+      { poly: rectPoly(footOf(axis, mid, b1, w0, w1)), plane: U1, top: lift(U1, dU), side: sA1 },
+      { poly: rectPoly(footOf(axis, b1, m1, w0, w1)), plane: L1, top: lift(U1, dU), side: sA1 },
+      { poly: rectPoly(footOf(axis, m1, a1 + o1, w0, w1)), plane: L1, top: lift(L1, dL), side: sA1 },
     ].filter((f) => Math.abs(f.poly[1][0] - f.poly[0][0]) > 1e-6 && Math.abs(f.poly[2][1] - f.poly[1][1]) > 1e-6);
     return { axis, a0, a1, w0, w1, o0, o1, g0, g1, mid, half, ridge: eave + gam.ridgeRise, faces, sA0, sA1, sW0, sW1, gam };
   }
@@ -629,6 +655,13 @@ function gableGeom(c: Ctx, ext: [number | null, number | null]): GableGeom {
     { poly: highFace, plane: planeAcross(axis, a1, eave, slope, -1), side: sA1 },
   ];
   return { axis, a0, a1, w0, w1, o0, o1, g0, g1, mid, half, ridge: eave + half * slope, faces, sA0, sA1, sW0, sW1, gam: null };
+}
+
+/** A gambrel's coverings straight up (the lower and the upper slope's, each T square to its slope) and how far in from
+ *  the wall line their tops meet. */
+function gambrelTops(g: Gambrel): { dL: number; dU: number; mitre: number } {
+  const dL = T * Math.hypot(1, g.s1), dU = T * Math.hypot(1, g.s2);
+  return { dL, dU, mitre: g.s1 - g.s2 > 1e-6 ? g.run + (dU - dL) / (g.s1 - g.s2) : g.run };
 }
 
 function shedFace(c: Ctx, G: ShedGeom): Face & { side: Side } {
@@ -642,7 +675,7 @@ function joinEnds(c: Ctx, axis: 'x' | 'y', u: number, z: number): { ext: [number
   const t = c.all.get(c.roof.joins!)!;
   const { faces, top, foot } = facesOf(t);
   const dz = t.floor.z - c.floor.z;
-  const under = faces.map((f) => ({ poly: f.poly, plane: lift(f.plane, top + dz) }));
+  const under = faces.map((f) => ({ poly: f.poly, plane: f.top ? lift(f.top, dz) : lift(f.plane, top + dz) }));
   const zTop = (x: number, y: number): number => {
     let best = -Infinity;
     for (const f of under) if (inside(f.poly, [x, y])) best = Math.max(best, zAt(f.plane, x, y));
@@ -707,7 +740,7 @@ function planar(c: Ctx, nodes: SceneNode[]): Record<string, unknown> {
   // the dormers' frames, and the holes they cut
   const rect: Rect = [c.x0, c.y0, c.x1, c.y1];
   const frames = (c.roof.dormers ?? []).map((d) => {
-    const f = dormerFrame(d, c.roof, rect, eave, axis, c.full, T);
+    const f = dormerFrame(d, c.roof, rect, eave, axis, c.full, T, c.floor);
     if (!faces.some((fc) => fc.side === d.side)) throw new Error(`${d.src}: the roof has no slope facing ${d.side}`);
     return [d, f] as [Dormer, DormerFrame];
   });
@@ -716,9 +749,9 @@ function planar(c: Ctx, nodes: SceneNode[]): Record<string, unknown> {
   const b = new Mesh();
   for (const f of faces) {
     let pieces = cut ? notUnder(f.poly, f.plane, dt, cut.under, cut.foot) : [f.poly];
-    for (const [d, fr] of frames) if (d.side === f.side) pieces = pieces.flatMap((p) => minusRect(p, fr.hole));
+    for (const [d, fr] of frames) if (d.side === f.side) pieces = pieces.flatMap((p) => minusRect(p, holeOf(c, fr)));
     for (const wf of wins) if (wf.win.side === f.side) pieces = pieces.flatMap((p) => minusRect(p, wf.hole));
-    for (const p of pieces) slab(b, p, f.plane, P?.gam ? T * Math.hypot(1, P.gam.s2) : dt, c.m);
+    for (const p of pieces) slab(b, p, f.plane, f.top ?? dt, c.m);
   }
   // the eaves' gutters stop at the walls of the roof it runs into
   const [fw0, fw1] = cut ? (axis === 'x' ? [cut.walls[0], cut.walls[2]] : [cut.walls[1], cut.walls[3]]) : [w0, w1];
@@ -733,15 +766,15 @@ function planar(c: Ctx, nodes: SceneNode[]): Record<string, unknown> {
     rain = { axis, ridge: r3(G.uh), half: r3(G.a1 - G.a0 + 2 * over), eave: r3(c.floor.z + G.lo), slope: r3(slope), type: 'shed' };
   } else {
     const { a0, a1, o0, o1, mid, half, ridge, sA0, sA1, sW0, sW1, gam } = P!;
-    // a gambrel's eaves sit on its steep lower slopes; its covering is as thick straight up on all four, so their tops
-    // meet at the breaks (#871)
-    const sE = gam ? gam.s1 : slope, dE = gam ? T * Math.hypot(1, gam.s2) : dt, dR = dE;
+    // a gambrel's eaves sit on its steep lower slopes; each slope's covering is its own, the tops mitred (#877)
+    const gt = gam ? gambrelTops(gam) : null;
+    const sE = gam ? gam.s1 : slope, dE = gt ? gt.dL : dt, dR = gt ? gt.dU : dt;
     const l0 = eave - o0 * sE, l1 = eave - o1 * sE, rt = ridge + dR;
     for (const [edge, out, l, sd] of [[a0 - o0, -1, l0, sA0], [a1 + o1, 1, l1, sA1]] as [number, number, number, Side][]) {
       if (c.against.has(sd) || gw1 <= gw0) continue;
       for (const [p, q, pp] of eaveRuns(c, axis, edge, gw0, gw1, pipes)) eaveEdge(b, c, axis, edge, out, out < 0 ? a0 - 0.09 : a1 + 0.09, p, q, l, l + dE, pp);
     }
-    const breaks: V2[] = gam ? [[a0 + gam.run, eave + gam.breakRise + dE], [a1 - gam.run, eave + gam.breakRise + dE]] : [];
+    const breaks: V2[] = gam && gt ? [[a0 + gt.mitre, eave + gt.mitre * gam.s1 + dE], [a1 - gt.mitre, eave + gt.mitre * gam.s1 + dE]] : [];
     const edgeTop: V2[] = gam ? [[a0 - o0, l0 + dE], breaks[0], [mid, rt], breaks[1], [a1 + o1, l1 + dE]] : [[a0 - o0, l0 + dt], [mid, rt], [a1 + o1, l1 + dt]];
     if (free[0] && !c.against.has(sW0)) barge(b, c, edgeTop, axis, w0, -1);
     if (free[1] && !c.against.has(sW1)) barge(b, c, edgeTop, axis, w1, 1);
@@ -766,12 +799,15 @@ function planar(c: Ctx, nodes: SceneNode[]): Record<string, unknown> {
 
 // ------------------------------------------------------------------ roof windows
 
-/** The frame and glass of each roof window, one object per window, on the face it sits in (#123). */
-function roofWindows(c: Ctx, nodes: SceneNode[], wins: WinFrame[], faces: { plane: Plane; side: Side }[], dt: number): void {
+/** The frame and glass of each roof window, one object per window, on the face it sits in (#123): on a gambrel the
+ *  one under its middle, as thick as the covering is there. */
+function roofWindows(c: Ctx, nodes: SceneNode[], wins: WinFrame[], faces: { poly?: V2[]; plane: Plane; top?: Plane; side: Side }[], dt: number): void {
   wins.forEach((wf, k) => {
-    const face = faces.find((f) => f.side === wf.win.side);
+    const mid: V2 = [(wf.hole[0] + wf.hole[2]) / 2, (wf.hole[1] + wf.hole[3]) / 2];
+    const face = faces.find((f) => f.side === wf.win.side && (!f.poly || inside(f.poly, mid))) ?? faces.find((f) => f.side === wf.win.side);
     if (!face) return;
-    const n = node(c, `${c.names.roof} window ${k + 1}`, roofWindowMesh(wf, face.plane, dt, c.mats), 'window', wf.win.src);
+    const t = face.top ? zAt(face.top, ...mid) - zAt(face.plane, ...mid) : dt;
+    const n = node(c, `${c.names.roof} window ${k + 1}`, roofWindowMesh(wf, face.plane, t, c.mats), 'window', wf.win.src);
     if (wf.win.entity) Object.assign(n.extras!, { entity_id: wf.win.entity, kind: 'window' });   // the twin lists it (#202)
     nodes.push(n);
   });
@@ -801,8 +837,9 @@ function dormer(c: Ctx, nodes: SceneNode[], d: Dormer, f: DormerFrame, k: number
     ? [rect(uL, w.u0, zb, zf), rect(w.u1, uR, zb, zf), rect(w.u0, w.u1, zb, w.sill), rect(w.u0, w.u1, w.head, zf)]
     : [rect(uL, uR, zb, zf)];
   if (d.type === 'gable') fronts.push([[uL, zf], [uR, zf], [d.at, zr]]);
-  for (const p of fronts) if (Math.abs(signed(p)) > 1e-6) across(walls, p, vf, vf + tw, wallM);
+  for (const p of fronts) if (Math.abs(signed(p)) > 1e-6) across(walls, p, vf - f.fo, vf + f.tf, wallM);
   const cheek: V2[] = d.type === 'gable' ? [[vf, zb], [vf, zf], [ve, zf]] : [[vf, zb], [vf, zf], [ve, zr]];
+  if (f.bend !== null) cheek.push([f.bend, f.under(f.bend)]);        // over a gambrel's break its foot bends with the slope
   upSlope(walls, cheek, uL, uL + tw, wallM);
   upSlope(walls, cheek, uR - tw, uR, wallM);
   // its roof: underside planes, ending where they meet the slope's underside
@@ -812,25 +849,32 @@ function dormer(c: Ctx, nodes: SceneNode[], d: Dormer, f: DormerFrame, k: number
     const zd = (u: number) => zf + (d.width / 2 - Math.abs(u - d.at)) * sd;
     for (const s of [-1, 1]) {
       const ue = d.at + s * (d.width / 2 + o);
-      const loc: V2[] = [[ue, vf - o], [d.at, vf - o], [d.at, f.end(d.at)], [ue, f.end(ue)]];
+      const loc: V2[] = [[ue, vf - f.fo - o], [d.at, vf - f.fo - o], [d.at, f.end(d.at)], [ue, f.end(ue)]];
+      // on a gambrel its end bends where it crosses the break: there too it meets the slope (#877)
+      const run = gambrelOf(c.roof, (f.axis === 'x' ? c.y1 - c.y0 : c.x1 - c.x0) / 2)?.run ?? null;
+      if (run !== null && (f.end(d.at) - run) * (f.end(ue) - run) < 0) {
+        let lo = d.at, hi = ue;
+        for (let i = 0; i < 60; i++) { const m = (lo + hi) / 2; if ((f.end(m) - run) * (f.end(d.at) - run) > 0) lo = m; else hi = m; }
+        loc.splice(3, 0, [hi, f.end(hi)]);
+      }
       slab3(rm, loc.map(([u, dd]) => f.at(u, dd, zd(u))), dtd, roofM);
     }
-    ridgeCap(rm, c, f.at(d.at, vf - o, zr + dtd), f.at(d.at, f.end(d.at), zr + dtd));
+    ridgeCap(rm, c, f.at(d.at, vf - f.fo - o, zr + dtd), f.at(d.at, f.end(d.at), zr + dtd));
   } else {
-    const loc: V2[] = [[uL - o, vf - o], [uR + o, vf - o], [uR + o, ve], [uL - o, ve]];
+    const loc: V2[] = [[uL - o, vf - f.fo - o], [uR + o, vf - f.fo - o], [uR + o, ve], [uL - o, ve]];
     slab3(rm, loc.map(([u, dd]) => f.at(u, dd, zf + (dd - vf) * sd)), dtd, roofM);
   }
   if (c.roof.fascia && d.type === 'shed') {           // a board along its front edge (its eaves)
     const fm = c.mats.get(c.roof.fascia);
-    const zt = zf - o * sd;
-    lbox(rm, f, uL - o, uR + o, vf - o - 0.025, vf - o, zt - 0.14, zt + dtd, fm);
+    const zt = zf - (o + f.fo) * sd;
+    lbox(rm, f, uL - o, uR + o, vf - f.fo - o - 0.025, vf - f.fo - o, zt - 0.14, zt + dtd, fm);
   }
   // every part is marked dormer: a floor view hides them with the roof they sit in, though the walls are façade (#680)
   const mark = (n: SceneNode): SceneNode => { n.extras!.dormer = 1; return n; };
   nodes.push(mark(node(c, base, rm, 'roof', d.src)));
   nodes.push(mark(node(c, `${base} walls`, walls, gableRole(c), d.src)));
   if (w) {
-    const win = new Mesh(), fr = 0.06, mid = vf + tw / 2;
+    const win = new Mesh(), fr = 0.06, mid = vf + (f.tf - f.fo) / 2;
     const frame = c.mats.get('frame'), glass = c.mats.get('glass');
     lbox(win, f, w.u0 + fr, w.u1 - fr, mid - 0.015, mid + 0.015, w.sill, w.head, glass);
     lbox(win, f, w.u0, w.u0 + fr, mid - 0.05, mid + 0.05, w.sill, w.head, frame);

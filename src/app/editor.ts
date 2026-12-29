@@ -87,6 +87,9 @@ export type Draft = readonly EditCommand[] | {
   bare?: boolean;
 };
 
+/** Why an edit of the alternative being edited cannot be kept in it (one of a building or of the look only, #855); null: it can. */
+export type AltCheck = (before: string, after: string, raw: unknown) => string | null;
+
 export class Editor {
   doc: HouseDocument | null = null;
   house: House | null = null;
@@ -400,6 +403,8 @@ export class Editor {
       this.doc.check();   // inside the try: a wrong parsed file (#657) takes the edit back like any refusal
       // a shown design (#688): the change goes into it, and a change anywhere else is refused
       if (this.designs) this.doc = this.designs.accept(before, this.doc);
+      const not = this.editing?.check?.(before, this.doc.toString(), this.raw);
+      if (not) throw new Error(not);
     } catch (e) {
       // name the rule only when the edit by itself would have been allowed: then it is the rule that pulls
       const pulled = takePulled(this.doc);
@@ -651,7 +656,7 @@ export class Editor {
   // As with building designs, `doc` is then the alternative, drawn and edited as usual with an undo history of its own,
   // marked so that nothing saves it as the house (shown-mark.ts). The house and its undo wait here, and `fileDoc` is the
   // house: drafts, autosave and `dirty` stay the house's. Saving writes the alternative's file (alternatives-panel.ts).
-  editing: { title: string; house: HouseDocument; houseHistory: History<Change>; saved: string } | null = null;
+  editing: { title: string; house: HouseDocument; houseHistory: History<Change>; saved: string; check?: AltCheck } | null = null;
 
   /** What the alternative being edited is called; null while the house itself is edited. */
   get editingAlternative(): string | null { return this.editing?.title ?? null; }
@@ -666,8 +671,8 @@ export class Editor {
   unsavedWords(): string { return t('Save or discard the changes to “{name}” first.', { name: this.editing?.title ?? '' }); }
 
   /** Edit this alternative's house text in place of the house. Throws, changing nothing, when it cannot be read or the
-   *  alternative being edited has unsaved changes. */
-  editAlternative(title: string, text: string): void {
+   *  alternative being edited has unsaved changes. `check`: what an edit may not do (it is then taken back, and said). */
+  editAlternative(title: string, text: string, check?: AltCheck): void {
     if (!this.doc) throw new Error(t('Open a house first.'));
     if (this.altDirty) throw new Error(this.unsavedWords());
     const doc = HouseDocument.parse(SHOWN_MARK + text);
@@ -675,7 +680,7 @@ export class Editor {
     this.leaveEditing();
     this.leaveDesigns();
     this.stopLooking();
-    this.editing = { title, house: this.doc!, houseHistory: this.history, saved: doc.toString() };
+    this.editing = { title, house: this.doc!, houseHistory: this.history, saved: doc.toString(), ...(check ? { check } : {}) };
     this.swapHouse(null, doc, new History<Change>());
   }
   /** What the alternative's file now holds, as the edited document's text (`doc.toString()` when the save began). */

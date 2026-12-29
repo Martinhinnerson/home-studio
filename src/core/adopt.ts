@@ -2,7 +2,8 @@
 // may, for the command line (cli/alt.ts), the local server and the editor. Pure: texts in, texts out, nothing written.
 import { parse } from 'yaml';
 import { AltError, ALT_NAME, diffElements, mergeAlt, type Alternative, type Change, type MergeResult } from './alternatives.ts';
-import { mergeDesign } from './designs.ts';
+import { designOf, designText, mergeDesign, outsideShown, staysIn } from './designs.ts';
+import { applyLook, editedLook, lookDiff, lookStep, outsideLookText, withIds, type LookLeft } from './look.ts';
 import { stemOf } from './ops/building-rename.ts';
 import { applyUnlocks, certaintyCheck, parseUnlock, refusalText, type CertaintyResult } from './certainty.ts';
 import { HouseDocument } from './document.ts';
@@ -14,6 +15,11 @@ export function takeOnto(a: Pick<Alternative, 'base' | 'copy'> & Partial<Alterna
   if (a.building) {   // a design of one building (#607): only that building is ever taken
     if (opts.only?.length) throw new AltError(`'${a.name}' is a design of ${a.building}: it is taken whole, without --only`, 'invalid_input');
     return mergeDesign(a as Alternative, text, current);
+  }
+  if (a.look) {       // only a look (#855): put on the house as it is; there is never a conflict
+    if (opts.only?.length) throw new AltError(`'${a.name}' is a look: it is taken whole, without --only`, 'invalid_input');
+    const r = applyLook(a as Alternative, current);
+    return { mode: 'rebased', changes: diffElements(parse(current), parse(r.text)), conflicts: [], text: r.text, ...(r.left.length ? { left: r.left } : {}) };
   }
   if (!a.copy) return mergeAlt(a.base.text, text, current, opts);
   if (opts.only?.length) return mergeAlt(current, text, current, opts);
@@ -135,4 +141,50 @@ export function duplicateAlt(a: Alternative, title: string, taken: (name: string
   const { adopted: _a, partial: _p, title: _t, ...rest } = a;
   const name = freeName(ALT_NAME.test(t) ? t : altNameFor(a.building ? `${a.building} ${t}` : t), taken);
   return { ...rest, name, ...(name === t ? {} : { title: t }), created: now.toISOString() };
+}
+
+// ---- one list, one behaviour (#855) ----------------------------------------------------------------------------
+// An alternative of the whole house, of one building and of the look only are made, shown, edited, compared, chosen and
+// copied the same way, here, in the editor and on the command line. What differs is what an edit of it may change.
+
+export type AltKind = 'house' | 'building' | 'look';
+export const kindOf = (a: Pick<Alternative, 'building' | 'look'>): AltKind => (a.look ? 'look' : a.building ? 'building' : 'house');
+
+/** A new look-only alternative of the house as it is. `edited`: the house as it should look; throws when it changes more. */
+export function newLook(title: string, house: string, taken: (name: string) => boolean, edited = house, now = new Date()): Alternative {
+  const base = withIds(house), { changes, outside } = edited === house ? { changes: [], outside: [] } : lookDiff(base, base === house ? edited : withIds(edited));
+  if (outside.length) throw new AltError(outsideLookText(outside), 'invalid_input');
+  return { ...newAlt(title, base, taken, now), look: changes };
+}
+
+/** The house to edit an alternative in: a whole one's own; of one building or a look, the house as it is with it on.
+ *  `own` is its own house text. Throws when it cannot be put on the house. */
+export function openToEdit(a: Alternative, own: string, house: string): { text: string; left: LookLeft[] } {
+  if (kindOf(a) === 'house') return { text: own, left: [] };
+  const m = takeOnto(a, own, a.look ? withIds(house) : house);
+  if (m.mode === 'conflict' || m.text === undefined) throw new AltError(`the house has changed in the same places: ${m.conflicts.map((c) => c.key).join(', ')}`, 'conflict');
+  return { text: m.text, left: m.left ?? [] };
+}
+
+/** Says what a change of the shown alternative (`before` became `after`; `shown` is what it was opened as) did that it
+ *  cannot keep. Empty for one of the whole house. Made once for a session of editing, as the house and `shown` stay the
+ *  same: they are read once. `raw`: `after` as already read (HouseDocument.raw), only looked at. */
+export function editCheck(a: Alternative, house: string, shown: string): (before: string, after: string, raw?: unknown) => string[] {
+  if (a.look) { const step = lookStep(withIds(house)); return (before, after, raw) => step(before, after, raw).map((o) => `${o.key}: ${o.what}`); }
+  const b = a.building;
+  if (!b) return () => [];
+  const stays = staysIn(shown, b);
+  return (_before, after, raw) => (stays(raw ?? parse(after)) ? [] : outsideShown(shown, designText(shown, after, b), [b]));
+}
+/** The same for one change. */
+export const outsideKind = (a: Alternative, house: string, shown: string, before: string, after: string): string[] => editCheck(a, house, shown)(before, after);
+
+/** The alternative after it was edited: `shown` (openToEdit) became `edited`. Throws when it cannot be kept in it. */
+export function keepEdited(a: Alternative, own: string, house: string, shown: string, edited: string, left: LookLeft[] = []): Alternative {
+  if (a.look) return editedLook(a, withIds(house), edited, left);
+  if (!a.building) return editedAlt(a, edited);
+  if (edited === shown) return a;
+  const text = designText(shown, edited, a.building), { design, outside } = designOf(a, house, text, shown, { own });
+  if (outside.length) throw new AltError(`only ${a.building} can be changed in this alternative: ${outside.join(', ')}`, 'invalid_input');
+  return design;
 }

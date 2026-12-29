@@ -51,13 +51,13 @@ export interface BuildOptions {
 
 /** site.context (#406): the neighbours' footprints from the GeoJSON file next to the house, in model metres, for the
  *  viewer. Context only: never part of the model. A file that cannot be read (the editor without the folder) or a house
- *  without site.geo gives none, with a console note. */
-export async function neighbours(house: House, readFile: ReadFile): Promise<ContextBuilding[] | null> {
+ *  without site.geo gives none, with a console note. `radius`: metres from site.geo's point (default 300). */
+export async function neighbours(house: House, readFile: ReadFile, radius?: number): Promise<ContextBuilding[] | null> {
   const { context, geo, plot } = house.site;
   if (!context) return null;
   if (!geo) { console.warn(`site.context ${context}: needs site.geo to place it; left out`); return null; }
   try {
-    return contextBuildings(JSON.parse(new TextDecoder().decode(await readFile(context))), geo, { plot });
+    return contextBuildings(JSON.parse(new TextDecoder().decode(await readFile(context))), geo, { plot, radius });
   } catch (e) { console.warn(`site.context ${context}: ${(e as Error).message}; left out`); return null; }
 }
 

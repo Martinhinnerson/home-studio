@@ -71,6 +71,8 @@
 //            massing (gable or flat roofs), whole near the plot and fading out with distance; the Layers menu
 //            switches them (core _setNeighbours, viewer setNeighbours)
 //   neighbour_fade: metres from the plot's edge at which the neighbours have faded out (default 150)
+//   around: metres from the plot's edge to which the land, the streets, the map and the neighbours all reach (20 to
+//            1000; default: each its own). map.radius and neighbour_fade, when given, win for theirs
 //   view_from: where the usual view looks from: a compass point (n, ne, e, se, s, sw, w, nw) or degrees
 //            clockwise from north (default sw); e.g. the street side. The start view and ⌂ use it
 //   chimney_smoke: smoke rises from the chimney in the outside view. Default: while it is below 5 °C
@@ -157,7 +159,7 @@ import { FLOOR_PATTERNS, patternName, patternTexture, recolor } from './floor-pa
 import { autoQuality, GFX_KEY, GFX_RES, gfxPrefs, QUALITY_KEY } from './graphics-prefs.ts';
 import './light-chunks.ts';
 import { houseOutline, houseRects, siteFrom } from './site.ts';
-import { addGlow, COVER_GLOW, FAR, GLOW, glowUniforms, patchBark, patchCover, patchFar, patchGlass, YARD } from './surface-shaders.ts';
+import { addGlow, COVER_GLOW, FAR as LAND, GLOW, glowUniforms, patchBark, patchCover, patchFar, patchGlass, YARD } from './surface-shaders.ts';
 import { COVER_KINDS, coverColours, coversOutdoors, coverUniforms, freezeWater, isWater, paintCover, sheds, waterOf } from './cover.ts';
 import { fallRain, fallSnow, precipObjects, RAIN_COLOUR } from './precip.ts';
 import { CAP, CUT, cutAmount, cutFrame, cutUniforms, patchCutaway } from './cutaway.ts';
@@ -168,6 +170,7 @@ import { buildNav, navAt, navOverlay, navSpawn } from './nav-map.ts';
 import { makeFigure } from './figure.ts';
 import { soilBlock, stackShadow } from './soil.ts';
 import { groundMap, neighbourBlocks } from './ground-map.ts';
+import { aroundDistance, WHOLE } from './around.ts';
 import { fadeDistance, plotRing } from './neighbours.ts';
 import { buildPower, powerFrame } from './power-flow.ts';
 import { chimneySmoke, fireflies, firefliesFrame, smokeFrame } from './garden-life.ts';
@@ -2032,7 +2035,7 @@ export class HouseCore {
   _aimLens() {
     const c = this._camera, walk = this._game && this._game.cam === 'first';
     c.fov = walk ? this._lens.walk ?? Math.max(72, cameraFov(c.aspect)) : lensFov(c.aspect, this._viewLens ?? this._lens.orbit);
-    c.far = CAMERA.far * Math.max(1, this._lensDist());
+    c.far = Math.max(CAMERA.far, (this._around() ?? 0) + CAMERA.far) * Math.max(1, this._lensDist());
     c.updateProjectionMatrix();
   }
 
@@ -2541,6 +2544,7 @@ export class HouseCore {
   // The land beyond the plot: its ground goes on and melts into the sky, and so does a street that runs
   // right across it. Children of the meshes they continue, so they show and hide with them.
   _surround(model) {
+    const chosen = this._around(), FAR = chosen ?? LAND;
     this._streets = [];                               // their lanes, for the passing traffic (_trafficFrame)
     const g = this._ground[0];
     if (!g || this._ground.length > 1 || Array.isArray(g.lit)) return;
@@ -2589,7 +2593,7 @@ export class HouseCore {
     const steps = (lo, hi, a0, a1) => {
       const v = new Set([lo, hi, a0, a1]);
       for (let a = Math.ceil(2 * a0) / 2; a < a1; a += 0.5) v.add(a);
-      for (const d of [0.5, 1, 2, 3, 4.5, 6, 8, 10.5, 13.5, 17, 21, FAR]) { v.add(a0 - d); v.add(a1 + d); }
+      for (const d of [0.5, 1, 2, 3, 4.5, 6, 8, 10.5, 13.5, 17, 21, 40, 70, 120, 200, 320, 500, FAR]) { if (d > FAR) continue; v.add(a0 - d); v.add(a1 + d); }
       return [...v].filter((a) => a >= lo && a <= hi).sort((p, q) => p - q);
     };
     const XS = T && steps(rect.x - FAR, rect.z + FAR, gb.min.x, gb.max.x), ZS = T && steps(rect.y - FAR, rect.w + FAR, gb.min.z, gb.max.z);
@@ -2640,7 +2644,7 @@ export class HouseCore {
       of.add(m);
       return m;
     };
-    const far = (mat) => { const m = mat.clone(); patchFar(m, rect); return m; };
+    const far = (mat) => { const m = mat.clone(); chosen === null ? patchFar(m, rect) : patchFar(m, rect, FAR, FAR * WHOLE); return m; };
     const X0 = rect.x - FAR, Z0 = rect.y - FAR, X1 = rect.z + FAR, Z1 = rect.w + FAR, { min: a, max: b } = gb;
     const lit = far(g.lit), flat = far(g.flat);
     // on sloping ground the land carries the plot's slope on and levels out (site.ground)
@@ -2675,6 +2679,9 @@ export class HouseCore {
   // with distance from the plot (#691); context only. They are built whenever the twin has them and shown while
   // _showNeighbours (`neighbours: false` starts hidden; _setNeighbours switches). Both are children of the ground plate,
   // so they hide with it.
+  // the distance chosen for all that is round the plot (#894), or null: each its usual one
+  _around() { return aroundDistance(this._opts.around ?? this._config.around); }
+
   _mapAndContext() {
     const geo = this._site.geo;
     if (this._saveOverlays) this._saveOverlays(false);     // the host's menu: whether this house has neighbours (after a reload too)
@@ -2709,14 +2716,15 @@ export class HouseCore {
   }
 
   _buildMap(geo, mc) {
-    const map = groundMap(geo, mc, { site: this._site, low: this._low, renderer: this._renderer, labels: this._labelLayer,
+    const map = groundMap(geo, mc.radius === undefined ? { ...mc, around: this._around() } : mc, { site: this._site, low: this._low, renderer: this._renderer, labels: this._labelLayer,
       add: (mesh) => this._worldGroup('Map').add(mesh), gone: () => this._disposed, redraw: () => this._invalidate() });
     if (map) this._map = map;
   }
 
   _buildNeighbours(list) {
     const t = this._twin && this._twin.site || {};
-    const meshes = neighbourBlocks(list, this._site, { fade: fadeDistance(this._opts.neighbourFade ?? this._config.neighbour_fade), ring: plotRing(t) });
+    const own = this._opts.neighbourFade ?? this._config.neighbour_fade;
+    const meshes = neighbourBlocks(list, this._site, { fade: fadeDistance(own), ring: plotRing(t), around: own === undefined ? this._around() : null });
     if (!meshes) return;
     const grp = (this._neighbours = this._worldGroup('Neighbours'));
     for (const m of meshes) grp.add(m);

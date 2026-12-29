@@ -108,6 +108,17 @@ try {
   assert.equal(await page.evaluate(() => localStorage.getItem('home-studio:map-neighbours')), 'off');
   await page.click('#around-menu [data-around=neighbours]');
   await neighboursGone(page, false);
+  // how far round the house (#894): the land and the neighbours, kept in this browser, and Standard is as before
+  const land = () => page.evaluate(() => { let x = 0; (window as any).studio.vp.nature.apron.traverse((o: any) => { if (o.isMesh) { o.geometry.computeBoundingBox(); x = Math.max(x, o.geometry.boundingBox.max.x); } }); return x; });
+  assert.equal(await land(), 154, 'as far as usual');
+  await page.selectOption('#around-menu [data-around=distance]', '300');
+  assert.equal(await land(), 314);
+  assert.equal(await page.evaluate(() => localStorage.getItem('home-studio:around-distance')), '300');
+  await page.waitForFunction(() => (window as any).studio.around.held().neighbours > 0);
+  await shot(page, 'distance-300');
+  await page.selectOption('#around-menu [data-around=distance]', '');
+  assert.equal(await land(), 154);
+  assert.equal(await page.evaluate(() => localStorage.getItem('home-studio:around-distance')), null);
   // the command palette has the same switches
   const command = async (text: string) => { await page.keyboard.press('ControlOrMeta+k'); await page.keyboard.type(text); await page.keyboard.press('Enter'); };
   await command('neighbouring buildings');
@@ -155,6 +166,11 @@ try {
   await page.waitForFunction(() => (window as any).studio.render.active && document.querySelector('[data-surround=map]'));
   assert.equal(await page.locator('[data-surround=map]').isChecked(), true, 'Render shows the map the 3D view chose');
   assert.equal(await page.locator('[data-surround=neighbours]').isChecked(), true);
+  await page.selectOption('[data-surround=distance]', '200');          // Live's land, map and neighbours follow (#894)
+  await page.waitForFunction(() => { const c = (window as any).studio.render.viewer?.core; return c?._around?.() === 200 && c._map && c._neighbours && c._camera.far >= 400; });
+  await shot(page, 'live-distance-200');
+  await page.selectOption('[data-surround=distance]', '');
+  await page.waitForFunction(() => { const c = (window as any).studio.render.viewer?.core; return c?._map && c._around() === null; });
   await page.click('[data-surround=neighbours]');                     // off in Render: off in the editor too
   await page.evaluate(() => (window as any).studio.render.leave());
   await page.waitForFunction(() => !(window as any).studio.render.active);

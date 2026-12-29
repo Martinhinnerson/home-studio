@@ -1,7 +1,8 @@
 // One picture (or the setup) for the editor's Render (#823), as a program of its own: the server stays quick, and stopping
 // it stops everything it started. `bun src/photo/job.ts <folder>` reads job.json, house.yaml and the house's own models from
 // the folder and writes photo.png there. Each line it prints is JSON: { step } on the way, { done } or { error } at the end.
-import { readFile, rename, writeFile } from 'node:fs/promises';
+// While it renders, look.png is the picture so far (#867), and `look` counts them.
+import { readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { withoutModels } from '../app/home-logic.ts';
 import { build } from '../build.ts';
@@ -16,7 +17,7 @@ import { asShown } from './shown.ts';
 import { PhotoError, setup } from './setup.ts';
 import { findView, goodSun, LOWEST, realSun } from './shot.ts';
 
-export type JobLine = { step: 'house' | 'scene' | 'render' | 'setup'; what?: string } | { done: true } | { error: string; code: 'empty' | 'sun' | 'place' | 'failed' };
+export type JobLine = { step: 'house' | 'scene' | 'render' | 'setup'; what?: string; look?: number } | { done: true } | { error: string; code: 'empty' | 'sun' | 'place' | 'failed' };
 class Wrong extends Error { constructor(readonly code: 'empty' | 'sun' | 'place') { super(code); } }
 const say = (l: JobLine) => console.log(JSON.stringify(l));
 
@@ -39,21 +40,29 @@ async function picture(dir: string, wish: PhotoWish, files: Record<string, strin
     if (sun.elevation < LOWEST) throw new Wrong('sun');
   }
   say({ step: 'scene' });
-  const p = await takePhoto(g, { camera, sun, width: wish.width, height: wish.height, samples: wish.samples }, signal, undefined, () => say({ step: 'render' }));
-  await writeFile(join(dir, 'photo.png.part'), p.png);
-  await rename(join(dir, 'photo.png.part'), join(dir, 'photo.png'));
+  const put = async (name: string, png: Uint8Array) => { const at = join(dir, name); await writeFile(at + '.part', png); await rename(at + '.part', at); };
+  let looks = 0;
+  const p = await takePhoto(g, { camera, sun, width: wish.width, height: wish.height, samples: wish.samples }, signal, undefined, () => say({ step: 'render' }),
+    async (png) => { await put('look.png', png); say({ step: 'render', look: ++looks }); });
+  await put('photo.png', p.png);
 }
 
 if (import.meta.main) {
   const stop = new AbortController();
   for (const s of ['SIGTERM', 'SIGINT'] as const) process.on(s, () => stop.abort());
+  const dir = process.argv[2]!, parent = process.ppid;
+  let alone = false;
   try {
-    const dir = process.argv[2]!, job = JSON.parse(await readFile(join(dir, 'job.json'), 'utf8')) as { setup: true } | { wish: PhotoWish; files: Record<string, string> };
+    const job = JSON.parse(await readFile(join(dir, 'job.json'), 'utf8')) as { setup: true } | { wish: PhotoWish; files: Record<string, string> };
     if ('setup' in job) await setup((what) => say({ step: 'setup', what }), undefined, stop.signal);
-    else await picture(dir, job.wish, job.files, stop.signal);
+    else {
+      // the server is gone, however it ended: nobody waits for the picture
+      setInterval(() => { if (process.ppid !== parent) { alone = true; stop.abort(); } }, 1000).unref();
+      await picture(dir, job.wish, job.files, stop.signal);
+    }
     say({ done: true });
   } catch (e) {
     say({ error: e instanceof PhotoError || e instanceof Wrong ? e.message : String((e as Error)?.message ?? e), code: e instanceof Wrong ? e.code : 'failed' });
     process.exitCode = 1;
-  }
+  } finally { if (alone) await rm(dir, { recursive: true, force: true }); }
 }

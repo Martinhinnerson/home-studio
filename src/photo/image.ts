@@ -6,8 +6,8 @@ export const toLinear = (c: number): number => (c <= 0.04045 ? c / 12.92 : ((c +
 export const toSrgb = (c: number): number => (c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055);
 const byte = (v: number): number => Math.max(0, Math.min(255, Math.round(v * 255)));
 
-/** An 8-bit RGB PNG; `rgb` is width x height x 3, the top row first. */
-export function writePng(width: number, height: number, rgb: Uint8Array): Uint8Array {
+/** An 8-bit RGB PNG; `rgb` is width x height x 3, the top row first. `srgb`: says that its colours are sRGB. */
+export function writePng(width: number, height: number, rgb: Uint8Array, srgb = false): Uint8Array {
   const raw = new Uint8Array((width * 3 + 1) * height);
   for (let y = 0; y < height; y++) raw.set(rgb.subarray(y * width * 3, (y + 1) * width * 3), y * (width * 3 + 1) + 1);
   const head = new Uint8Array(13), v = new DataView(head.buffer);
@@ -18,7 +18,7 @@ export function writePng(width: number, height: number, rgb: Uint8Array): Uint8A
     d.setUint32(data.length + 8, crc32(out.subarray(4, data.length + 8)));
     return out;
   };
-  const parts = [new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', deflateSync(raw, { level: 4 })), chunk('IEND', new Uint8Array(0))];
+  const parts = [new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), ...(srgb ? [chunk('sRGB', new Uint8Array(1))] : []), chunk('IDAT', deflateSync(raw, { level: 4 })), chunk('IEND', new Uint8Array(0))];
   return new Uint8Array(Buffer.concat(parts));
 }
 

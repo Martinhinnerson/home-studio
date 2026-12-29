@@ -4,6 +4,8 @@
 // alternative. An opened folder (real handles from the browser's private file system) and an example of the dev server.
 // #842: a new one goes straight into editing; edits, undo and Save go into its file and never the house's; Done asks;
 // choosing an edited one brings the edit into the house; duplicate, rename; greyed where they cannot be written.
+// #855: one list of the three kinds with the same buttons, the rest under More; a look only (three colours, another sofa)
+// follows a wall moved in the house, names what it could not put on, refuses the rest, and is one undo step when chosen.
 // Only temporary houses. bun test/browser/alternatives.ts (installed Chrome or CHROME_PATH). Screenshots: KEEP_PNG.
 import { strict as assert } from 'node:assert';
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -59,7 +61,14 @@ await saveAlt(house, { name: 'longer', created: '2026-01-01T09:00:00Z', base: { 
 writeFileSync(join(example, 'house.alts/broken.yaml'), 'name: [');
 const files = Object.fromEntries((readdirSync(example, { recursive: true }) as string[]).filter((f) => f.endsWith('.yaml')).map((f) => [f, readFileSync(join(example, f), 'utf8')]));
 
-const server = serveEditor(() => new Map([['cabin', example]]), 0, true), published = serveEditor(() => new Map([['cabin', example]]), 0, false);
+// a house with two detached buildings, one with a design (#855)
+const cottages = join(temp, 'cottages'), cottage = join(cottages, 'house.yaml');
+mkdirSync(cottages);
+writeFileSync(cottage, readFileSync(join(import.meta.dir, '../fixtures/buildings/two-cottages.yaml'), 'utf8'));
+await createAlt(cottage, 'one-bench', { building: 'Cottage 1', ops: [{ op: 'item.add', floor: 'c1', type: 'box', id: 'bench', name: 'Bench', at: [2, 2], size: [1.2, 0.4, 0.45] }] });
+const cottageText = readFileSync(cottage, 'utf8');
+
+const server = serveEditor(() => new Map([['cabin', example], ['cottages', cottages]]), 0, true), published = serveEditor(() => new Map([['cabin', example]]), 0, false);
 const errors: string[] = [];
 const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] });
 const pickers = () => {
@@ -100,7 +109,12 @@ const section = async (page: Page) => {
   if (!await page.locator('#properties .this-house .alts[open]').count()) await page.click('#alts-heading');
 };
 const open = async (page: Page) => { await section(page); await page.waitForSelector('#properties .alt-list'); };
-const act = (page: Page, alt: string, act: string) => page.click(`[data-alt="${alt}"] [data-act="${act}"]`);
+/** A button of an alternative; the ones under More after opening it. */
+const act = async (page: Page, alt: string, act: string) => {
+  const b = `[data-alt="${alt}"] [data-act="${act}"]`;
+  if (await page.locator(`[data-alt="${alt}"] .alt-more:not([open]) [data-act="${act}"]`).count()) await page.click(`[data-alt="${alt}"] .alt-more > summary`);
+  await page.click(b);
+};
 const show = async (page: Page, alt: string) => {
   await act(page, alt, 'show');
   await page.waitForSelector('#alternative-shown');
@@ -445,6 +459,62 @@ try {
   assert.equal(await text(page), saved);
   assert.equal((await onDisk(page))['house.yaml'], saved);
 
+  // --- #855: a look only: three colours and another sofa; a wall moved in the house since is kept
+  await page.evaluate(() => (window as any).studio.ed.edit((d: any) => d.insert(['floors', 0, 'furniture'], Infinity, { id: 'sofa', type: 'sofa', name: 'Sofa', at: [1.5, 3], size: [2, 0.9, 0.8] })));
+  const withSofa = await text(page);
+  ask.text = 'Warm look';
+  ask.pick = '[data-alt-kind=look]';
+  await page.click('#properties [data-act=new]');
+  await page.waitForSelector('#alternative-editing:has-text("Only colours, materials and furniture pieces")');
+  ask.text = null;
+  ask.pick = undefined;
+  const looked = await text(page);
+  assert.equal(await page.evaluate(() => (window as any).studio.ed.edit((d: any) => d.set(['floors', 0, 'furniture', 0, 'at'], [1, 1]))), false, 'a move is no look');
+  assert.match((await toast(page))!, /Only colours, materials and furniture pieces/);
+  assert.equal(await text(page), looked);
+  assert.equal(await page.evaluate(() => (window as any).studio.ed.edit((d: any) => {
+    const f = d.raw().floors[0], w = (id: string) => f.walls.findIndex((x: any) => x.id === id);
+    d.set(['floors', 0, 'walls', w('w-e'), 'finish'], { w: '#884422' });
+    d.set(['floors', 0, 'walls', w('w-n'), 'finish'], { s: '#aabbaa' });
+    d.set(['floors', 0, 'rooms', 0, 'floor'], 'tiles_white');
+    const n = f.furniture.findIndex((x: any) => x.id === 'sofa');
+    d.set(['floors', 0, 'furniture', n, 'type'], 'armchair');
+    d.set(['floors', 0, 'furniture', n, 'size'], [0.9, 0.9, 0.8]);
+  })), true);
+  await page.keyboard.press('Control+s');
+  await page.waitForFunction(() => !(window as any).studio.ed.altDirty);
+  const warm = parseAlt((await onDisk(page))['house.alts/warm-look.yaml']!);
+  assert.deepEqual([warm.look!.length, warm.text], [4, undefined]);
+  await page.click('#alternative-editing [data-act=done]');
+  await page.waitForSelector('#alternative-editing', { state: 'detached' });
+  await ready(page);
+  assert.equal(await text(page), withSofa, 'the house is as it was');
+  await page.evaluate(() => (window as any).studio.ed.edit((d: any) => { const i = d.raw().floors[0].walls.findIndex((x: any) => x.id === 'w-m'); d.set(['floors', 0, 'walls', i, 'from'], [3.2, 0]); d.set(['floors', 0, 'walls', i, 'to'], [3.2, 4]); }));
+  const wallMoved = await text(page);
+  await show(page, 'warm-look');
+  const worn = await page.evaluate(() => { const f = (window as any).studio.ed.drawnHouse.floors.find((x: any) => x.id === 'main'); return [f.furniture.find((x: any) => x.uid === 'sofa').type, f.rooms.find((x: any) => x.key === 'studio').floor]; });
+  assert.deepEqual(worn, ['armchair', 'tiles_white']);
+  assert.ok(!/Could not be shown/.test((await page.textContent('#alternative-shown'))!));
+  await shot(page, '9b-look');
+  await back(page);
+  assert.match((await page.textContent('[data-alt=warm-look] small'))!, /Look only/);
+  assert.match((await page.textContent('[data-alt=dark-style] small'))!, /The whole house/);
+  assert.deepEqual(await page.$$eval('[data-alt=warm-look] > .actions > button', (l) => l.map((b) => b.textContent)), ['Show', 'Edit', 'Compare', 'Choose…']);
+  await act(page, 'warm-look', 'choose');
+  await page.click('.alt-dialog [data-act=choose-ok]');
+  await page.waitForSelector('.alt-dialog', { state: 'detached' });
+  const taken = parse(await text(page)).floors[0], byId = (l: any[], id: string) => l.find((x) => x.id === id);
+  assert.deepEqual([byId(taken.walls, 'w-m').from, byId(taken.walls, 'w-e').finish, byId(taken.furniture, 'sofa').type], [[3.2, 0], { w: '#884422' }, 'armchair'], 'the wall where it was moved, in the look');
+  await page.click('#undo');
+  assert.equal(await text(page), wallMoved, 'one undo step');
+  // the sofa is taken out of the house: said, and the rest is shown
+  await page.evaluate(() => (window as any).studio.ed.edit((d: any) => d.remove(['floors', 0, 'furniture', d.raw().floors[0].furniture.findIndex((x: any) => x.id === 'sofa')])));
+  await show(page, 'warm-look');
+  assert.match((await page.textContent('#alternative-shown'))!, /Could not be shown: Sofa: not in the house any more/);
+  await back(page);
+  for (let i = 0; i < 3; i++) await page.click('#undo');
+  assert.equal(await text(page), saved);
+
   // --- deleted after a question
   ask.answer = false;
   await act(page, 'two-floors', 'delete');
@@ -500,6 +570,31 @@ try {
   assert.equal(readFileSync(house, 'utf8'), current, 'the example’s file is never written');
   assert.ok(readdirSync(join(example, 'house.alts')).some((f) => f.startsWith('original-')));
   await phone.close();
+
+  // --- #855: a building's design is in the same list, with the same buttons
+  const two = await browser.newPage();
+  watch(two);
+  await answerAsks(two);
+  await two.goto(`${server.url.href}?example=cottages&view=plan`);
+  await ready(two);
+  await open(two);
+  assert.match((await two.textContent('[data-alt=one-bench] small'))!, /Only Cottage 1/);
+  await show(two, 'one-bench');
+  await back(two);
+  await act(two, 'one-bench', 'edit');
+  await two.waitForSelector('#alternative-editing:has-text("Only Cottage 1 can be changed")');
+  assert.equal(await two.evaluate(() => (window as any).studio.ed.edit((d: any) => d.set(['house'], 'X'))), false);
+  assert.match((await toast(two))!, /Only Cottage 1 can be changed/);
+  assert.equal(await two.evaluate(() => (window as any).studio.ed.edit((d: any) => { const f = d.raw().floors.findIndex((x: any) => x.id === 'c1'), i = d.raw().floors[f].furniture.findIndex((x: any) => x.name === 'Bench'); d.set(['floors', f, 'furniture', i, 'at'], [2.5, 2]); })), true);
+  await two.click('#alternative-editing [data-act=save-alt]');
+  await two.waitForFunction(() => !(window as any).studio.ed.altDirty);
+  await two.click('#alternative-editing [data-act=done]');
+  await two.waitForSelector('#alternative-editing', { state: 'detached' });
+  const bench = parseAlt(readFileSync(join(cottages, 'house.alts/one-bench.yaml'), 'utf8'));
+  assert.equal(bench.building, 'Cottage 1');
+  assert.match(bench.text!, /2\.5, 2/);
+  assert.equal(readFileSync(cottage, 'utf8'), cottageText);
+  await two.close();
 
   // --- the editor without the local server's features: looked at, not made
   const plain = await browser.newPage();

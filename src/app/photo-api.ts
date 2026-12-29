@@ -6,6 +6,7 @@
 //   POST /api/photo/setup      {}   → { job }: fetches what pictures are made with, once; asked for by a button that says how much
 //   POST /api/photo/stop       {id} → { job }
 //   GET  /api/photo/<id>.png   the last picture
+//   GET  /api/photo/<id>-look.png   the picture so far, while it is being rendered: `look` in the job counts them (#867)
 // One job at a time, with a time limit. The house and its models are in a temporary folder while the job runs, and the
 // picture is kept in memory until the next one.
 import { randomUUID } from 'node:crypto';
@@ -21,7 +22,7 @@ const MAX_HOUSE = 4 * 1024 * 1024, MAX_BODY = 120 * 1024 * 1024, MAX_FILES = 500
 const SETUP_MINUTES = 60;
 const headers = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' };
 export type PhotoState = 'ready' | 'setup' | 'no';
-export interface PhotoJob { id: string; kind: 'photo' | 'setup'; status: 'running' | 'done' | 'failed' | 'stopped'; step: string; what?: string; seconds: number; code?: string; error?: string }
+export interface PhotoJob { id: string; kind: 'photo' | 'setup'; status: 'running' | 'done' | 'failed' | 'stopped'; step: string; what?: string; /** how many looks at the picture so far there have been */ look?: number; seconds: number; code?: string; error?: string }
 export interface PhotoApiOptions { /** the program that does a job, given its folder */ program?: string[]; state?: () => Promise<PhotoState>; minutes?: { photo?: number; setup?: number } }
 
 const answer = (v: object, status = 200) => Response.json(v, { status, headers });
@@ -30,7 +31,7 @@ const no = (status: number, code: string, more: object = {}) => answer({ code, .
 export function createPhotoApi(o: PhotoApiOptions = {}) {
   const program = o.program ?? [process.execPath, join(import.meta.dir, '../photo/job.ts')];
   const state = o.state ?? (async (): Promise<PhotoState> => (unsupported() ? 'no' : await ready() ? 'ready' : 'setup'));
-  let job: (Omit<PhotoJob, 'seconds'> & { from: number; to?: number }) | null = null, png: Uint8Array | null = null, halt: ((why: 'stopped' | 'late') => void) | null = null, over: Promise<void> = Promise.resolve();
+  let job: (Omit<PhotoJob, 'seconds'> & { from: number; to?: number }) | null = null, png: Uint8Array | null = null, look: Uint8Array | null = null, halt: ((why: 'stopped' | 'late') => void) | null = null, over: Promise<void> = Promise.resolve();
   let taken = false;       // between a request and its job there is reading to do: another may not come in then
   const shown = (): PhotoJob | null => {
     if (!job) return null;
@@ -41,6 +42,7 @@ export function createPhotoApi(o: PhotoApiOptions = {}) {
   function start(kind: PhotoJob['kind'], dir: string, minutes: number): void {
     const mine = job = { id: randomUUID(), kind, status: 'running', step: kind === 'setup' ? 'setup' : 'house', from: Date.now() } as NonNullable<typeof job>;
     if (kind === 'photo') png = null;
+    look = null;
     // a process group of its own, so that stopping it reaches the renderer or the compiler too; and none of this
     // server's environment, which may hold keys
     const p = Bun.spawn([...program, dir], { cwd: dir, detached: true, stdin: 'ignore', stdout: 'pipe', stderr: 'ignore',
@@ -53,7 +55,11 @@ export function createPhotoApi(o: PhotoApiOptions = {}) {
       let end: JobLine | null = null, rest = '';
       const read = (line: string) => {
         let l: JobLine; try { l = JSON.parse(line); } catch { return; }
-        if ('step' in l) { mine.step = l.step; mine.what = l.what; } else end = l;
+        if ('step' in l) { mine.step = l.step; mine.what = l.what; if (l.look) void soFar(l.look); } else end = l;
+      };
+      const soFar = async (n: number) => {
+        const b = await readFile(join(dir, 'look.png')).catch(() => null);
+        if (b && mine.status === 'running' && !why && n > (mine.look ?? 0)) { look = new Uint8Array(b); mine.look = n; }
       };
       try {
         const text = new TextDecoder();
@@ -71,7 +77,7 @@ export function createPhotoApi(o: PhotoApiOptions = {}) {
         console.warn('render:', e);
         mine.to = Date.now(); mine.code = 'failed'; mine.status = 'failed';
       } finally {
-        clearTimeout(limit); clearTimeout(last); halt = null;
+        clearTimeout(limit); clearTimeout(last); halt = look = null;
         kill('SIGKILL');                                     // anything of it that stayed behind
         await rm(dir, { recursive: true, force: true });
       }
@@ -124,7 +130,8 @@ export function createPhotoApi(o: PhotoApiOptions = {}) {
       const path = new URL(req.url).pathname.replace(/^\/api\/photo\/?/, '');
       if (req.method === 'GET') {
         if (!path) return answer({ state: await state(), megabytes: await downloadSize(), job: shown() });
-        return png && job && path === `${job.id}.png` ? new Response(new Uint8Array(png), { headers: { ...headers, 'content-type': 'image/png' } }) : no(404, 'gone');
+        const got = !job ? null : path === `${job.id}.png` ? png : path === `${job.id}-look.png` ? look : null;
+        return got ? new Response(new Uint8Array(got), { headers: { ...headers, 'content-type': 'image/png' } }) : no(404, 'gone');
       }
       if (req.method !== 'POST') return no(405, 'bad');
       const type = (req.headers.get('content-type') ?? '').toLowerCase();

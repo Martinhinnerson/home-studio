@@ -95,7 +95,8 @@ export async function handleAlternatives(req: Request, srv: Parameters<typeof re
     if (replace) {
       const a = sentAlt(sent.yaml);
       if (!a) return fail('an alternative file is {yaml}');
-      if ((a.building ?? '') !== (parseAlt(raw).building ?? '')) return fail('a design stays a design of the same building, and an alternative of the whole house stays one');
+      const was = parseAlt(raw);
+      if ((a.building ?? '') !== (was.building ?? '') || !a.look !== !was.look) return fail('a design stays a design of the same building, a look stays a look, and an alternative of the whole house stays one');
       await writeFile(file, stringifyAlt(a));
       return Response.json({ ok: true }, { headers });
     }

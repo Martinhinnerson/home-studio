@@ -18,7 +18,7 @@
 import { lenText } from '../core/display-units.ts';
 import type { Covering, Door, FinishBand, Floor, House, Side, Wall, Well } from '../core/spec.ts';
 import type { BimFloor, BimWall, FloorBuild, SceneNode } from './scene.ts';
-import { Mesh, type V2, type V3 } from './mesh.ts';
+import { faceNormal, Mesh, type V2, type V3 } from './mesh.ts';
 import { cutMesh } from './block-solid.ts';
 import type { Material, Materials } from './materials.ts';
 import { editNew, roundedBox, snapshot, type Snapshot } from './floor-mesh.ts';
@@ -334,6 +334,19 @@ class FloorBuilder {
     const n = Math.max(1, Math.ceil((b - a) / 0.05));
     const us = Array.from({ length: n + 1 }, (_, i) => a + ((b - a) * i) / n);
     const tops = us.map((u) => Math.min(z1, f(u)));
+    // under a slope that runs across the wall (an outer wall under the eaves) its top follows the slope from face to
+    // face: level at the height in its middle, a steep roof's underside would cut its outer half (#877)
+    // (only a true slope steeper than 45°: under an ordinary pitch the roof's thickness hides the outer
+    // half's top, and a ceiling that steps up into a dormer is no slope)
+    const raw = [v0, v1, c].map((v) => us.map((u) => (horiz ? ceil(u, v) : ceil(v, u))));
+    const across = raw.slice(0, 2).map((r) => r.map((z) => Math.min(z1, z)));
+    const steep = (k: number) => Math.abs(raw[0][k] - raw[1][k]) > 1.01 * Math.abs(v1 - v0)
+      && Math.abs(raw[2][k] - (raw[0][k] + raw[1][k]) / 2) < 0.01;
+    if (us.some((_, k) => steep(k))) {
+      if (Math.max(...across[0], ...across[1]) <= z0 + 1e-4) return;
+      if (Math.min(...across[0], ...across[1]) >= z1 - 1e-6) return box();
+      return this.slopedPiece(bld, horiz, us, v0, v1, z0, across, m, top);
+    }
     if (Math.min(...tops) >= z1 - 1e-6) return box();
     if (Math.max(...tops) <= z0 + 1e-4) return;
     // only the runs where the ceiling leaves it some height: a run cut down to nothing would leave a
@@ -344,11 +357,58 @@ class FloorBuilder {
       let j = i;
       while (j < n && Math.max(tops[j], tops[j + 1]) > z0 + 1e-4) j++;
       const ru = us.slice(i, j + 1), rt = tops.slice(i, j + 1);
+      // its ends where the ceiling comes down to z0, not at the sample before: under a slope steeper than 2 in 1 the
+      // sample could be out by more than the roof is thick
+      const cross = (k: number, l: number) => { if (rt[k] < z0 && rt[l] > z0 + 0.1) { ru[k] = ru[k] + ((z0 - rt[k]) / (rt[l] - rt[k])) * (ru[l] - ru[k]); rt[k] = z0; } };
+      cross(0, 1);
+      cross(rt.length - 1, rt.length - 2);
       const keep = [0];
       for (let k = 1; k < ru.length - 1; k++) if (Math.abs((rt[k + 1] - rt[k]) - (rt[k] - rt[k - 1])) > 1e-6) keep.push(k);
       keep.push(ru.length - 1);
       const pts: V2[] = [[ru[0], z0], [ru[ru.length - 1], z0], ...[...keep].reverse().map((k) => [ru[k], Math.max(z0, rt[k])] as V2)];
       bld.mesh.prism(pts, v0, v1, m, horiz ? 'y' : 'x', top);
+      i = j;
+    }
+  }
+
+  /** A wall piece whose top runs at tops[0] on its face at v0 and tops[1] on its face at v1 (at us along it), from z0
+   *  up; only the runs where it has some height. */
+  slopedPiece(bld: Part, horiz: boolean, us: number[], v0: number, v1: number, z0: number, tops: number[][], m: Material, top: Material | null): void {
+    const P = (u: number, v: number, z: number): V3 => (horiz ? [u, v, z] : [v, u, z]);
+    const n = us.length - 1, sv = Math.sign(v1 - v0) || 1;
+    const tri = (pts: V3[], want: V3, mat: Material) => {
+      const nn = faceNormal(pts);
+      if (nn[0] === 0 && nn[1] === 0 && nn[2] === 0) return;
+      bld.mesh.face(nn[0] * want[0] + nn[1] * want[1] + nn[2] * want[2] < 0 ? [...pts].reverse() : pts, mat);
+    };
+    const quad = (q: V3[], want: V3, mat: Material) => { tri([q[0], q[1], q[2]], want, mat); tri([q[0], q[2], q[3]], want, mat); };
+    const dirU: V3 = P(1, 0, 0), dirV: V3 = P(0, sv, 0);
+    const neg = (d: V3): V3 => [-d[0], -d[1], -d[2]];
+    // at each sample the piece's two faces: where they stand across (a face whose top is under z0 moves in to where
+    // the top comes down to z0) and how high they reach
+    const at = us.map((_, k) => {
+      const [t0, t1] = [tops[0][k], tops[1][k]];
+      const v = (t: number, o: number, vt: number, vo: number) => (t >= z0 || o <= z0 ? vt : vt + ((z0 - t) / (o - t)) * (vo - vt));
+      return { a: v(t0, t1, v0, v1), b: v(t1, t0, v1, v0), ha: Math.max(z0, t0), hb: Math.max(z0, t1) };
+    });
+    const high = (k: number) => Math.max(tops[0][k], tops[1][k], tops[0][k + 1], tops[1][k + 1]) > z0 + 1e-4;
+    let i = 0;
+    while (i < n) {
+      if (!high(i)) { i++; continue; }
+      let j = i;
+      while (j < n && high(j)) j++;
+      for (let k = i; k < j; k++) {
+        const [p, q] = [at[k], at[k + 1]], [ua, ub] = [us[k], us[k + 1]];
+        const a0 = P(ua, p.a, p.ha), b0 = P(ub, q.a, q.ha), a1 = P(ua, p.b, p.hb), b1 = P(ub, q.b, q.hb);
+        quad([a0, b0, b1, a1], [0, 0, 1], top ?? m);
+        quad([P(ua, p.a, z0), P(ub, q.a, z0), P(ub, q.b, z0), P(ua, p.b, z0)], [0, 0, -1], m);
+        quad([P(ua, p.a, z0), P(ub, q.a, z0), b0, a0], neg(dirV), m);
+        quad([P(ua, p.b, z0), P(ub, q.b, z0), b1, a1], dirV, m);
+      }
+      for (const [k, d] of [[i, neg(dirU)], [j, dirU]] as [number, V3][]) {
+        const e = at[k];
+        quad([P(us[k], e.a, z0), P(us[k], e.b, z0), P(us[k], e.b, e.hb), P(us[k], e.a, e.ha)], d, m);
+      }
       i = j;
     }
   }
@@ -467,6 +527,7 @@ class FloorBuilder {
       if (o.covering) op.covering = o.covering;
       if (o.side_lights) op.side_lights = o.side_lights;
       if ((o as Op).leaf) op.leaf = (o as Op).leaf;
+      if (o.pocket) op.pocket = o.pocket;
       return op;
     });
     const ceil = this.ceil;
@@ -834,16 +895,30 @@ class FloorBuilder {
     const onLo = !w.origin && !!this.next(w, false), onHi = !w.origin && !!this.next(w, true);
     let cLo = lo - (mLo == null && !onLo ? t : 0), cHi = hi + (mHi == null && !onHi ? t : 0);
     const face = { n: y1, s: y0, w: x0, e: x1 }[side];
+    // past a face: the hair an end that must not lie flush with another face stops short of it
+    const gap = 0.001;
+    const thick = horiz ? y1 - y0 : x1 - x0;
+    let inLo = cLo, inHi = cHi;   // ends at inner corners (#904)
     for (const o of this.walls) {
       // (o === w never holds for an angled wall's local copy: floor.py compares it with the floor's
       // walls in its own coordinates as well)
       if (o === w || !o.outer || o.angle || w.angle != null || o.horiz === horiz) continue;
       const [a0, a1] = horiz ? [o.rect[0], o.rect[2]] : [o.rect[1], o.rect[3]];
       const [e0, e1] = horiz ? [o.rect[1], o.rect[3]] : [o.rect[0], o.rect[2]];
+      // At an inner corner the other wall goes on out past this face, over this wall's end: the façade stops
+      // inside it (a lower one beside it still meets no hole), not 4 cm on into the room behind it
+      const out = side === 'n' || side === 'e' ? 1 : -1;
+      if ((out > 0 ? e1 - face : face - e0) > 0.02 && (out > 0 ? face - e0 : e1 - face) > -0.02) {
+        if (mLo == null && !onLo && a0 < lo + thick && a1 > lo + 0.02) inLo = Math.max(lo, a0) + gap;
+        if (mHi == null && !onHi && a1 > hi - thick && a0 < hi - 0.02) inHi = Math.min(hi, a1) - gap;
+        continue;
+      }
       if (Math.abs((side === 'n' || side === 'e' ? e1 : e0) - face) > 0.02) continue;
       if (!onLo && Math.abs(a1 - lo) < 0.02) cLo = Math.min(cLo, a0);
       if (!onHi && Math.abs(a0 - hi) < 0.02) cHi = Math.max(cHi, a1);
     }
+    cLo = Math.max(cLo, inLo);
+    cHi = Math.min(cHi, inHi);
     const sk = horiz ? [cLo, v0, cHi, v1] : [v0, cLo, v1, cHi];
     const plinth = this.M.get(w.plinth || 'plinth');      // its own plinth's material
     this.bim.walls.push({ rect: sk.map((v) => round(v, 4)) as BimWall['rect'], horiz, mat: mf.name, kind: 'skin', side,
@@ -864,7 +939,6 @@ class FloorBuilder {
     // An open passage in an outer wall leads into a room built onto the house: its outside is that
     // room's inside, so the façade over it starts at the ceiling, and the façade beside it stops
     // 1 mm short, inside that room's side walls (flush, the two faces flicker)
-    const gap = 0.001;
     const clipped = this.ops(w, true);
     // (cut at every opening edge, so openings that share a stretch each keep their own gap, #635)
     wallAround(clipped.map((o) => (o.kind === 'open' && !o.shape ? { ...o, a: o.a - gap, b: o.b + gap } : o)), cLo, cHi, zBot, TOP,

@@ -19,6 +19,7 @@ import { IMPORT_COMMAND } from './building-import.ts';
 import { REFRESH_COMMAND } from './building-refresh.ts';
 import { FROM_SHED_COMMAND } from './from-shed.ts';
 import { buildingEntry, dropEmptyEntry, hasPlace, shiftFoundation } from '../building-foundation.ts';
+import { floorIdProblem } from '../stable-ids.ts';
 
 export type BuildingCommand = { op: string; [k: string]: unknown };
 export type BuildingTarget = { kind: 'building'; name: string };
@@ -75,7 +76,10 @@ export function addBuilding(doc: HouseDocument, c: BuildingCommand, len: Len) {
   const b = name(c.building);
   if (floorsOf(raw).some((f) => f?.building === b)) fail(`there is already a building '${b}': add a floor to it with floor.add and building.set`, 'building');
   if (!floorsOf(raw).length) fail('draw the house first: a detached building stands beside it', 'building');
-  const id = c.id === undefined ? (slug(b).replace(/[^\w-]/g, '_') || 'building') : String(c.id);
+  let id = c.id === undefined ? (slug(b).replace(/[^\w-]/g, '_') || 'building') : String(c.id);
+  if (c.id === undefined && floorIdProblem(id)) id = `${id}_building`;   // a building called Site: the floor's id is made up
+  const reserved = floorIdProblem(id);
+  if (reserved) fail(reserved, 'id');
   if (!/^[A-Za-z][\w-]{0,40}$/.test(id)) fail('id is a short floor id: a letter, then letters, digits, _ or -', 'id');
   if (floorsOf(raw).some((f) => String(f?.id) === id)) fail(`floor '${id}' already exists: give the building another id`, 'id');
   if (!Array.isArray(c.rect) || c.rect.length !== 4) fail('rect is [x0, y0, x1, y1]: the outside of its walls', 'rect');

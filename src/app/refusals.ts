@@ -72,6 +72,7 @@ const PLAIN: [RegExp, string, boolean?][] = [
   [/: it cannot run into it/, msg('The roof is too high to run into the other one')],
   // a lean-to that continues another roof (#858)
   [/does not stand against an eaves side|, so it slopes down to the /, msg('A lean-to continues this roof, or is to: it has to stand against its eaves side')],
+  [/a floor cannot be called 'site'|a floor id cannot start with @/, msg('That name cannot be used for a floor. Choose another.')],
   [/would come down to its floor before its low side/, msg('The lean-to would come down to its floor before its low side. Make it shallower, or the main roof less steep.')],
   [/^its pitch and eaves follow the roof it continues/, msg('Its pitch and eaves follow the roof it continues. Untick that first to set them.')],
   [/is marked confirmed, so it cannot follow/, msg('Its pitch or eaves are marked confirmed, so it cannot follow another roof')],

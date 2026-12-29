@@ -9,8 +9,9 @@ import { houseToBatch } from '../src/core/house-batch.ts';
 import { inherited } from '../src/core/inherit.ts';
 import { leansOn } from '../src/core/lean-to.ts';
 import { validate } from '../src/core/validate.ts';
-import { zAt } from '../src/geom/roof-faces.ts';
-import { roofFaces } from '../src/geom/roof.ts';
+import { topAt } from '../src/geom/roof-faces.ts';
+import { buildRoofs, roofFaces } from '../src/geom/roof.ts';
+import { Materials } from '../src/geom/materials.ts';
 
 /** A made-up house, 8 x 6 m, 5 m high in two floors, with a lean-to drawn on its north side. */
 const text = (main: string, lean = '{name: Lean, floor: ground, type: shed, rect: [0, 6, 8, 8]}') => `house: Made up
@@ -38,7 +39,7 @@ const lean = (d: HouseDocument) => d.house().site.roofs.find((r) => r.name === '
 const tops = (d: HouseDocument, y: number, x = 4): number[] => roofFaces(d.house()).filter((f) => {
   const xs = f.poly.map((p) => p[0]), ys = f.poly.map((p) => p[1]);
   return x >= Math.min(...xs) && x <= Math.max(...xs) && y >= Math.min(...ys) - 1e-9 && y <= Math.max(...ys) + 1e-9;
-}).map((f) => zAt(f.plane, x, y) + ((f as { dz?: number }).dz ?? 0.12 * Math.hypot(1, f.plane.a, f.plane.b)));
+}).map((f) => topAt(f, x, y));
 
 describe('one plane', () => {
   for (const [name, main, slope] of [
@@ -161,5 +162,31 @@ describe('refused in plain words, and nothing changed', () => {
   });
   test('typed values beside the relation', () => {
     expect(() => open(GABLE, '{name: Lean, floor: ground, type: shed, rect: [0, 6, 8, 8], low: n, continues: Main, pitch: 9}').house()).toThrow(/leave pitch out/);
+  });
+});
+
+describe('where the two meet in 3D (#858, #877)', () => {
+  const built = (d: HouseDocument) => {
+    const h = d.house(), nodes = buildRoofs(h, [], new Materials(h.materials)).nodes;
+    const pts = (name: string, mat?: RegExp) => [...nodes.find((n) => n.name === name)!.mesh!.groups.entries()]
+      .filter(([k]) => !mat || mat.test((k as { name: string }).name)).flatMap(([, g]) => Array.from({ length: g.pos.length / 3 }, (_, i) => [g.pos[3 * i]!, g.pos[3 * i + 1]!, g.pos[3 * i + 2]!]));
+    return { pts, h };
+  };
+  test('the covering\'s tops meet flush at the joint, on a gable as on a lean-to', () => {
+    const d = open();
+    tick(d);
+    const { pts } = built(d);
+    const at = (name: string) => Math.max(...pts(name).filter(([x, y]) => Math.abs(y - 6) < 1e-6 && x > 1 && x < 7).map((p) => p[2]!));
+    expect(at('Main')).toBeCloseTo(at('Lean'), 6);
+  });
+  test('a hip roof\'s gutter stops where the lean-to continues it', () => {
+    const d = open('{name: Main, type: hip, pitch: 25}', '{name: Lean, floor: ground, type: shed, rect: [2, 6, 6, 8]}');
+    tick(d);
+    const { pts } = built(d);
+    const gutter = pts('Main', /metal/i);
+    const north = (x0: number, x1: number) => gutter.filter(([x, y]) => y > 6 && x > x0 && x < x1).length;
+    expect(north(1.7, 6.3)).toBe(0);                    // not across the lean-to (2 to 6, with its overhang)
+    expect(north(1.5, 1.7)).toBeGreaterThan(0);         // beside it, as before: a gutter ends there
+    expect(north(6.3, 6.5)).toBeGreaterThan(0);
   });
 });

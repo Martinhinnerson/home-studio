@@ -36,6 +36,8 @@ let writing: Promise<void> = Promise.resolve();
 let pending = 0;
 /** what each design's file holds, by file name, as far as this editor knows */
 const raws = new Map<string, string>();
+/** Told each time the files were read, so the list of all alternatives (alternatives-panel.ts) holds the same (#855). */
+export const listRead = new Set<(ed: Editor, list: Alternatives) => void>();
 
 export function readDesigns(ed: Editor): Promise<Alternatives | null> {
   const c = cacheOf(ed), source = ed.source;
@@ -44,6 +46,7 @@ export function readDesigns(ed: Editor): Promise<Alternatives | null> {
     for (const e of list.entries) raws.set(e.file, e.raw);
     c.list = list;
     c.error = '';
+    for (const tell of listRead) tell(ed, list);
     return list;
   }, (e) => { c.error = (e as Error).message; return null; }).finally(() => { c.reading = null; host?.redraw(); }));
 }
