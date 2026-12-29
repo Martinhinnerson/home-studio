@@ -119,7 +119,8 @@ for (const name of ['small-villa', 'bungalow', 'features']) {
     test('building data as Blender wrote it', () => {
       for (const b of builds) {
         const theirsBim = ref.building[b.key];
-        const { stairs: s1, ...a } = b.bim as any;
+        // openings with heights of their own: Blender's builder never wrote them (#911)
+        const { stairs: s1, ...a } = { ...b.bim, walls: b.bim.walls.map(({ op_heights, ...w }) => w) } as any;
         const { stairs: s2, ...c } = structuredClone(theirsBim);
         // Blender measured the 1.9 m headroom area to the room's outline (4.00 m of the 3.90 m strip: 15.6). It is inside
         // the walls now (#712): 3.79 m wide, 76 cells of 5 cm = 3.80 m, times 3.90 m = 14.82.

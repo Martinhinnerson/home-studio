@@ -72,7 +72,7 @@ function roomAt(rooms: BimRoom[], x: number, y: number): BimRoom | null {
 
 const r3 = (v: number) => pyRound(v, 3);
 
-interface Win { room: BimRoom | null; dir: Dir; pos: number; box: number[]; width: number; depth: number; src: string | null }
+interface Win { room: BimRoom | null; dir: Dir; pos: number; box: number[]; sill: number; head: number; width: number; depth: number; src: string | null }
 
 /** The elements of every floor ({key: bim}, in floor order), a list of plain objects for twin.json. */
 /** Writes each room floor's `size.area` as the floor inside the walls (#712); it is made from the outline otherwise. */
@@ -90,7 +90,7 @@ export function makeElements(floors: Record<string, BimFloor>, language = 'en'):
   const W = WORDS[language] ?? WORDS.en;
   const out: Record<string, unknown>[] = [];
   for (const [fk, f] of Object.entries(floors)) {
-    const z = f.z, sill = f.sill ?? 0.9, head = f.head ?? 2.1;
+    const z = f.z, usual: [number, number] = [f.sill ?? 0.9, f.head ?? 2.1];
     const rooms = f.rooms ?? [];
     const wins: Win[] = [];
     const side = (pts: ((d: number) => [number, number])[]): BimRoom | null => {
@@ -104,8 +104,9 @@ export function makeElements(floors: Record<string, BimFloor>, language = 'en'):
     for (const w of f.walls ?? []) {
       if (w.kind !== 'wall' || (w.angle !== undefined && w.angle !== null)) continue;   // walls at an angle: no tap boxes yet
       const [xa, ya, xb, yb] = w.rect;
-      for (const [a, b, kind] of w.ops ?? []) {
+      for (const [i, [a, b, kind]] of (w.ops ?? []).entries()) {
         if (kind !== 'window') continue;
+        const [sill, head] = w.op_heights?.[i] ?? usual;
         const m = (a + b) / 2, us = [m, a + 0.1, b - 0.1];
         let room: BimRoom | null, d: Dir, box: number[];
         if (w.horiz) {
@@ -119,7 +120,7 @@ export function makeElements(floors: Record<string, BimFloor>, language = 'en'):
           [room, d] = w_ && !e_ ? [w_, 'e'] : e_ && !w_ ? [e_, 'w'] : [w_ ?? e_, 'e'];
           box = [xa, a, z + sill, xb, b, z + head];
         }
-        wins.push({ room, dir: d, pos: m, box, width: b - a, depth: w.horiz ? yb - ya : xb - xa, src: w.src ?? null });
+        wins.push({ room, dir: d, pos: m, box, sill, head, width: b - a, depth: w.horiz ? yb - ya : xb - xa, src: w.src ?? null });
       }
     }
     const key = (v: Win) => v.room ? v.room.key : '';
@@ -135,7 +136,7 @@ export function makeElements(floors: Record<string, BimFloor>, language = 'en'):
         id: `window:${fk}:${slug(rk)}:${W.letters[wi.dir]}${n}`, kind: 'window', floor: fk,
         name: `${W.window} ${label}${W.dirs[wi.dir]}${n === 1 ? '' : ' ' + n}`,
         room: wi.room ? wi.room.key : null, box: wi.box.map(r3),
-        size: { width: r3(wi.width), height: r3(head - sill), sill, wall: r3(wi.depth) },
+        size: { width: r3(wi.width), height: r3(wi.head - wi.sill), sill: wi.sill, wall: r3(wi.depth) },
         src: wi.src,
       });
     }

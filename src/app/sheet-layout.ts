@@ -16,6 +16,8 @@ import { presetPicker } from './drawing-picker.ts';
 import type { Editor } from './editor.ts';
 import { downloadBytes } from './files.ts';
 import { lang, msg, t, tn } from './i18n.ts';
+import { swedishComing } from './lang/pack.ts';
+import { wordsFor } from './swedish-file.ts';
 import { languageSelect, sheetLanguage } from './sheet-names.ts';
 import { facadeNames } from './facade-options.ts';
 import { parseFacade } from '../export/facade.ts';
@@ -156,6 +158,7 @@ export function sheetsDialog(ed: Editor): void {
   async function exportFile(what: 'pdf' | 'svg' | 'all'): Promise<void> {
     try {
       await reading;
+      await wordsFor(words().language);
       const now = ed.fileDoc!.house({ dir: '.' }), title = now.name || 'House';
       let name: string, problems: number, missing: string[] = [];
       const save = async (svgs: string[], pdfTitle: string) => { const w = await writePdf(svgs, pdfTitle, pdfFonts); missing = w.missing; downloadBytes(name, w.bytes, 'application/pdf'); };
@@ -362,6 +365,7 @@ export function sheetsDialog(ed: Editor): void {
       const spec = sheet();
       selected = Math.max(0, Math.min(selected, (spec?.views.length ?? 1) - 1));
       if (hasElevation()) wallList();
+      if (words().language === 'sv') swedishComing(dialog, render);      // names of things in it (#910)
       readModels();
       composed = spec ? composeSheet(house, ed.raw, spec, { check, planned, models, ...words() }) : null;
       drawHead();

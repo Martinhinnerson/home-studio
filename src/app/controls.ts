@@ -214,6 +214,8 @@ export interface SearchMenuOptions {
   /** Show an item by its label, not its value. Its value can still be typed; `commit` always gets the value. */
   named?: boolean;
   commit: (value: string) => Refusal | void;
+  /** True while more words to search by are on their way: `again` when they are here (lang/pack.ts swedishComing). */
+  coming?: (who: object, again: () => void) => boolean;
 }
 
 /** What a named field shows for a value: the item's label, with the value after it when the label alone could mean
@@ -299,6 +301,8 @@ export function searchMenu(o: SearchMenuOptions): Field {
     input.onchange!(new Event('change'));
   };
   const open = (query: string) => {
+    // what the arrows have reached stays; a list opened by typing is searched again
+    const waits = !!query.trim() && !!o.coming?.(list, () => { if (!list.hidden && active <= 0 && input.value === query) open(query); });
     shown = filterItems(items(), query);
     const current = valueOf(input.value);
     list.replaceChildren(...shown.map((item, i) => {
@@ -321,7 +325,7 @@ export function searchMenu(o: SearchMenuOptions): Field {
       const li = document.createElement('li');
       li.className = 'empty';
       li.setAttribute('role', 'presentation');
-      li.textContent = t('No matches');
+      li.textContent = waits ? t('Searching…') : t('No matches');
       list.append(li);
     }
     list.hidden = false;

@@ -50,6 +50,7 @@ export interface BimWall {
   mat: string;                          // material name
   kind: 'wall' | 'skin';                // skin: an outer wall's façade layer
   ops: [number, number, string][];
+  op_heights?: ([number, number] | null)[];   // beside ops: the bottom and top of each opening that has its own (#911); null and left out: the floor's
   height?: number;                      // its own height above the floor, when it stops below the ceiling (#888)
   src: string;
   line?: [[number, number], [number, number], number];

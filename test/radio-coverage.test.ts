@@ -89,6 +89,14 @@ describe('the path', () => {
     expect(door.dbm).toBeGreaterThan(conc.dbm);
   });
 
+  test('the glass beside a door counts as a window, the leaf and what is over a transom as the door (#912)', () => {
+    const lit = (extra = '') => new RadioModel(load(two(', radio: concrete, openings: [{type: door, offset: 1.1, width: 1.8, head: 2.3, style: lit}]', AP, `opening_styles: {lit: {like: flush, side_light: {side: both, width: 0.4, bar: 0.06}${extra}}}\n`)));
+    const at = (m: RadioModel, y: number, z = 1) => m.path({ at: [1, y], z, floor: 'main' }, { at: [9, y], z, floor: 'main' }, 'wifi24', 20).crossings.filter((c) => c.what.startsWith('main.walls[4]')).map((c) => c.cls);
+    expect([1.3, 2, 2.7].map((y) => at(lit(), y))).toEqual([['glass'], ['door'], ['glass']]);
+    const over = lit(', transom: {height: 0.3, bar: 0.05}');
+    expect([at(over, 1.3), at(over, 1.3, 2.2)]).toEqual([['glass'], ['door']]);
+  });
+
   test('between floors the slab counts, and each storey\'s walls count where the line passes them', () => {
     const h = load(readFileSync(FIXTURE, 'utf8')), m = new RadioModel(h);
     const up = m.path({ at: [3, 4], z: 1, floor: 'ground' }, { at: [3, 4], z: 3.8, floor: 'upper' }, 'wifi24', 20);

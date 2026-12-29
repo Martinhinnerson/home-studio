@@ -11,7 +11,6 @@ import type { Source } from './files.ts';
 import { t } from './i18n.ts';
 import { h } from './panel.ts';
 import { planSvg } from './plan.ts';
-import { versionPlan } from './version-plan.ts';
 import { KEEP_HERE } from './versions-here.ts';
 import { versionProblem, versionsFor, type Version, type VersionStore } from './versions-store.ts';
 import { describeDiff, shortDiff, versionTime as when, versionTitle as title } from './versions-words.ts';
@@ -125,10 +124,11 @@ export async function versionsDialog(ed: Editor, restore: (text: string, source:
         }
       };
       const onPlan = h('button', { type: 'button', class: 'ver-on-plan' }, t('Show on the plan'));     // #585
-      onPlan.onclick = () => versionPlan({
+      // its code comes with the first click (#910); by then the dialog may be closed
+      onPlan.onclick = () => void import('./version-plan.ts').then((m) => { if (dialog.isConnected && !document.querySelector('dialog.version-plan[open]')) m.versionPlan({
         entries, from: entry.id, title, load: (id) => store.load(id, current()),
         now: { label: of ? t('The saved house') : ed.dirty ? t('Unsaved draft') : t('The open house'), text: current() },
-      });
+      }); }, (e) => { alert.textContent = (e as Error).message; });
       look.replaceChildren(h('h3', {}, title(entry)), h('p', { class: 'ver-when' }, when(entry.at)), ...picture(v.text),
         ...(groups.length ? groups : [h('p', {}, shortDiff(diffOf(v, current()), v.text === current()))]), h('div', { class: 'ver-acts' }, onPlan, go));
     }

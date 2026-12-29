@@ -3,6 +3,9 @@
   --panel: #fdfcf9; --btn: #f2f3ee; --btn-on: #155745; font: 13px/1.35 system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 * { box-sizing: border-box; }
+/* Swedish, until its words are here (start.ts): the page's frame and the name, nothing that would be read in English */
+html[data-wordless] body * { visibility: hidden; }
+html[data-wordless] :is(#toolbar, #toolbar .brand, #toolbar .brand *, main, #tools, #work, #viewport, #panel, #status) { visibility: visible; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); overflow: hidden; }
 body { display: grid; grid-template-rows: auto 1fr auto; grid-template-columns: minmax(0, 1fr); }
 button, select, input { font: inherit; color: inherit; }

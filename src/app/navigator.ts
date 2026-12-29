@@ -4,6 +4,7 @@
 // hide what is under them (#843); parts of the house are listed on top, and only their own menu edits the file.
 import type { Editor, Selection } from './editor.ts';
 import { elements, hiddenRef, hooks, showEntry, showRef } from './find-select.ts';
+import { haveSwedish, swedishComing } from './lang/pack.ts';
 import { buildIndex, type Index } from './house-search.ts';
 import { fold } from './command-search.ts';
 import { buildTree, filterTree, refsUnder, type Node, type Tree } from './navigator-tree.ts';
@@ -82,7 +83,7 @@ class Navigator {
     for (const x of [ed.vp.el, document.querySelector('#views'), document.querySelector('#show-list')]) {
       if (x) watch.observe(x, { attributes: true, attributeFilter: ['class'], subtree: x !== ed.vp.el });
     }
-    this.input.addEventListener('input', () => { this.shut.clear(); this.filter(); this.el.closest('#panel-body')?.scrollTo({ top: 0 }); });
+    this.input.addEventListener('input', () => { this.shut.clear(); this.words(); this.filter(); this.el.closest('#panel-body')?.scrollTo({ top: 0 }); });
     this.input.addEventListener('keydown', (e) => {
       if (e.key === 'ArrowDown' && this.visible.length) { e.preventDefault(); this.focus(this.visible[0]!); }
       else if (e.key === 'Escape' && this.input.value) { e.preventDefault(); e.stopPropagation(); this.input.value = ''; this.filter(); }
@@ -103,6 +104,15 @@ class Navigator {
     });
     this.list.addEventListener('focusout', (e) => { if (!this.list.contains(e.relatedTarget as globalThis.Node | null)) this.hover(null); });
   }
+
+  /** The filter finds things in Swedish too, once those words are here (#910): the index is then made again. */
+  private words(): void {
+    if (!this.input.value.trim()) return;
+    const again = () => { if (this.swedish !== haveSwedish()) { this.stale = true; this.fresh(); } };
+    if (!swedishComing(this, again)) again();
+  }
+
+  private swedish = false;      // whether the index has the Swedish words
 
   private fresh(): void { if (this.stale && this.el.isConnected) this.build(); }
 
@@ -127,6 +137,7 @@ class Navigator {
       this.list.replaceChildren();
       return;
     }
+    this.swedish = haveSwedish();
     this.index = buildIndex(found.house, this.ed.raw, found.els);
     this.tree = buildTree(found.house, this.index);
     this.planned = plannedRefs(found.house);

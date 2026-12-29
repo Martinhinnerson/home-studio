@@ -31,7 +31,7 @@ const TEXTS = [
   msg('cells of {cell} in every room, sampled {height} above the floor; the best source wins'),
   msg('wall loss from the wall\'s own radio:, else its layers or construction (the heat-loss keys), its façade or material, else 7 dB at 2.4 GHz for an outer wall and 3 dB for an inner one'),
   msg('wall loss from the wall\'s own radio:, else its layers or construction (the heat-loss keys), its façade or material, else 7 dB at 2.4 GHz for an outer wall and 3 dB for an inner one ({n} of {total} walls by default)'),
-  msg('doors count as closed wooden doors, open passages as nothing, windows as plain glass between sill and head; slabs as a timber floor unless the build-up has concrete'),
+  msg('doors count as closed wooden doors (the glass beside one as a window), open passages as nothing, windows as plain glass between sill and head; slabs as a timber floor unless the build-up has concrete'),
   msg('Zigbee and Thread are 2.4 GHz; a mesh link is the weaker of its two directions; mains devices route and battery ones are end devices unless role: says otherwise (power guessed from the entity: sensors are battery)'),
   msg('defaults: Wi-Fi {wifi} dBm, Zigbee/Thread {mesh} dBm; weak under {weak} dBm (Wi-Fi) and {weakmesh} dBm (mesh); an access point hangs {ap} up, other radios {other}, unless z: is given'),
   msg('buildings apart and the garden: each end\'s own floor walls, no slabs'),

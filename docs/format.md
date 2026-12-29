@@ -1063,6 +1063,8 @@ finish:
 
 The wall's faces are cut at the bands' edges, so each band is the wall's own faces in its material. A band that crosses the cut at `cut` (1.25 m) is split with the wall: below the cut in the wall's object below it, above the cut in the wall's own upper part. On a wall at an angle the sides are `left` and `right`.
 
+In `building.json` a wall's `ops` are its openings `[a, b, kind]`; `op_heights` beside them has `[bottom, top]` in metres above the floor for each one with heights of its own (null: the floor's usual ones; left out when none has any). The window elements of `twin.json` and the IFC file use them.
+
 The exports carry the bands too: each wall in `building.json` and in `twin.json`'s `walls` has `bands: {side: [{material, z0, z1, a, b}]}` (side `n`/`s`/`e`/`w`, an angled wall `left`/`right`; `a`/`b` metres along the wall, missing ones mean the whole length; `z0`/`z1` heights above the floor), next to the unchanged `finish` strings. A wall without bands has no `bands` key.
 
 **A wall's finish is a property of the wall, never a part of its own.** `finish` gives each face its own colour or material (on an outer wall's outside, the façade's face); the wall's colour (`material`), its façade (`facade`), its plinth (`plinth`), and the skirting boards, door and window casings and door linings the builder adds are built into the wall's own objects. Moving or removing the wall takes all of it along, and nothing in the house file lists a finish apart from its wall.

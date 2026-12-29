@@ -4,6 +4,12 @@
   "description": "3D modelling for houses: walls, openings, rooms, roofs and furniture from one house file, in the browser or headless",
   "license": "MIT",
   "type": "module",
+  "imports": {
+    "#swedish": {
+      "browser": "./src/app/lang/later.ts",
+      "default": "./src/app/lang/sv.ts"
+    }
+  },
   "bin": {
     "home-studio": "src/cli/main.ts"
   },
@@ -240,6 +246,7 @@
     "test:ai-furniture": "bun test/browser/ai-furniture.ts",
     "test:piece-editor": "bun test/browser/piece-editor.ts",
     "test:ai-tools": "bun test/browser/ai-tools.ts",
+    "test:language-start": "bun test/browser/language-start.ts",
     "test:swedish": "bun test/browser/swedish.ts",
     "test:swedish-panels": "bun test/browser/swedish-panels.ts",
     "typecheck": "bun --bun tsc --noEmit"

@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { gzipSync, inflateSync } from 'node:zlib';
 import { cachePrefix, editorTabs, hashOf, laterCache, modelOf, OfflineSite, overLimit, route, shellCache, type FromOffline, type Listed, type SiteFiles } from '../src/app/sw-logic.ts';
 import { buildSite, LATER_LIMIT, MANIFEST } from '../tools/site.ts';
+import { holdsSwedish, startFiles, withImports } from '../src/app/first-scripts.ts';
 import { iconPng } from '../tools/site-icons.ts';
 
 const SCOPE = 'https://someone.github.io/home-studio/';
@@ -74,29 +75,41 @@ test('every file is listed once with its own hash: the shell at once, library an
   expect(Object.values(shell).reduce((n, l) => n + l[1], 0)).toBeLessThan(9.2 * 1048576);
 });
 
-/** The scripts a page asks for before it can draw anything: its own, and whatever those import. */
+/** The scripts a page asks for before it can draw anything: its own and those it names ahead, and whatever those import. */
 function firstScripts(d: string): string[] {
-  const html = readFileSync(join(d, 'index.html'), 'utf8'), out = new Set<string>();
-  const todo = [...html.matchAll(/<script[^>]* src="\.\/([^"]+)"/g)].map((m) => m[1]!);
-  for (let p = todo.pop(); p !== undefined; p = todo.pop()) {
-    if (out.has(p)) continue;
-    out.add(p);
-    todo.push(...[...readFileSync(join(d, p), 'utf8').matchAll(/(?:\bfrom|\bimport)\s*"\.\/([^"]+\.js)"/g)].map((m) => m[1]!));
-  }
-  return [...out].sort();
+  const html = readFileSync(join(d, 'index.html'), 'utf8');
+  return withImports(d, [...html.matchAll(/<(?:script|link rel="modulepreload")[^>]* (?:src|href)="\.\/([^"]+)"/g)].map((m) => m[1]!)).sort();
 }
 test('what a first visit fetches before the house is on the screen stays small (docs/performance.md, Opening)', () => {
   const first = firstScripts(dir), size = (l: string[]) => l.reduce((n, p) => n + gzipSync(readFileSync(join(dir, p))).length, 0);
-  expect(first.length).toBeLessThanOrEqual(7);
+  // the large ones are three; the page names them all, so they come side by side
+  expect(first.length).toBeLessThanOrEqual(10);
   // as they come over the line. Something large that is opened by a click belongs behind an import() of its own
-  // (2.2 to 2.25 with the new roofs, parapets and solar panels, #878 #881 #886 #887 #889; #910 takes the Swedish texts out)
-  expect(size(first)).toBeLessThan(2.25 * 1048576);
+  // (1.99 when the Swedish texts became a file of their own, #910)
+  expect(size(first)).toBeLessThan(2.1 * 1048576);
   // the build worker's script is the page's own files, so opening a house fetches next to nothing more
   const html = readFileSync(join(dir, 'build-worker.js'), 'utf8');
   const worker = [...html.matchAll(/(?:\bfrom|\bimport)\s*"\.\/([^"]+\.js)"/g)].map((m) => m[1]!);
   expect(worker.filter((p) => !first.includes(p))).toEqual([]);
   // `node:crypto` in a page is a stand-in of half a megabyte (#787): publish-plan.ts and the like stay out of the editor
   for (const p of first) expect([p, /createECDH|createDiffieHellman/.test(readFileSync(join(dir, p), 'utf8'))]).toEqual([p, false]);
+});
+
+test('the Swedish texts are one file of their own: asked for with the editor in Swedish, by nobody in English (#910)', () => {
+  const all = readdirSync(dir).filter((p) => p.endsWith('.js')), first = firstScripts(dir), { editor, swedish } = startFiles(dir)!;
+  expect(all.filter((p) => holdsSwedish(readFileSync(join(dir, p), 'utf8')))).toEqual([swedish]);
+  expect(first).not.toContain(swedish);
+  // no script imports it at once: only an import() gets it
+  for (const p of all) expect([p, withImports(dir, [p]).includes(swedish)]).toEqual([p, p === swedish]);
+  // the page names the whole editor ahead, so the small first script costs no round trip
+  for (const p of editor) expect(first).toContain(p);
+  const html = readFileSync(join(dir, 'index.html'), 'utf8');
+  expect(html).toContain(`<script>if(document.documentElement.lang==='sv')`);
+  expect(html.split(swedish).length).toBe(2);
+  expect(html.indexOf('localStorage.getItem')).toBeLessThan(html.indexOf(swedish));      // the language is known by then
+  expect(html.indexOf(swedish)).toBeLessThan(html.indexOf('rel="stylesheet"'));      // a script after a stylesheet waits for it
+  // it works offline from the first visit
+  expect(listOf(dir).shell[swedish]).toBeDefined();
 });
 
 test('the same content is the same version', () => expect(listOf(again)).toEqual(listOf(dir)));

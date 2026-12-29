@@ -19,6 +19,8 @@ import { looseChoice } from './loose-choice.ts';
 import type { Source } from './files.ts';
 import type { FacadeModels } from '../export/facade-things.ts';
 import { lang, t } from './i18n.ts';
+import { swedishComing } from './lang/pack.ts';
+import { wordsFor } from './swedish-file.ts';
 import { languageSelect, sheetLanguage } from './sheet-names.ts';
 
 export type DrawingFormat = 'svg' | 'png' | 'pdf';
@@ -175,6 +177,7 @@ export function drawingDialog(house: House, floor: string, raw?: { language?: un
       read = mine;
     }
     loose.show(!!o.facade);
+    if (o.language === 'sv') swedishComing(dialog, () => { if (dialog.isConnected) preview(); });      // names of things in it (#910)
     // a facade has no layers, no level of its own and no list of doors to measure
     picker.el.hidden = field('levels').closest('label')!.hidden = q<HTMLElement>('[data-list]').hidden = !!o.facade;
     check.disabled = !!o.note;                              // a note of one's own takes the line's place
@@ -192,12 +195,14 @@ export function drawingDialog(house: House, floor: string, raw?: { language?: un
   dialog.addEventListener('input', preview);
   dialog.addEventListener('change', preview);
   q('[data-cancel]').addEventListener('click', () => dialog.close());
-  q('[data-list]').addEventListener('click', () => downloadMeasurements(house, plan.value, { ...words(), planned: planned.on() }));
+  q('[data-list]').addEventListener('click', () => void wordsFor(language.value)
+    .then(() => downloadMeasurements(house, plan.value, { ...words(), planned: planned.on() })).catch((e) => { alert.textContent = (e as Error).message; }));
   dialog.querySelector('form')!.onsubmit = async ev => {
     ev.preventDefault();
     submit.disabled = true;
     try {
       await read;
+      await wordsFor(language.value);
       const { missing } = await downloadDrawing(house, options());
       if (missing.length) alert.textContent = missingLetters(missing);
       else dialog.close();

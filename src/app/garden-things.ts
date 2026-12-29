@@ -7,7 +7,7 @@
 
 import type { P3 } from '../core/spec.ts';
 import { msg } from './i18n.ts';
-import { words as SV } from './lang/sv.ts';
+import { words as SV } from '#swedish';
 
 export interface GardenThing {
   /** The card's key: a tree kind has one of its own, for they are all `tree` in the file. */

@@ -3,11 +3,10 @@
 // the file's name nor its place goes into the house file. Names from the scan are set as text, never as markup.
 import { houseOfScan, type Say, type ScannedHouse, type ScanThing } from '../core/scan-review.ts';
 import type { Capture } from '../io/capture-import.ts';
-import { LIVEHOME_TEXT } from '../io/livehome.ts';
 import { OTHER_SCAN, readScan, SCAN_LIMITS, SCAN_REFUSALS, ScanError } from '../io/scan-read.ts';
 import { FileRefused } from './file-problem.ts';
 import { msg, t, tn } from './i18n.ts';
-import { importReport } from './livehome-open.ts';
+import { importReport } from './import-report.ts';
 import { plainRefusal } from './refusals.ts';
 import { outerNote } from './trace-review.ts';
 
@@ -47,8 +46,9 @@ export async function readScanFile(file: File): Promise<ScanFile> {
 /** "4 walls", "1 door": things counted by kind. */
 export function counted(things: ScanThing[]): string[] {
   const n = (test: (x: ScanThing) => boolean) => things.filter(test).length, kind = (k: string) => n((x) => x.s.kind === k), opening = (k: string) => n((x) => x.s.kind === 'opening' && x.s.data.kind === k);
-  const list: [number, keyof typeof LIVEHOME_TEXT][] = [[kind('floor'), 'floors'], [kind('wall'), 'walls'], [opening('door'), 'doors'], [opening('window'), 'windows'], [opening('open'), 'passages'], [kind('room'), 'rooms']];
-  return [...list.filter(([k]) => k).map(([k, key]) => tn(k, LIVEHOME_TEXT[key][0], LIVEHOME_TEXT[key][1])),
+  const list: [n: number, one: string, many: string][] = [[kind('floor'), msg('{n} floor'), msg('{n} floors')], [kind('wall'), msg('{n} wall'), msg('{n} walls')], [opening('door'), msg('{n} door'), msg('{n} doors')],
+    [opening('window'), msg('{n} window'), msg('{n} windows')], [opening('open'), msg('{n} open passage'), msg('{n} open passages')], [kind('room'), msg('{n} room'), msg('{n} rooms')]];
+  return [...list.filter(([k]) => k).map(([k, one, many]) => tn(k, one, many)),
     ...(kind('object') ? [tn(kind('object'), '{n} piece of furniture', '{n} pieces of furniture')] : [])];
 }
 /** What the scan itself could not give, from the importer's warnings. */

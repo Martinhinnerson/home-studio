@@ -13,7 +13,7 @@ import type { House, Item, Wall } from '../core/spec.ts';
 import { quantities } from '../core/quantities.ts';
 import { metricsOf, type Costs } from '../core/compare-alts.ts';
 import { isPrivateName } from '../io/project-deps.ts';
-import { words as SV } from '../app/lang/sv.ts';
+import { words as SV } from '#swedish';
 import type { Picture } from './handbook-files.ts';
 import { areaValue, areaWord, lengthValue, lengthWord, showArea, showLength } from '../core/display-units.ts';
 import { roomsSchedule, finishesSchedule } from '../core/schedules.ts';

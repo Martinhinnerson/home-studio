@@ -128,7 +128,7 @@ export function insertFurniture(doc: HouseDocument, target: number | 'site', typ
 import modelIndex from '../../library/models/index.json';
 import { lang, t } from './i18n.ts';
 import { modelWords } from './model-names.ts';
-import { words as SV } from './lang/sv.ts';
+import { words as SV } from '#swedish';
 export interface LibraryModel { id: string; name: string; category: string; size: P3; model: string }
 export const LIBRARY_MODELS: LibraryModel[] = modelIndex.models.map(({ id, name, category, size, model }) => ({ id, name, category, size: size as P3, model }));
 

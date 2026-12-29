@@ -4,6 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
   <title>home-studio</title>
+  <script>
+    // Swedish: no word is shown until its own are here (start.ts, #910). The rule is lang/choose.ts's.
+    (function (d, stored) {
+      try { stored = localStorage.getItem('home-studio:language'); } catch (e) { /* storage unavailable */ }
+      if (stored === null ? /^sv(-|$)/i.test((navigator.languages || [navigator.language || ''])[0] || '') : stored === 'sv') { d.lang = 'sv'; d.dataset.wordless = ''; }
+    })(document.documentElement, null);
+  </script>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="./style.css">
   <link rel="stylesheet" href="./tasks.css">
@@ -314,7 +321,6 @@
     <span id="engine"></span>
   </footer>
   <div id="toast" class="hidden"></div>
-  <script type="module" src="./main.ts"></script>
-  <script type="module" src="./tasks-panel.ts"></script>
+  <script type="module" src="./start.ts"></script>
 </body>
 </html>

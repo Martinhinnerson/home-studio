@@ -18,6 +18,7 @@ import { keepModel, type PlacedFile } from './own-model-ui.ts';
 import { sizeIn } from './own-model.ts';
 import { undoStep } from './paint-shown.ts';
 import { replaceKind } from './replace-logic.ts';
+import { loadSwedish, swedishComing } from './lang/pack.ts';
 import { pieceWord, replaceNames, type PieceWord } from './replace-name.ts';
 import { docHouse } from './tool-roof.ts';
 import { lang, msg, t, tn } from './i18n.ts';
@@ -41,6 +42,7 @@ export function startReplace(ed: Editor): void {
   if (sels.some((s) => ed.states.isLocked(s.path))) return ed.toast(t('Locked. Unlock it to change it.'));
   active = { ed, session: ed.session, ids: sels.map((s) => s.uid!) };
   show('furniture');
+  void loadSwedish().catch(() => { /* asked again when a piece is chosen */ });      // names are known in both languages (#728, #910)
 }
 
 /** The pieces waiting for another; null, and over, once something else is selected or another house is open. */
@@ -111,6 +113,7 @@ function misfits(ed: Editor, ids: string[]): string[] {
 /** A card of the library was chosen. False: nothing is being replaced, so place it. */
 export function replaceWith(ed: Editor, type: string, extra?: Record<string, unknown>, piece?: { id: string; spec: ModelSpec }): boolean {
   if (!replacing(ed)) return false;
+  if (swedishComing(replaceWith, () => { replaceWith(ed, type, extra, piece); })) return true;      // a moment, just after the opening
   const model = typeof extra?.model === 'string' ? extra.model : '', own = model.startsWith(HOUSE_MODEL) ? ed.raw?.models?.[model.slice(HOUSE_MODEL.length)]?.name : null;
   const name = piece?.spec.name ?? (model ? String(own || modelName(model)) : t(CATALOGUE.find((c) => c.type === type)?.name ?? type));
   const word = !piece && Object.hasOwn(MODEL_NAMES, model) ? pieceWord(MODEL_NAMES[model]!)
@@ -124,6 +127,7 @@ export function replaceWith(ed: Editor, type: string, extra?: Record<string, unk
 /** A .glb of one's own was picked. False: nothing is being replaced. */
 export function replaceWithFile(ed: Editor, file: PlacedFile): boolean {
   if (!replacing(ed)) return false;
+  if (swedishComing(replaceWith, () => { replaceWithFile(ed, file); })) return true;
   const size = sizeIn(file.extent, file.unit), extra = { model: file.path, size, keep_materials: true };
   if (run(ed, file.name, { en: file.name, sv: file.name }, 'box', () => extra, ' ' + t('Size: {size}.', { size: size.map((v) => showLength(v)).join(' × ') }))) {
     rememberPlaced('box', extra);

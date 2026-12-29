@@ -8,6 +8,7 @@ import { shareModel, shareReader } from '../share/model.ts';
 import { downloadBytes, type Source } from './files.ts';
 import { h } from './panel.ts';
 import { t } from './i18n.ts';
+import { wordsFor } from './swedish-file.ts';
 import { SHARE_LEFT_OUT } from './share-words.ts';
 
 /** A model of the built-in library, served next to the editor (as the editor's own 3D view reads it). */
@@ -65,6 +66,7 @@ export function shareDialog(house: () => House, done: (message: string) => void,
     alert.textContent = '';
     status.replaceChildren(h('p', {}, t('Making the view…')));
     try {
+      await wordsFor('sv');      // the page speaks both languages
       const model = await shareModel(house(), { readFile: shareReader(source?.readFile ?? (async (p) => { throw new Error(`cannot read ${p}`); }), fetchLibrary), name: name.value });
       const bytes = new TextEncoder().encode(singleFile(model, code));
       if (!dialog.isConnected) return;       // closed while it was being made: nothing is saved

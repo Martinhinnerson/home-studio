@@ -11,7 +11,14 @@ something else: it changes generated ids ([format.md](format.md)).
 ## Writing text
 
 - Wrap what the user reads: `t('Add room')`, `t('{n} m from the wall', { n })`, `tn(n, '{n} room', '{n} rooms')`
-  from `src/app/i18n.ts`. The English text is the key, so English needs no dictionary.
+  from `src/app/i18n.ts`. The English text is the key, so English needs no dictionary. The Swedish one is a file of its
+  own (#910): `start.ts` fetches it before the editor's modules are read, so `t()` may be called while a module loads.
+- To look a Swedish word up in the English editor too (a search, a name), import `words` from `#swedish`: the whole
+  dictionary on the command line and in tests, empty in a page until `lang/pack.ts` has fetched it. Call
+  `swedishComing(this, again)` before a search, or `await wordsFor(language)` (`swedish-file.ts`) before a file is
+  made, and never build a table from it while the module loads. Never import `lang/sv.ts` from the editor.
+- A script of its own beside the editor's (`pwa.ts`, `src/ha/panel-host.ts`) waits for `lang/ready.ts` and then imports
+  what reads texts.
 - One English word with two meanings gets a context that is never shown: `t('Paint|colour')`.
 - A value that code compares, sends or writes stays English. Mark it `msg('…')` and call `t(value)` only where
   it is shown. `src/app/words.ts` lists such values that come from tables elsewhere.
@@ -59,13 +66,14 @@ a material the house itself names keeps its own name. `test/app-materials-librar
 ## Adding a language
 
 1. Copy `src/app/lang/sv.ts` to `lang/<code>.ts` and translate the values. Keys and `{placeholders}` stay.
-2. In `src/app/i18n.ts` add the code to `Lang` and `stored()`, and import its pack. In `src/app/index.html` add an
+2. In `src/app/lang/choose.ts` add the code to `Lang` and `pickLanguage()`, in `lang/pack.ts` and `lang/ready.ts` fetch
+   its pack, and in `src/app/index.html` say it in the first script. `first-scripts.ts` asks for it ahead. In index.html also add an
    `<option>` to `#language-choice`.
 3. Add it to `src/export/sheet-words.ts` and `test/app-i18n.test.ts`, and add the CSS `content` rules.
 4. Check the layout at 1280 px and 375 px (`bun run test:swedish` shows how).
 
 `tn()` knows one and several only. A language with more plural forms, or written right to left, needs more work
-first. Packs are imported, never awaited: a top-level `await` in i18n.ts stopped the editor from starting under `bun run dev` (test/browser/dev-start.ts).
+first. Packs are fetched before the editor is imported, not by a top-level `await`: one in i18n.ts stopped the editor from starting under `bun run dev` (test/browser/dev-start.ts).
 
 ## Still English
 

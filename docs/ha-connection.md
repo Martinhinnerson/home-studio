@@ -320,7 +320,7 @@ missing here, and replaces a different one only when the house itself is pulled 
 `--json`'s `context`: `{path, local: present|missing|unsafe, ha: same|differs|missing|unsupported}`) says which, and
 says so when HA lacks it (the panel and the dashboards then show no neighbours). A `site.context` path outside the
 house's folder is never sent; an integration older than the file is reported, and the house still syncs. In the panel,
-the editor reads `site.context` from Home Assistant (`src/ha/panel-host.ts`), so the neighbours show while editing and
+the editor reads `site.context` from Home Assistant (`src/ha/panel-page.ts`), so the neighbours show while editing and
 Publish builds them into `twin.json` for the card. Share and pack leave the file out, as before.
 
 ## Live states
@@ -489,7 +489,7 @@ integration before a picture or model is picked. *Go on anyway* keeps the file i
 | `studio/files/have`, `studio/save` with `files`, `studio/draft` | what is missing there; `path -> {sha256, size}` for the whole house |
 
 The files are those of `dependencyPaths` (`src/io/project-deps.ts`), so never designs, history, private records or credentials.
-The neighbours' file goes its own way (above). `src/ha/panel-files.ts` has the logic and `src/ha/panel-host.ts` the panel's side. Home
+The neighbours' file goes its own way (above). `src/ha/panel-files.ts` has the logic and `src/ha/panel-page.ts` the panel's side. Home
 Assistant is often opened over plain http, where the browser has no `crypto.subtle`: the hash is then worked out in the
 page. Tests: `test/ha-panel-files.test.ts`, `bun run test:ha-panel-files`.
 

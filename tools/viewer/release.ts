@@ -6,6 +6,7 @@
 //   out/release/studio/                  (editor, its build worker, the HA panel host, library models, example houses)
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { nameFirstScripts } from '../../src/app/first-scripts.ts';
 import { hashFiles, sourceApiVersion, sourceVersion, versionProblems } from './release-lib';
 
 const root = resolve(import.meta.dir, '../..');
@@ -25,6 +26,7 @@ run([process.execPath, 'build', 'src/viewer/index.ts', '--format', 'esm', '--tar
   '--outfile', join(out, 'viewer/house-viewer.js')]);
 run([process.execPath, 'build', 'src/app/index.html', 'src/app/build-worker.ts', 'src/ha/panel-host.ts', '--outdir', join(out, 'studio'),
   '--target', 'browser', '--splitting', '--entry-naming', '[name].[ext]', '--minify']);
+nameFirstScripts(join(out, 'studio'));      // the editor's scripts and the Swedish texts are asked for together (#910)
 const lib = join(root, 'library');
 if (existsSync(lib)) cpSync(lib, join(out, 'studio/library'), { recursive: true, filter: (s) => !/(^|\/)\.[^/]+$|\.ts$|\.blend/.test(s) });
 // the example houses, offered when Home Assistant has no house yet (#646); examples/index.json lists them

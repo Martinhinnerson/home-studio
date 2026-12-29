@@ -3,7 +3,7 @@
 // names people use, in English and Swedish. Colour words come from the material's colour.
 import { LIBRARY } from '../geom/materials.ts';
 import { msg, t } from './i18n.ts';
-import { words as SV } from './lang/sv.ts';
+import { words as SV } from '#swedish';
 
 const NAMES: Record<string, [name: string, words?: string]> = {
   wall: [msg('Wall|material'), 'paint väggfärg målad'], wall_cap: [msg('Wall cut|material')], ceiling: [msg('Ceiling|material'), 'tak takfärg'],

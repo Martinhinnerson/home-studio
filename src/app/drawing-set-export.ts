@@ -21,6 +21,7 @@ import { h } from './panel.ts';
 import { facadeFiles } from './facade-files.ts';
 import { looseChoice } from './loose-choice.ts';
 import { lang, t, tn } from './i18n.ts';
+import { wordsFor } from './swedish-file.ts';
 import { languageSelect, sheetLanguage } from './sheet-names.ts';
 
 const KEY = 'home-studio.drawing-set';
@@ -130,6 +131,7 @@ export function drawingSetDialog(draft: () => { house: House; raw: any; text?: s
     try { localStorage.setItem(KEY, JSON.stringify({ ...saved, ...choice })); } catch { /* private mode */ }
     go.disabled = true;
     try {
+      await wordsFor(language.value);
       const now = draft();
       let phases: Renovation | undefined;
       const alt = alternative.value ? alts[Number(alternative.value) - 1] : undefined;

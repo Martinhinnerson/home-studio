@@ -1,7 +1,7 @@
 // Readable names of the shipped models (#574): kit models by their file name, library models by `lib:<id>`.
 // The English text is the key of its Swedish in lang/sv.ts; ids and files stay as they are.
 import { lang, msg, t } from './i18n.ts';
-import { words as SV } from './lang/sv.ts';
+import { words as SV } from '#swedish';
 
 export const MODEL_NAMES: Record<string, string> = {
   'bathroomCabinet': msg('Bathroom cabinet'),

@@ -1,4 +1,4 @@
-// Swedish for the editor (#405), keyed by the English text. Fetched only when Swedish is chosen (../i18n.ts).
+// Swedish for the editor (#405), keyed by the English text. A file of its own, fetched only when needed (pack.ts, #910).
 // test/app-i18n.test.ts checks that every key the editor uses is here, with the same {placeholders}.
 export const words: Record<string, string> = {
   'Remove the selected guide (Del)': 'Ta bort den markerade hjälplinjen (Del)',
@@ -7231,7 +7231,7 @@ export const words: Record<string, string> = {
   'cells of {cell} in every room, sampled {height} above the floor; the best source wins': 'rutor på {cell} i varje rum, räknat {height} över golvet; den starkaste sändaren gäller',
   'wall loss from the wall\'s own radio:, else its layers or construction (the heat-loss keys), its façade or material, else 7 dB at 2.4 GHz for an outer wall and 3 dB for an inner one': 'dämpningen i en vägg tas från väggens egen radio:, annars från dess skikt eller konstruktion (samma som för värmeförlust), fasad eller material, annars 7 dB vid 2,4 GHz för en yttervägg och 3 dB för en innervägg',
   'wall loss from the wall\'s own radio:, else its layers or construction (the heat-loss keys), its façade or material, else 7 dB at 2.4 GHz for an outer wall and 3 dB for an inner one ({n} of {total} walls by default)': 'dämpningen i en vägg tas från väggens egen radio:, annars från dess skikt eller konstruktion (samma som för värmeförlust), fasad eller material, annars 7 dB vid 2,4 GHz för en yttervägg och 3 dB för en innervägg (antaget för {n} av {total} väggar)',
-  'doors count as closed wooden doors, open passages as nothing, windows as plain glass between sill and head; slabs as a timber floor unless the build-up has concrete': 'dörrar räknas som stängda trädörrar, öppningar som ingenting, fönster som vanligt glas mellan under- och överkant; bjälklag som träbjälklag om det inte finns betong i dem',
+  'doors count as closed wooden doors (the glass beside one as a window), open passages as nothing, windows as plain glass between sill and head; slabs as a timber floor unless the build-up has concrete': 'dörrar räknas som stängda trädörrar (glaset bredvid en som ett fönster), öppningar som ingenting, fönster som vanligt glas mellan under- och överkant; bjälklag som träbjälklag om det inte finns betong i dem',
   'Zigbee and Thread are 2.4 GHz; a mesh link is the weaker of its two directions; mains devices route and battery ones are end devices unless role: says otherwise (power guessed from the entity: sensors are battery)': 'Zigbee och Thread går på 2,4 GHz; en länk i nätet är så stark som den svagaste av sina två riktningar; enheter på nätström skickar vidare, de på batteri gör det inte, om inte role: säger annat (strömmen gissas från entiteten: sensorer går på batteri)',
   'defaults: Wi-Fi {wifi} dBm, Zigbee/Thread {mesh} dBm; weak under {weak} dBm (Wi-Fi) and {weakmesh} dBm (mesh); an access point hangs {ap} up, other radios {other}, unless z: is given': 'om inget annat anges: wifi {wifi} dBm, Zigbee och Thread {mesh} dBm; svagt under {weak} dBm (wifi) och {weakmesh} dBm (Zigbee och Thread); en åtkomstpunkt sitter {ap} upp, andra sändare {other}, om inte z: är angivet',
   'buildings apart and the garden: each end\'s own floor walls, no slabs': 'mellan byggnader och ut i trädgården: väggarna på våningen i var ände, inga bjälklag',
@@ -8275,4 +8275,6 @@ export const words: Record<string, string> = {
   'as a door': 'som en dörr',
   'The wall now goes up to the ceiling. Height in Properties makes it lower again.': 'Väggen går nu upp till taket. Höjd i Egenskaper gör den lägre igen.',
   'The walls are lowered in this view, so it is drawn lower than it is.': 'Väggarna är sänkta i den här vyn, så den ritas lägre än den är.',
+  // the words themselves, fetched when needed (#910)
+  'The Swedish words could not be fetched. Check the connection and try again.': 'De svenska orden kunde inte hämtas. Kontrollera uppkopplingen och försök igen.',
 };

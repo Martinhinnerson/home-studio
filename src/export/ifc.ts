@@ -355,11 +355,13 @@ export function writeIfc(house: House, built: Pick<BuildResult, 'nodes' | 'build
       m.material(el, w.mat);
       add(key, el);
 
-      for (const [a, b, kind] of w.ops) {
+      for (const [oi, [a, b, kind]] of w.ops.entries()) {
+        const own = w.op_heights?.[oi];                      // an opening with heights of its own (#911)
         const u0 = a - frame.u0, u1 = b - frame.u0;
         let oz0: number, oz1: number;
-        if (kind === 'window') [oz0, oz1] = [fl.sill, fl.head];
-        else if (kind === 'door') [oz0, oz1] = [0, fl.head];
+        if (kind === 'window') [oz0, oz1] = own ?? [fl.sill, fl.head];
+        else if (kind === 'door') [oz0, oz1] = own ?? [0, fl.head];
+        else if (own) [oz0, oz1] = [own[0] > 0 ? own[0] : isSkin ? z0 - 0.05 : -0.05, own[1]];
         else [oz0, oz1] = isSkin ? [z0 - 0.05, w.open_top ?? z1] : [-0.05, z1];
         if (isSkin && kind === 'door') oz0 = 0;
         const opKey = `${idKey}/op/${pyRound(a, 3)}-${pyRound(b, 3)}`;
@@ -407,9 +409,9 @@ export function writeIfc(house: House, built: Pick<BuildResult, 'nodes' | 'build
           add(key, made);
         } else {
           const bx = w.horiz && !angled && !arc
-            ? [a, w.rect[1], z + fl.sill, b, w.rect[3], z + fl.head] : !angled && !arc ? [w.rect[0], a, z + fl.sill, w.rect[2], b, z + fl.head] : null;
+            ? [a, w.rect[1], z + oz0, b, w.rect[3], z + oz1] : !angled && !arc ? [w.rect[0], a, z + oz0, w.rect[2], b, z + oz1] : null;
           const id = (bx && winId.get(`${key}|${bx.map((q) => pyRound(q, 3)).join(',')}`)) || `window:${key}:${w.src}:${pyRound(a, 3)}`;
-          const height = fl.head - fl.sill, mid = frame.t / 2;
+          const height = oz1 - oz0, mid = frame.t / 2;
           const lining = m.vring(0, 0, width, height, 0.05, mid - 0.035, mid + 0.035);
           const glass = m.vrect(0.05, 0.05, width - 0.05, height - 0.05, mid - 0.005, mid + 0.005);
           m.style(lining, 'Window frame', [0.95, 0.95, 0.95]);

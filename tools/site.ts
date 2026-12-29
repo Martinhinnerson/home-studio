@@ -12,6 +12,7 @@ import { pathOf } from '../src/geom/furniture-library.ts';
 import { iconPng } from './site-icons.ts';
 import { listExamples } from '../src/app/server.ts';
 import { copyPdfjs } from '../src/app/pdfjs-server.ts';
+import { nameFirstScripts } from '../src/app/first-scripts.ts';
 import { shareRuntime } from '../src/share/bundle.ts';
 import { scriptHash } from '../src/share/files.ts';
 import { viewPage } from '../src/share/view-page.ts';
@@ -73,6 +74,7 @@ export async function siteFiles(out: string, first: ReadonlySet<string>): Promis
 const viewSwedish: Bun.BunPlugin = {
   name: 'view-swedish',
   setup(b) {
+    b.onResolve({ filter: /^#swedish$/ }, () => ({ path: join(root, 'src/app/lang/sv.ts') }));      // not the editor's, which is fetched later
     b.onLoad({ filter: /[\\/]lang[\\/]sv\.ts$/ }, async () => {
       const { words } = await import('../src/app/lang/sv.ts');
       const { VIEW_WORDS, VIEW_ERRORS } = await import('../src/app/view-words.ts');
@@ -126,10 +128,11 @@ export async function buildSite(out: string, { offline = OFFLINE, change }: { of
   mkdirSync(out, { recursive: true });
   const app = await Bun.build({
     entrypoints: [join(root, 'src/app/index.html'), join(root, 'src/app/build-worker.ts'), join(root, 'src/app/pwa.ts')],
-    outdir: out, target: 'browser', minify: true, splitting: true,   // the language packs are their own files (#405)
+    outdir: out, target: 'browser', minify: true, splitting: true,
     naming: { entry: '[name].[ext]' },
   });
   if (!app.success) throw new Error(app.logs.map(String).join('\n'));
+  nameFirstScripts(out);      // the editor's scripts and the Swedish texts are asked for together (#910)
   cpSync(join(root, 'library'), join(out, 'library'), { recursive: true, filter: (p) => !p.endsWith('.ts') });
   copyPdfjs(out);   // fetched only when a PDF is opened (#477)
   const examples = listExamples(join(root, 'examples'));

@@ -2,7 +2,8 @@
 // was ("Chair", "Stol 3", "Bedroom wardrobe") takes the new piece's word; a name a person chose stays. Generic names
 // are known in English and Swedish, whatever language the editor is in. When in doubt, the name stays.
 import { CATALOGUE } from './catalogue.ts';
-import { words as SV } from './lang/sv.ts';
+import { words as SV } from '#swedish';
+import { haveSwedish } from './lang/pack.ts';
 import { MODEL_NAMES } from './model-names.ts';
 
 export type Lang = 'en' | 'sv';
@@ -18,15 +19,25 @@ const TEMPLATE_PIECES = ['Sofa bed', 'Coffee table', 'Dining table', 'Dining cha
 const plain = (s: string) => s.trim().replace(/\s+/g, ' ').toLowerCase();
 
 /** Every generic word, in lower case, and the language it says; null when it is the same in both ("TV"). */
-const WORDS = new Map<string, Lang | null>();
-const add = (word: string, lang: Lang) => { const k = plain(word); WORDS.set(k, WORDS.has(k) && WORDS.get(k) !== lang ? null : lang); };
-for (const english of [...CATALOGUE.map((c) => c.name), ...Object.values(MODEL_NAMES), ...TEMPLATE_PIECES]) {
-  const w = pieceWord(english);
-  add(w.en, 'en');
-  add(w.sv, 'sv');
+function genericWords(): Map<string, Lang | null> {
+  const words = new Map<string, Lang | null>();
+  const add = (word: string, lang: Lang) => { const k = plain(word); words.set(k, words.has(k) && words.get(k) !== lang ? null : lang); };
+  for (const english of [...CATALOGUE.map((c) => c.name), ...Object.values(MODEL_NAMES), ...TEMPLATE_PIECES]) {
+    const w = pieceWord(english);
+    add(w.en, 'en');
+    add(w.sv, 'sv');
+  }
+  add('Shelves', 'en');                            // "{room} shelves", which templates only write with a room
+  add('Hyllor', 'sv');
+  return words;
 }
-add('Shelves', 'en');                            // "{room} shelves", which templates only write with a room
-add('Hyllor', 'sv');
+let WORDS = new Map<string, Lang | null>(), withSwedish = false;
+/** Made when first asked for, and again when the Swedish words have come (#910). */
+function ready(): void {
+  if (WORDS.size && withSwedish === haveSwedish()) return;
+  withSwedish = haveSwedish();
+  WORDS = genericWords();
+}
 
 interface Generic {
   word: string;                                  // the generic word found, in lower case
@@ -56,6 +67,7 @@ function phrase(name: string, rooms: Set<string>): Generic | null {
 
 /** What a name says when it only says what the piece is; null for a name a person chose. */
 export function genericName(name: string, rooms: Iterable<string> = []): Generic | null {
+  ready();
   const known = new Set([...rooms].map(plain)), full = name.trim().replace(/\s+/g, ' ');
   // the whole name, then without the piece's number ("Small plant 1" is a model's name, "Stol 3" is a numbered one)
   for (const s of new Set([full, full.replace(/ \d+$/, '')])) {

@@ -261,6 +261,7 @@ bun run perf --synthetic --open              # only the opening: when each thing
 bun run perf <house> --open --app ../other-checkout
 bun run perf:visit --line slow               # a first visit to the published site over a throttled line (slow, normal, none)
 bun run perf:visit --line normal --again     # and the visit after it
+bun run perf:visit --language sv             # in a Swedish browser
 ```
 
 The moments are marks in `src/app/perf.ts` (`mark`; `studio.perf.read().marks`): scripts read, editor ready, house file here, build asked for, house read, panels drawn, built, model shown. The throttled line is a server that sends slowly (`tools/perf-visit.ts`), so what the service worker fetches is slowed and counted too.
@@ -283,7 +284,8 @@ The moments are marks in `src/app/perf.ts` (`mark`; `studio.perf.read().marks`):
 | 3 | The worker is started with the editor. | `model.ts` `warm` |
 | 4 | One answer is shared for 5 s. The agent panel still asks for itself. | `hosted.ts` |
 | 5 | The part of the publishing code that the editor needs is a file without the hash. The Live view's code is fetched when a Live view is opened. | `publish-compare.ts`, `render-viewer.ts` |
-| 6 | On a first visit the service worker is registered when the house is on the screen, or 20 s after the page has loaded. See [offline-site.md](offline-site.md). | `pwa.ts` |
+| – | The Swedish texts are a file of their own (#910), see below. | `lang/pack.ts`, `start.ts`, `first-scripts.ts` |
+| 6 | On a first visit the service worker is registered when the house is on the screen, or 20 s after the page has loaded. See [offline-site.md](offline-site.md). | `site-app.ts` |
 
 **Numbers.** Milliseconds from asking for the page to the house on the screen, `bun run perf <house> --open`, before (ba0aba872) and after, the quickest of three runs taken in turns, load average 4 to 7. The scripts are not minified here.
 
@@ -308,11 +310,29 @@ A first visit to the published site with examples/small-villa, one run on the sl
 | Scripts before the first picture | 6 files, 6.82 MB (2.28 MB compressed) | 6 files, 5.90 MB (2.00 MB compressed) |
 | The next visit, normal line: house | 0.73 s | 0.55 s |
 
-**The guard.** All of it counts, nothing is timed. `bun run test:perf-guard`: opening builds a house once, the build is asked for before the panels are drawn, the panel is drawn at most three times, at most 12 requests, nothing asked for twice. `bun run test:offline`: at most 65 requests before the house of a first visit is there, and none of them for what is only kept for later. `test/offline-site.test.ts`: the scripts before the first picture are at most 7 files and 2.25 MiB compressed (2.2 until round 31; #910 is to bring it down). `test/open-work.test.ts`: the files asked for ahead are those the build reads.
+**The Swedish texts (#910).** `src/app/lang/sv.ts` is 605 kB, about 195 kB compressed. It is a file of its own:
+
+- In English nobody fetches it before the house is on the screen. The first search typed in the editor (furniture, materials, the House tab's filter, Ctrl/⌘+K), Replace with, a drawing in Swedish and Share a view fetch it, because names are known in both languages. A search says "Searching…" until it is there, rather than finding nothing, and is then made again.
+- In Swedish it is asked for together with the editor's scripts: `first-scripts.ts` names both in `index.html` after a build (the published site, `build:app`, Home Assistant's panel). Until the page is translated only its frame and the name show, so English is never shown first.
+- The service worker keeps it on the first visit with the rest of the editor, in either language, after the house is on the screen. So both languages, and search in both, work offline from the first visit.
+- When it cannot be fetched, the editor opens in English.
+
+A first visit with examples/small-villa, before (0fa81a2c6) and after, the middle of three runs each, load average 2 to 5. "Texts" is when the page can first be read; before, a Swedish visitor read English until the editor was there.
+
+| | Texts: before / after | Editor: before / after | House: before / after |
+|---|---|---|---|
+| English, slow line | 1.49 / 1.49 s | 12.40 / 11.31 s | 14.13 / 13.05 s |
+| Swedish, slow line | (English) / 5.77 s | 12.40 / 12.29 s | 14.15 / 14.03 s |
+| English, normal line | 0.19 / 0.19 s | 1.26 / 1.17 s | 1.82 / 1.75 s |
+| Swedish, normal line | (English) / 0.60 s | 1.26 / 1.24 s | 1.84 / 1.82 s |
+
+Before the house is there an English visitor fetches 2268 kB (2482 before), a Swedish one 2460 kB. The scripts before the first picture are 10 files, 1.99 MiB compressed. The measuring server speaks HTTP/1.1, where Chrome has six connections: the Swedish texts wait for a free one there (asked for at 1.49 s on the slow line, the others at 0.2 s). HTTP/2 has no such limit; that was not measured.
+
+**The guard.** All of it counts, nothing is timed. `bun run test:perf-guard`: opening builds a house once, the build is asked for before the panels are drawn, the panel is drawn at most three times, at most 12 requests, nothing asked for twice. `bun run test:offline`: at most 65 requests before the house of a first visit is there, and none of them for what is only kept for later. `test/offline-site.test.ts`: the scripts before the first picture are at most 10 files and 2.1 MiB compressed (1.99 now), and none of them holds the Swedish texts. `test/open-work.test.ts`: the files asked for ahead are those the build reads.
 
 **Left.**
 
-- The Swedish texts (489 kB of the scripts, before compression) are fetched by everyone, because search and the names of materials and models use them in both languages. Leaving them out for English would change what search finds.
+- What else only a click needs, but is imported by code that is not: the piece editor (17 kB before compression), importing heights (11), the maps for aligning and placing (46), the feasibility layouts (26), sections (25), Render · Live and automations (43 and more). Each needs its opening made to wait for the file. The house schema (125) is read by every check of a house.
 - With `?view=plan` the plan waits for the model, because its framing comes from the built house. Drawn earlier, it could jump when the model arrives.
 - The page holds still for about 0.2 s when the first 3D picture is drawn: the graphics programs are compiled then.
 - Over a slow line nearly all the wait is the main script. Splitting it further is the only thing left that would help much there.

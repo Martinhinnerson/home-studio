@@ -5,7 +5,7 @@
 import type { SheetLang, SheetLanguage } from '../export/sheet-words.ts';
 import { MODEL_NAMES } from './model-names.ts';
 import { SHEET_LANGS } from '../export/sheet-words.ts';
-import { words as SV } from './lang/sv.ts';
+import { words as SV } from '#swedish';
 
 /** A thing's name in `lang`: 'Shower' is 'Dusch', the model `bedDouble` a 'Double bed'. The user's own names come
  *  back as they are. */

@@ -9,7 +9,9 @@
 // Output: per floor a grid of the best level (dBm), per room the best/worst/mean and weak share, and for Zigbee
 // and Thread the mesh: each router's hop path to the coordinator or border router and each end device's parent.
 import { lenRaw } from './display-units.ts';
-import type { Floor, House, Item, P2, Wall } from './spec.ts';
+import { doorTransom, lookupStyle } from '../geom/opening-styles.ts';
+import { sideLightSpans } from '../geom/plan-walls.ts';
+import type { Floor, House, Item, Opening, P2, Wall } from './spec.ts';
 import { inQuad, inRoom, wallPieces } from './coverage.ts';
 import {
   ATTENUATION, BANDS, FREQ_MHZ, RADIO_DEFAULTS, bandOf, classOfWord, isMesh, scaled, strength,
@@ -151,6 +153,13 @@ export class RadioModel {
     for (const s of this.stacks.values()) s.sort((a, b) => a.floor.z - b.floor.z);
   }
 
+  /** In the glass beside a door's leaf (#883), under its transom: as a window, not as the door (#912). */
+  private sideLight(op: Opening, u: number, z: number, head: number): boolean {
+    if (!op.side_lights || !sideLightSpans(op).some(([a, b]) => u >= a && u <= b)) return false;
+    const tr = doorTransom(op.style ? lookupStyle(op.style, this.house.openingStyles) : undefined, head);
+    return !tr || z <= head - tr.height - tr.bar;
+  }
+
   /** The walls of one floor crossed by p..q, the path's height going from zp to zq along it. */
   private wallsOn(g: FloorGeo, p: P2, q: P2, zp: number, zq: number, band: Band, out: Crossing[]): number {
     let sum = 0;
@@ -164,7 +173,7 @@ export class RadioModel {
       if (op) {
         const sill = op.kind === 'window' ? op.sill ?? g.floor.sill : 0, head = op.head ?? (op.kind === 'window' ? g.floor.head : g.floor.door_height);
         if (zLocal >= sill - 1e-6 && zLocal <= head + 1e-6) {
-          cls = op.kind === 'window' ? 'glass' : op.kind === 'door' ? 'door' : 'open';
+          cls = op.kind === 'window' || this.sideLight(op, u, zLocal, head) ? 'glass' : op.kind === 'door' ? 'door' : 'open';
           const table = { ...ATTENUATION, ...(this.settings.materials ?? {}) };
           db = table[cls][band]; what = `${l.w.src} ${op.kind}`;
         }
@@ -423,7 +432,7 @@ export function radioCoverage(house: House, opts: RadioOptions = {}): RadioRepor
     `an estimate: log-distance path loss (free space to ${lenRaw(1)}, then exponent ${model.exponent}) plus a loss per wall, window, door and floor slab on the straight line; no reflections, furniture or people`,
     `cells of ${lenRaw(cell)} in every room, sampled ${lenRaw(height)} above the floor; the best source wins`,
     'wall loss from the wall\'s own radio:, else its layers or construction (the heat-loss keys), its façade or material, else 7 dB at 2.4 GHz for an outer wall and 3 dB for an inner one' + (nAssumed ? ` (${nAssumed} of ${walls.length} walls by default)` : ''),
-    'doors count as closed wooden doors, open passages as nothing, windows as plain glass between sill and head; slabs as a timber floor unless the build-up has concrete',
+    'doors count as closed wooden doors (the glass beside one as a window), open passages as nothing, windows as plain glass between sill and head; slabs as a timber floor unless the build-up has concrete',
     'Zigbee and Thread are 2.4 GHz; a mesh link is the weaker of its two directions; mains devices route and battery ones are end devices unless role: says otherwise (power guessed from the entity: sensors are battery)',
     `defaults: Wi-Fi ${RADIO_DEFAULTS.tx.wifi24} dBm, Zigbee/Thread ${RADIO_DEFAULTS.tx.zigbee} dBm; weak under ${RADIO_DEFAULTS.weak.wifi24} dBm (Wi-Fi) and ${RADIO_DEFAULTS.weak.zigbee} dBm (mesh); an access point hangs ${lenRaw(RADIO_DEFAULTS.apHeight)} up, other radios ${lenRaw(RADIO_DEFAULTS.deviceHeight)}, unless z: is given`,
     'buildings apart and the garden: each end\'s own floor walls, no slabs',

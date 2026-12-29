@@ -511,6 +511,16 @@ class FloorBuilder {
     m.surface(verts, faces.map((f) => [...f].reverse()), this.M.get('ceiling'));
   }
 
+  /** The wall's openings as the building data lists them, with the heights of those that have their own (#911). */
+  bimOps(w: W): Pick<BimWall, 'ops' | 'op_heights'> {
+    const ops = this.ops(w), heights = ops.map((o): [number, number] | null => {
+      const usual = o.kind === 'window' ? [this.SILL, this.HEAD] : [0, o.kind === 'door' ? this.HEAD : this.FULL];
+      const own: [number, number] = [round(o.kind === 'door' ? 0 : o.sill ?? usual[0]!, 4), round(o.kind === 'open' && !o.shape ? this.openHead(o) : o.head ?? usual[1]!, 4)];
+      return Math.abs(own[0] - usual[0]!) < 1e-6 && Math.abs(own[1] - usual[1]!) < 1e-6 ? null : own;
+    });
+    return { ops: ops.map((o) => [o.a, o.b, o.kind]), ...(heights.some(Boolean) ? { op_heights: heights } : {}) };
+  }
+
   /** The wall's openings. clip: under a sloping ceiling a window ends 5 cm below it, and one that
    *  no longer fits (under 30 cm) is left out. */
   /** Where a rectangular open passage ends above: its own head, else the ceiling (#541). */
@@ -648,7 +658,7 @@ class FloorBuilder {
     this.bim.walls.push({ rect: w.rect, horiz, mat: m.name, kind: 'wall',
                           ...(hasFinish ? { finish: { ...w.finish } as Record<string, string> } : {}),
                           ...bandsOut(w),
-                          ops: this.ops(w).map((o) => [o.a, o.b, o.kind]), src: w.src,
+                          ...this.bimOps(w), src: w.src,
                           ...(w.height !== undefined ? { height: w.height } : {}),
                           ...(w.line ? { line: w.line } : {}) });
 
@@ -818,7 +828,7 @@ class FloorBuilder {
                  round(Math.max(...pts.map((p) => p[0])), 4), round(Math.max(...pts.map((p) => p[1])), 4)] as BimWall['rect'];
     this.bim.walls.push({ rect: box, horiz: true, mat: m.name, kind: 'wall', angle: ang, origin: [ox, oy], length: w.length!, thickness: t,
                           ...(arc ? { arc: { ...arc, centre: [arc.centre[0], arc.centre[1]] as [number, number] } } : {}),
-                          ops: this.ops(w).map((o) => [o.a, o.b, o.kind]), src: w.src, ...bandsOut(w), ...(w.height !== undefined ? { height: w.height } : {}) });
+                          ...this.bimOps(w), src: w.src, ...bandsOut(w), ...(w.height !== undefined ? { height: w.height } : {}) });
   }
 
   /** The wall's finish (house file `finish:`, per side): the faces of this wall that lie in that
@@ -935,7 +945,7 @@ class FloorBuilder {
     const sk = horiz ? [cLo, v0, cHi, v1] : [v0, cLo, v1, cHi];
     const plinth = this.M.get(w.plinth || 'plinth');      // its own plinth's material
     this.bim.walls.push({ rect: sk.map((v) => round(v, 4)) as BimWall['rect'], horiz, mat: mf.name, kind: 'skin', side,
-                          ops: this.ops(w).map((o) => [o.a, o.b, o.kind]), z0: round(zBot, 3), z1: TOP,
+                          ...this.bimOps(w), z0: round(zBot, 3), z1: TOP,
                           plinth: plinth.name, open_top: this.HEAD, src: w.src });
     // a hair into the wall behind it: side by side they left cracks, dashed lines along the cut faces
     const [i0, i1] = side === 'n' || side === 'e' ? [v0 - OVERLAP, v1] : [v0, v1 + OVERLAP];

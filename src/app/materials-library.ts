@@ -13,6 +13,7 @@ import { materialPlaces, placeList, replaceDialog, selectionAt } from './materia
 import { PATTERN_DEFS, patternCanvas, patternDef, patternFor } from './patterns.ts';
 import type { Doc } from './edits.ts';
 import type { Editor, Selection } from './editor.ts';
+import { swedishComing } from './lang/pack.ts';
 import { hasWord, searchMenu, type Field, type MenuItem, type Refusal } from './controls.ts';
 import { icon } from './icons.ts';
 import { applyCommands, type EditCommand } from './commands.ts';
@@ -115,6 +116,7 @@ export function materialField(ed: Editor, o: MaterialFieldOptions): Field {
   const field = searchMenu({
     ...o,
     named: true,
+    coming: swedishComing,
     items: () => materialItems(ed.raw?.materials ?? {}),
     check: (typed) => (!typed || /^#[0-9a-f]{6}$/i.test(typed) ? '' : t('No material "{name}": pick one or type #rrggbb', { name: typed })),
   });
@@ -367,10 +369,11 @@ export function materialsLibrary(ed: Editor, arm: (id: string) => void, armed: (
     hideHover();
     query = search.value;
     results.replaceChildren();
+    const waits = !!query.trim() && swedishComing(results, () => { if (results.isConnected) update(); });
     const found = searchMaterials(all, query).filter(e => (category === 'All' || (category === 'paint' ? !!e.paint : e.category === category))
       && (usedOnly ? e.used : e.category || e.favourite));
     const gone = !query.trim() && category === 'All' && !usedOnly ? missingFavourites(ed.raw) : [];
-    if (!found.length && !gone.length) { results.append(el('p', 'muted', t('No matching materials'))); return; }
+    if (!found.length && !gone.length) { results.append(el('p', 'muted', waits ? t('Searching…') : t('No matching materials'))); return; }
     const starredHere = found.filter(e => e.favourite);
     if (starredHere.length + gone.length) {
       const g = grid(starredHere);

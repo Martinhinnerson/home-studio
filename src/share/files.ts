@@ -2,7 +2,7 @@
 // Both open from disk: only classic scripts, the model carried as text, nothing fetched but the page's own memory.
 // No DOM, no node.
 import { sha256 } from '../core/sha256.ts';
-import { words as SV } from '../app/lang/sv.ts';
+import { words as SV } from '#swedish';
 import { SHARE_LEFT_OUT, SHARE_WORDS } from '../app/share-words.ts';
 import type { ShareModel } from './model.ts';
 

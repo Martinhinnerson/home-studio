@@ -8,6 +8,7 @@ import { CATALOGUE, LIBRARY_MODELS, placeable, searchCatalogue, searchLibraryMod
 import { canPickModel, pickModel } from './own-model-ui.ts';
 import { thumbUrl } from './thumbs.ts';
 import { GARDEN_THINGS, gardenThing, searchGarden } from './garden-things.ts';
+import { swedishComing } from './lang/pack.ts';
 import { modelName, modelWords } from './model-names.ts';
 import { icon } from './icons.ts';
 import { t } from './i18n.ts';
@@ -322,6 +323,8 @@ export function furnitureLibrary(place: PlaceItem, raw?: any, replaces = false, 
     hidePreview();
     query = search.value;
     results.replaceChildren();
+    // things are found by their Swedish names too, once those are here (#910)
+    const waits = !!query.trim() && swedishComing(results, () => { if (results.isConnected) update(); });
     const found: Entry[] = [...(garden ? searchGarden(query, t) : []), ...searchCatalogue(query)].filter(e => category === 'All' || e.category === category);
     const words = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
     const own = category !== 'All' ? [] : houseModels(raw).filter(m => words.every(w => `${m.name} ${m.type} ${modelWords(m.model)}`.toLowerCase().includes(w)));
@@ -359,7 +362,7 @@ export function furnitureLibrary(place: PlaceItem, raw?: any, replaces = false, 
       results.append(head(t('My furniture · {n}', { n: mine.length })), g);
     }
     if (!site && !found.length && category === 'All' && query.trim() && searchGarden(query, t).length) results.append(el('p', 'muted garden-elsewhere', t('Trees and garden things are placed at Whole plot.')));
-    if (!found.length && !own.length && !libFound.length && !mine.length && !pins.length) { if (!results.childElementCount) results.append(el('p', 'muted', t('No matching items'))); return; }
+    if (!found.length && !own.length && !libFound.length && !mine.length && !pins.length) { if (!results.childElementCount) results.append(el('p', 'muted', waits ? t('Searching…') : t('No matching items'))); return; }
     if (own.length) results.append(head(t('This house · {n}', { n: own.length }), t('own models')), ownGrid());
     if (query.trim() || category !== 'All') {
       if (found.length) results.append(grid(found));

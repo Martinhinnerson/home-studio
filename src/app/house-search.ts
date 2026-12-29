@@ -13,7 +13,7 @@ import { fold, wordScore } from './command-search.ts';
 import { builtInName, searchWords } from './material-names.ts';
 import { msg, t } from './i18n.ts';
 import { itemWord } from './words.ts';
-import { words as SV } from './lang/sv.ts';
+import { words as SV } from '#swedish';
 
 export const GROUPS = {
   rooms: msg('Rooms'), things: msg('Things'), openings: msg('Doors and windows'), building: msg('Roofs and stairs'),

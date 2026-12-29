@@ -13,6 +13,7 @@ import { roomsToIsolate } from './room-isolation.ts';
 import { isolateRoom } from './room-view.ts';
 import { elementName, floorName, haStates, hiddenRef, placeOf, roomName, setHooks, showEntry, showMany, usesStates, type FindHooks } from './find-select.ts';
 import { haEntities } from './ha-data.ts';
+import { haveSwedish, swedishComing } from './lang/pack.ts';
 import { buildIndex, grouped, GROUPS, search, type Found, type GroupKey, type Index } from './house-search.ts';
 import { docHouse } from './tool-roof.ts';
 import type { Kind } from './command-places.ts';
@@ -67,7 +68,7 @@ class FindBox {
   private status!: HTMLElement;
   private full = new Set<GroupKey>();        // groups shown in full
   private matched = false;                   // the phrase itself found something
-  private kept = new WeakMap<House, { els: Element[]; index?: Index }>();     // per version of the house
+  private kept = new WeakMap<House, { els: Element[]; index?: Index; swedish?: boolean }>();     // per version of the house
   private haAsked = false;
   private haNames = new Map<string, string>();
   commands: CommandSource | null = null;
@@ -234,6 +235,9 @@ class FindBox {
     this.kept.set(house, kept);
     const els = kept.els;
     this.askHa();
+    // things are found by their Swedish names too, once those are here (#910)
+    const waits = swedishComing(this, () => { if (this.box && document.activeElement === this.input) this.run(); });
+    if (kept.swedish !== haveSwedish()) { kept.index = undefined; kept.swedish = haveSwedish(); }
     const index = kept.index ??= buildIndex(house, this.ed.raw, els, this.haNames);
     // #345: "isolate kitchen", or a room's name: show only that room
     const rooms = roomsToIsolate(text, house.floors.flatMap((f) => f.rooms.map((r) => ({ src: r.src, name: String(r.name || r.key), floor: f.name }))));
@@ -253,10 +257,10 @@ class FindBox {
     if (words.length && (!understoodIt || (open.length && !chips.length))) return actions + this.list(words);
     if (chips.length) this.out.append(h('div', { class: 'find-chips' }, h('span', {}, t('Understood as:')), ...chips.map((c) => h('span', { class: 'find-chip' }, c))));
     // a command's name is no failed search
-    if (!chips.length && !asks) { if (!actions) this.note(t('Nothing in that was understood. Try a kind of thing, a room or a floor.'), 'find-note find-none'); return actions; }
+    if (!chips.length && !asks) { if (!actions) this.note(waits ? t('Searching…') : t('Nothing in that was understood. Try a kind of thing, a room or a floor.'), 'find-note find-none'); return actions; }
     for (const x of open) this.question(x.q, x.ask, els);
     if (unread) {
-      this.note(t('Not understood: {words}', { words: parsed.unknown.join(', ') }), 'find-note find-none');
+      this.note(waits ? t('Searching…') : t('Not understood: {words}', { words: parsed.unknown.join(', ') }), 'find-note find-none');
       if (chips.length && !open.length) this.out.append(this.button(t('Search without those words'), () => { this.skipUnknown = true; this.run(); this.input.focus(); }, { id: 'find-skip' }));
       return actions;
     }

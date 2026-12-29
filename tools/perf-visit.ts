@@ -4,6 +4,7 @@
 // editor and the house were there, and what had been fetched by then: files, bytes over the line, and what came twice.
 // The line is held here and not by Chrome, whose own throttling leaves the service worker's fetches out.
 // Options: --example <name> (default small-villa; `none`: the start page), --app <checkout> (another commit's site),
+// --language <en|sv> (the browser's, default en),
 // --runs <n> (default 1; the one whose house was there first is shown), --again (the second visit too), --json <file>.
 // Counts and bytes can be compared from run to run; times only between runs of the same minutes. Never from a sandboxed shell.
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -19,7 +20,7 @@ const flag = (name: string) => { const i = args.indexOf('--' + name); if (i >= 0
 export const LINES = { slow: { bits: 1.6e6, wait: 150 }, normal: { bits: 20e6, wait: 40 }, none: { bits: Infinity, wait: 0 } };
 const lineName = (opt('line') ?? 'slow') as keyof typeof LINES, line = LINES[lineName];
 if (!line) { console.error(`--line is one of ${Object.keys(LINES).join(', ')}`); process.exit(2); }
-const example = opt('example') ?? 'small-villa', runs = Number(opt('runs') ?? 1), again = flag('again'), jsonOut = opt('json');
+const example = opt('example') ?? 'small-villa', runs = Number(opt('runs') ?? 1), again = flag('again'), jsonOut = opt('json'), language = opt('language') ?? 'en';
 const app = resolve(opt('app') ?? join(import.meta.dir, '..'));
 deadline(Number(process.env.TEST_DEADLINE_MS ?? 280000));
 stepTimeout(120000);
@@ -68,6 +69,7 @@ const WATCH = () => {
   const look = () => {
     const now = performance.now(), ed = w.studio?.ed;
     if (document.querySelector('#toolbar')) seen.page ??= now;
+    if (document.querySelector('#toolbar') && getComputedStyle(document.body).visibility !== 'hidden' && [...document.styleSheets].length) seen.texts ??= now;      // to be read, in Swedish when that is the language (#910)
     if (ed) seen.editor ??= now;
     if (ed?.lastBuild && ed.vp.model.children.length) seen.house ??= now;
     requestAnimationFrame(look);
@@ -80,7 +82,7 @@ const url = `http://127.0.0.1:${server.port}${BASE}${example === 'none' ? '' : `
 const visits: Record<string, Visit[]> = { first: [], ...(again ? { second: [] } : {}) };
 try {
   for (let run = 0; run < runs; run++) {
-    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'en' });
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: language });
     for (const kind of Object.keys(visits)) {
       const page = await ctx.newPage();
       page.on('pageerror', (e) => console.error('page error:', e.message));
@@ -100,7 +102,7 @@ try {
 } finally { await browser.close(); server.stop(true); }
 
 const kb = (n: number) => `${Math.round(n / 1024)} kB`;
-console.log(`line: ${lineName}${line.bits < Infinity ? ` (${line.bits / 1e6} Mbit/s, ${line.wait} ms)` : ''}, ${example === 'none' ? 'the start page' : `examples/${example}`}, load average ${loadavg().map((x) => x.toFixed(1)).join(' ')}`);
+console.log(`line: ${lineName}${line.bits < Infinity ? ` (${line.bits / 1e6} Mbit/s, ${line.wait} ms)` : ''}, ${example === 'none' ? 'the start page' : `examples/${example}`}, ${language}, load average ${loadavg().map((x) => x.toFixed(1)).join(' ')}`);
 for (const [kind, all] of Object.entries(visits)) {
   const last = (v: Visit) => v.seen.house ?? v.seen.editor!;
   const v = all.sort((a, b) => last(a) - last(b))[0]!, by = last(v);

@@ -173,13 +173,12 @@ import { adoptFiles } from './kept.ts';
 import { mountTabHouse } from './tab-house.ts';
 import { startFromPlan } from './start-plan.ts';
 import { examplePicture, rememberExamplePicture } from './start-examples.ts';
-import { lang, t, chooseLanguage, reloadKeeping, translatePage, type Lang } from './i18n.ts';
+import { lang, t, chooseLanguage, reloadKeeping, type Lang } from './i18n.ts';
 import { keepHidden } from './house-parts-ui.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
 
 perf.mark('scripts read');
-translatePage();
 mountIcons();
 const languageChoice = $<HTMLSelectElement>('#language-choice');
 languageChoice.value = lang;
