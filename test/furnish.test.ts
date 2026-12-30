@@ -185,7 +185,7 @@ test('the command: a dry run, a write that needs the revision, and an alternativ
     expect(await runStyle([...base, '--alt', 'Cosy', '--layout', '2'])).toBe(0);
     expect(loadHouse(readFileSync(file, 'utf8')).house.floors[0]!.furniture).toEqual([]);
     writeFileSync(file, source);
-    expect(readFileSync(join(dir, 'house.alts/cosy.yaml'), 'utf8')).toContain('lib:');
+    expect(readFileSync(join(dir, 'house.alts/Cosy.yaml'), 'utf8')).toContain('lib:');
     expect(await runStyle([...base, '--write', '--expect', rev])).toBe(0);
     const text = readFileSync(file, 'utf8');
     expect(text).toContain('# a made-up flat');

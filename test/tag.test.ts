@@ -16,6 +16,7 @@ const pass: CheckReport = { ok: true, failed: [], unsteady: [], ran: 3, remember
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'hs-tag-test-')); repo = join(dir, 'repo'); remote = join(dir, 'remote.git');
   git(dir, 'init', '-q', '--bare', remote); git(dir, 'init', '-q', '-b', 'main', 'repo'); git(repo, 'remote', 'add', 'origin', remote);
+  git(repo, 'config', 'user.name', 't'); git(repo, 'config', 'user.email', 't@example.com');      // the tag command and land make their own commits; GitHub's computer has no name of its own
   writeFileSync(join(repo, 'package.json'), JSON.stringify({ name: 'made-up', version: '0.1.0' }));
   landing('a.txt', '1', 'The first thing');
 });
