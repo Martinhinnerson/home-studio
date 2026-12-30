@@ -14,7 +14,7 @@ export const MATERIAL_FIELDS = ['name', 'color', 'rough', 'metal', 'alpha', 'lik
 export const MATERIAL_COVERS = ['grass', 'leaf', 'roof', 'paved'];
 const ID = /^[a-z0-9][a-z0-9_]*$/;
 /** Keys whose text is a name or an identity, never a material reference. */
-const NOT_REFS = new Set(['name', 'id', 'uid', 'key', 'entity', 'label', 'area', 'src', 'text']);
+export const NOT_REFS = new Set(['name', 'id', 'uid', 'key', 'entity', 'label', 'area', 'src', 'text']);
 
 function unit(v: unknown, field: string): number {
   if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > 1) throw new OpError(`${field} is a number from 0 to 1`, field);

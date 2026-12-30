@@ -79,19 +79,6 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) 320px; min-height: 0
 #floors { max-height: 55%; overflow: auto; }
 #restore { z-index: 3; }
 #paint-options:not(:empty) { padding-bottom: 20px; margin-bottom: 16px; border-bottom: 1px solid var(--line); }
-#paint-options p { color: var(--muted); margin: 6px 0 14px; }
-.palettes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-bottom: 18px; }
-#panel .palettes fieldset { display: flex; padding: 0; margin: 0; border: 0; min-width: 0; }
-#panel .palettes legend { padding: 0 0 5px; color: var(--fg); }
-.palettes button { flex: 1; height: 40px; padding: 0; border: 0; border-radius: 0; }
-.palettes button:first-of-type { border-radius: 9px 0 0 9px; }
-.palettes button:last-child { border-radius: 0 9px 9px 0; }
-.palettes button[aria-pressed=true], .palettes button:hover, .palettes button:focus-visible {
-  position: relative; outline: 2px solid var(--btn-on); outline-offset: 2px; box-shadow: 0 0 0 2px white;
-}
-.paint-input { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
-#paint-mat { flex: 1; }
-#paint-color { height: 32px; width: 42px; cursor: pointer; }
 
 .room-list, .room-details { display: grid; gap: 4px; margin: 14px 0; }
 .room-list h4 { margin: 0 0 4px; }
@@ -730,10 +717,6 @@ details.adv .path { font-size: 12px; }
 #panel .op-presets .seg.presets button { white-space: nowrap; background: var(--btn); padding: 3px 9px; border-radius: 12px; }
 #panel .op-presets .seg.presets button.on { background: var(--btn-on); color: #fff; box-shadow: none; }
 
-#panel .palettes .paint-recent { grid-column: 1 / -1; display: block; }
-#panel .palettes .paint-recent[hidden] { display: none; }
-.paint-recent div { display: flex; }
-#paint-mat[aria-invalid=true] { border-color: #ae394b; }
 
 /* Render (#79): the draft in the shared viewer, with the simulated states panel on the right of the stage */
 #views .views-rule { width: 1px; align-self: stretch; background: var(--line); margin: 4px 3px; }

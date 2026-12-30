@@ -136,6 +136,7 @@ export function selectGroups(p: Pick<Proposal, 'groups'>, chosen?: readonly stri
 const REF_FIELDS = ['id', 'wall', 'opening', 'room', 'sensor', 'stair', 'roof', 'dormer', 'window', 'solar', 'balcony', 'block', 'chimney', 'feature', 'gate', 'building', 'ramp', 'point', 'line'] as const;
 /** The fields of an op that name an existing entry (not an alias, not the id of a new thing). */
 function refFields(c: Record<string, any>): string[] {
+  if (c.op === 'paint') return [];             // names things of any kind (#1004): it must have changed the same ones as before
   const op = String(c.op), makes = op.endsWith('.add') || op.startsWith('material.') || op === 'house.init';
   // `line` and `point` are also coordinates in some ops, so only text counts
   return REF_FIELDS.filter((f) => typeof c[f] === 'string' && !c[f].startsWith('@') && !(makes && (f === 'id' || f === 'building')));

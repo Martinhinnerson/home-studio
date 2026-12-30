@@ -24,6 +24,7 @@ import { revisionOf } from '../core/sha256.ts';
 import { plainRefusal } from './refusals.ts';
 import { groupPictures, type Pictures } from './proposal-pictures.ts';
 import { lang, msg, t, tn } from './i18n.ts';
+import { loadPaint, paintReady } from '#paint';
 
 // ---- revisions -------------------------------------------------------------------------------------------------
 
@@ -263,6 +264,8 @@ export function proposalCard(ed: Editor, proposal: Proposal, opts: CardOptions =
     recheckTimer = setTimeout(check, 120);
   };
   ed.on(listener);
+  // `paint` is fetched when it is needed (#1004): checked again once it is here
+  if (!paintReady() && proposal.groups.some((g) => g.ops.some((o) => o.op === 'paint'))) void loadPaint().then(() => { a = null; check(); }, () => { /* the card says so */ });
 
   const accept = () => {
     if (!stage?.ok || state === 'accepted' || state === 'rejected') return;

@@ -301,13 +301,18 @@ async function planPicking(browser: import('playwright-core').Browser, errors: s
     await click(6, 2, -(inner + 3), 0);
     assert.deepEqual(await page.evaluate(() => (window as any).studio.ed.raw.floors[0].walls[1].finish), { w: '#c8d6e5' }, 'paint the inner face from the plan');
     await ready();
+    // a door is itself, not the wall it is in (#997)
     await click(1.45, 0, 0, -2);
-    assert.deepEqual(await page.evaluate(() => (window as any).studio.ed.raw.floors[0].walls[0].finish), { n: '#c8d6e5' }, 'painting over a door affects the continuous wall face');
+    await page.waitForFunction(() => (window as any).studio.ed.raw.floors[0].walls[0].openings[0].door?.material === '#c8d6e5');
+    assert.equal(await page.evaluate(() => (window as any).studio.ed.raw.floors[0].walls[0].finish), undefined, 'the wall round a painted door is left');
+    await ready();
+    await click(4.5, 0, 0, -2);
+    assert.deepEqual(await page.evaluate(() => (window as any).studio.ed.raw.floors[0].walls[0].finish), { n: '#c8d6e5' }, 'beside a door the part goes past it');
     await ready();
     await click(3, 2);
-    assert.equal(await page.evaluate(() => (window as any).studio.ed.raw.floors[0].furniture[0].material), '#c8d6e5');
+    await page.waitForFunction(() => (window as any).studio.ed.raw.floors[0].furniture[0].material === '#c8d6e5');
     await page.screenshot({ path: join(tmpdir(), 'plan-picking.png') });
-    for (let i = 0; i < 5; i++) { await page.click('#undo'); }
+    for (let i = 0; i < 6; i++) { await page.click('#undo'); }
     await ready();
     assert.equal(await file(), initial);
     // P05/G06: the vector drawing and the grid/overlay camera agree at every zoom, and the wheel
@@ -621,7 +626,7 @@ async function menuKeys(browser: import('playwright-core').Browser, errors: stri
     });
     await ready();
     assert.equal(await page.locator('.f input[placeholder="Wall"]').count(), 1);
-    assert.deepEqual(await page.locator('.f input[type=color]').evaluateAll(els => els.map(el => (el as HTMLInputElement).value)), ['#f1ede6','#e6e2da']);
+    assert.deepEqual(await page.locator('.f input[type=color]').evaluateAll(els => els.map(el => (el as HTMLInputElement).value)), ['#f1ede6','#e6e2da','#5b6066']);      // the façade, the inside and the plinth (#999)
     assert(await page.locator('input[placeholder="next floor"]').evaluate(el => el.clientWidth >= 90));
     assert.deepEqual(errors, []);
     console.log('Menu keys and element inspector passed');

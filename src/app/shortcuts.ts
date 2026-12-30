@@ -42,7 +42,7 @@ export const SHORTCUTS: Shortcut[] = [
   { id: 'furniture', group: 'Tools', label: t('Furniture (opens the library)'), show: '[I]', key: 'i', shift: false },
   { id: 'tool:devices', group: 'Tools', label: t('Devices'), show: '[B]', key: 'b' },
   { id: 'tool:roof', group: 'Tools', label: t('Roof'), show: '[K]', key: 'k' },
-  { id: 'tool:paint', group: 'Tools', label: t('Paint · pick a material · whole wall line'), show: '[P]', key: 'p', extra: t('[Shift]-click · [Alt]-click') },
+  { id: 'tool:paint', group: 'Tools', label: t('Paint · pick up a colour · one step wider'), show: '[P]', key: 'p', extra: t('[Shift]-click · [Alt]-click') },
   // #575: every letter is taken, so these have no key of their own; the sheet lets the user give them one
   { id: 'tool:dimension', group: 'Tools', label: t('Dimension'), show: '', assignable: true },
   { id: 'tool:underlay', group: 'Tools', label: t('Underlay image'), show: '', assignable: true },

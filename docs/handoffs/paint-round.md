@@ -1,0 +1,11 @@
+# Paint round: the join (claude-reach)
+- Branch paint-round, from round44-claude. Holds paint-claude-reach, -tool, -models and -picker, all finished; the paint code is claude-reach's now.
+- One list of parts: library/paint-parts.json, from each model.json by `bun run library:build` (tools/library/paint-parts.ts). library/models/paint.json is gone.
+- Wall units of a one-piece kitchen (#1000): `kitchenPart` in src/app/paint-target.ts, for the click and for the outline before it.
+- `keep_materials: painted` (#995): part keys that never showed leave the piece when the mark is written (`unseen` in paint-parts.ts).
+- Size: chat and measuring session by import(); schema, model list and picture list published without what the editor never reads (tools/site.ts). First visit 2.054 MB of 2.1; offline copy 9.345 MB of 9.38, the limit the garden round set.
+- With `keep_materials: false` a model that keeps its own colours is offered its roles, not its `paint` keys (paint-parts.ts); test/paint-parts.test.ts tries every offered part of every type and model.
+- `plant` (#1014, #995): on a tree, bush, hedge, flowerbed or planter it says which plant it is and is never a colour (`notPaint` in src/geom/furniture.ts); elsewhere it is the colour of a model's leaves.
+- Skirting and casings are drawn in the wall’s own object: Paint tells them by the material that was hit (`mat` of `Viewport.pick`, `pick` in tool-paint.ts). Before, a click there painted the wall and never asked (#1009).
+- A blind or curtain hangs on its wall: `coveringAt` in src/app/edits.ts finds its window, also for one drawn back beside it. Before, Paint said it could not be painted.
+- paint-everything passes from start to end. Main 172160eb7 is merged; every browser suite this round touches has been run on the join.

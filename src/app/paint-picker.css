@@ -1,0 +1,106 @@
+/* The Paint tool's panel (#1003, paint-picker.ts): squares, and the folded lines under them. */
+.paint-picker { min-width: 0; }
+.paint-picker .pk-line { margin: 0 0 10px; color: var(--muted); font-size: 12px; }
+.pk-now { display: flex; align-items: center; gap: 10px; }
+.pk-well { position: relative; flex: none; width: 48px; height: 48px; border-radius: 12px; cursor: pointer; }
+.pk-well i { display: block; height: 100%; border-radius: inherit; box-shadow: inset 0 0 0 1px #00000026; }
+.pk-well svg { position: absolute; right: -4px; bottom: -4px; width: 18px; height: 18px; padding: 2px; box-sizing: border-box; border: 1px solid var(--line); border-radius: 50%; background: var(--panel); fill: none; stroke: var(--fg); stroke-width: 1.4; stroke-linejoin: round; }
+.pk-well #paint-color { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.pk-name { flex: 1; min-width: 0; }
+.pk-name :is(b, span) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pk-name b { font-size: 14px; }
+.pk-name span { color: var(--muted); font-size: 12px; }
+.pk-second:not([hidden]) { flex: none; display: flex; align-items: center; gap: 6px; }
+.pk-second #paint-swap { display: flex; align-items: center; gap: 6px; padding: 3px 7px 3px 4px; white-space: nowrap; }
+#paint-swap i { flex: none; width: 24px; height: 24px; border-radius: 6px; box-shadow: inset 0 0 0 1px #00000026; }
+/* the original: white with a red line across, whatever the theme */
+.paint-picker .pk-own { background: linear-gradient(to top right, #fff calc(50% - 1.5px), #c0392b calc(50% - 1px), #c0392b calc(50% + 1px), #fff calc(50% + 1.5px)) !important; }
+.pk-reach:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
+#panel .pk-far { display: flex; flex: 1 1 auto; flex-wrap: nowrap; }
+#panel .pk-far button { flex: 1 1 auto; padding: 3px 5px; white-space: nowrap; }
+#panel .pk-far button.on { background: var(--btn-on); color: #fff; }
+#panel .pk-on:not([hidden]) { background: var(--btn-on); border-color: var(--btn-on); color: #fff; padding: 3px 9px; white-space: nowrap; }
+#panel .pk-way { display: block; width: 100%; margin-top: 6px; padding: 7px 10px; text-align: left; }
+#panel .pk-way small { display: block; color: var(--muted); font-size: 12px; }
+#panel .pk-way[aria-pressed=true] { background: var(--btn-on); border-color: var(--btn-on); color: #fff; }
+#panel .pk-way[aria-pressed=true] small { color: inherit; }
+.pk-find { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.pk-find #paint-mat { min-height: 32px; }
+.pk-find #paint-sample { flex: none; }
+.pk-find #paint-sample[aria-pressed=true] { background: var(--btn-on); border-color: var(--btn-on); color: #fff; }
+.pk-group h4 { margin: 14px 0 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.pk-squares { display: flex; flex-wrap: wrap; gap: 6px; }
+#panel .pk-sq { flex: none; width: 31px; height: 31px; min-height: 0; padding: 0; border: 0; border-radius: 8px; box-shadow: inset 0 0 0 1px #00000026; }
+:root[data-theme=dark] :is(#panel .pk-sq, .pk-well i) { box-shadow: inset 0 0 0 1px #ffffff38; }
+#panel .pk-sq:hover { outline: 2px solid var(--line); outline-offset: 1px; }
+#panel .pk-sq[aria-pressed=true] { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+#panel .pk-sq:focus-visible, .pk-well:focus-within:has(:focus-visible) { outline: 3px solid var(--link); outline-offset: 2px; }
+#panel .pk-rest { padding: 0 8px; min-height: 31px; font-size: 12px; }
+.pk-original:not([hidden]) { display: contents; }
+.pk-fold > summary { cursor: pointer; padding: 6px 0; font-size: 13px; }
+.pk-fold > summary small { color: var(--muted); font-size: 12px; margin-left: 4px; }
+.pk-more + .pk-fold { margin-top: 12px; }
+.pk-fold > :not(summary) { margin: 4px 0 12px; }
+.pk-fold .palette-picker h4 { display: none; }
+.pk-sets { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; }
+.pk-sets h5 { margin: 0 0 4px; font-size: 12px; font-weight: 400; }
+.pk-strip { flex-wrap: nowrap; gap: 0; }
+#panel .pk-strip .pk-sq { flex: 1; width: auto; min-width: 0; height: 34px; border-radius: 0; }
+#panel .pk-strip .pk-sq:first-child { border-radius: 8px 0 0 8px; }
+#panel .pk-strip .pk-sq:last-child { border-radius: 0 8px 8px 0; }
+#panel .pk-strip .pk-sq:is(:hover, [aria-pressed=true], :focus-visible) { position: relative; z-index: 1; outline-offset: 1px; }
+
+/* On a phone (#1008; COMPACT_TOUCH in panel-layout.ts): a low sheet with the colour in use, one row of colours that
+   scrolls sideways and how far a click goes. More… gives the whole panel. Every target is 44 px. The page itself keeps
+   clear of the notch and the home indicator; only what is fixed to the window adds an inset here. */
+.pk-more { display: none; }
+@media (max-width: 820px) and (pointer: coarse), (pointer: coarse) and (max-height: 500px) and (orientation: landscape) {
+  #panel .pk-sq { width: 44px; height: 44px; border-radius: 10px; }
+  #panel .pk-strip .pk-sq { height: 44px; }
+  .pk-squares { gap: 8px; }
+  .pk-strip { gap: 0; }
+  #panel .pk-more:not([hidden]) { display: inline-flex; align-items: center; min-height: 44px; margin-top: 10px; }
+  #panel .paint-picker :is(#paint-sample, .pk-rest, .pk-far button, .pk-on, #paint-swap, .pk-fold > summary, #paint-mat) { min-height: 44px; }
+  .pk-fold > summary { line-height: 30px; }
+
+  .paint-picker.low { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+  .low :is(h3, .pk-line, .pk-find, .pk-fold, .pk-parts, h4, .pk-rest) { display: none; }
+  .low .pk-now, .low .pk-reach { grid-column: 1 / -1; margin: 0; }
+  .low .pk-reach { order: 1; flex-wrap: nowrap; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+  .low .pk-now #paint-sample { flex: none; }
+  .low #paint-sample[aria-pressed=true] { background: var(--btn-on); border-color: var(--btn-on); color: #fff; }
+  .low .pk-rows { display: flex; gap: 8px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; margin: -5px; padding: 5px; mask-image: linear-gradient(to right, #000 calc(100% - 18px), transparent); }
+  .low .pk-rows .pk-squares { flex-wrap: nowrap; }
+  .low .pk-recent:not([hidden]) + .pk-house { border-left: 1px solid var(--line); padding-left: 8px; }
+  #panel .low .pk-more { margin: 0; }
+  /* the sheet with only that in it: no tabs over it, nothing under it */
+  #panel:has(#paint-options:not([hidden]) > .low) #panel-head, #paint-options:has(> .low) ~ #properties { display: none; }
+  #paint-options:has(> .low) { padding: 0 !important; margin: 0 !important; border: 0 !important; }
+  #panel:has(#paint-options:not([hidden]) > .low) #panel-body { padding: 6px 12px 10px; }
+}
+/* upright, the lowest sheet still has its line of tabs */
+@media (max-width: 820px) and (pointer: coarse) {
+  main.sheet-low:not(.sheet-named) > #panel:has(#paint-options:not([hidden]) > .low) #panel-head { display: flex; }
+}
+/* held sideways: low in the corner at the right, its handle beside it, the drawing above it and the message over that */
+@media (pointer: coarse) and (max-height: 500px) and (orientation: landscape) {
+  main:not(#none) > #panel:has(#paint-options:not([hidden]) > .low) { top: auto; height: auto; max-height: 100%; border-top: 1px solid var(--line); border-radius: 14px 0 0 0; }
+  main.side-open:has(#paint-options:not([hidden]) > .low) > #side-handle { top: auto; bottom: 4px; }
+  /* with More… the panel is as high as the screen: the message is beside it */
+  body:has(main.side-open #paint-options:not([hidden]) > .paint-picker:not(.low)) #toast { left: calc(50vw + 54px - min(160px, 30vw)); max-width: calc(100vw - 124px - min(320px, 60vw)); }
+  body:has(main.side-open #paint-options:not([hidden]) > .low) #toast { top: calc(58px + env(safe-area-inset-top, 0px)); bottom: auto; }
+}
+
+/* what is under the pointer (#1005, paint-hover.ts) */
+.paint-tag { z-index: 2; pointer-events: none; padding: 4px 9px; border-radius: 8px; max-width: min(320px, 90%); overflow: hidden; text-overflow: ellipsis; }
+.paint-tag.no { white-space: normal; background: rgba(70,54,20,.94); }
+.paint-tag[hidden] { display: none; }
+.pk-parts:not([hidden]) { margin-top: 16px; }
+.pk-parts h4 { margin: 0 0 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.pk-parts b { font-size: 13px; }
+.pk-parts ul { list-style: none; margin: 6px 0 0; padding: 0; font-size: 12px; }
+.pk-parts li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 2px 8px; align-items: center; padding: 5px 8px; border-radius: 6px; }
+.pk-parts li.on { background: var(--btn); font-weight: 600; }
+.pk-part-now { display: flex; align-items: center; gap: 7px; min-width: 0; overflow-wrap: anywhere; }
+.pk-part-now i { flex: none; width: 18px; height: 18px; border-radius: 5px; background-size: cover; box-shadow: inset 0 0 0 1px #00000026; }
+.pk-part-to { grid-column: 2; color: var(--accent-text); }

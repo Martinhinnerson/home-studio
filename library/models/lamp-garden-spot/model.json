@@ -35,5 +35,10 @@
   "author": "home-studio",
   "generator": "import-glb.ts (tools/library)",
   "imported": true,
-  "triangles": 536
+  "triangles": 536,
+  "paint": {
+    "dark": [
+      "Sheet metal, black"
+    ]
+  }
 }

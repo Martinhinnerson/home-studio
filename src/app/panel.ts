@@ -51,6 +51,7 @@ import { unknownMaterialText } from '../core/ops/material.ts';
 import { furnitureLibrary, type PlaceItem } from './library.ts';
 import { aiReady } from './ai-task.ts';
 import { furnishButton, selectedRoom } from './ai-furnish.ts';
+import { colourRows, colourSection, warmColours, type ColourUi } from './panel-colours.ts';
 import { materialsLibrary, materialField } from './materials-library.ts';
 import { roomSummary } from './room-list.ts';
 import { countsAsSelect } from './panel-areas.ts';   // #882
@@ -205,6 +206,7 @@ export class Panel {
     ed.on((what) => { if (what !== 'status' && what !== 'model' && !(what === 'selection' && ed.settling)) ed.whenChanged(draw); });
     ed.on(what => {
       if (what !== 'model') return;
+      if (ed.ready) warmColours();
       if (ed.ready && this.el.querySelector('.err[data-build]')) return this.render();      // it builds after all: a missing file came (#813)
       // the sound estimates come from the built house, which is only now up to date (#325)
       if (this.tab !== 'house' && this.tab !== 'tree' && ed.selection && ['speaker', 'listening'].includes((ed.doc?.get(ed.selection.path) as any)?.kind)) return this.render();
@@ -303,7 +305,7 @@ export class Panel {
     if (several) this.el.append(...multiSections({
       ed, row: (l, ...c) => this.row(l, ...c), targets: (key) => this.targets(s, key), inheritNum: (...a) => this.inheritNum(...a),
       inheritMat: (...a) => this.inheritMat(...a), inheritSize: (x) => this.inheritSize(x), write: (...a) => this.write(...a),
-      mark: (...a) => this.markRow(...a), materialInput: (...a) => this.materialInput(...a), corners: (walls) => cornerWallRows(this.pieceUi(() => {}), walls) }));
+      mark: (...a) => this.markRow(...a), materialInput: (...a) => this.materialInput(...a), corners: (walls) => cornerWallRows(this.pieceUi(() => {}), walls), colours: (only) => colourRows(this.colourUi(), ed.selected, only) }));
     const friendly = several || (obj ? this.sections(s, obj) : false);
     const links = several ? null : linkSection(ed, s);   // #213: distances, stair alignment, wanted area
     if (links) this.el.append(inGroup(links, s.kind === 'room' ? 'geometry' : 'relationships'));
@@ -497,6 +499,7 @@ export class Panel {
       add(t('Finish|surface'),
         this.inheritMat(t('Inside'), 'material', this.targets(s, 'material')),
         v.outer && (this.inheritMat(t('Façade'), 'facade', this.targets(s, 'facade')) ?? this.row(t('Façade'), ...this.mat([...p, 'facade'], v.facade, 'house façade', ''))),
+        ...(v.outer ? colourRows(this.colourUi(), ed.selected, ['plinth']) : []),            // #999
         ...cornerWallRows(this.pieceUi(() => {}), [{ src: s.src, v }]),                    // #885
         ...faces.map(([side, m]) => this.row(SIDES[side] ?? side + ' face', ...this.mat([...p, 'finish', side], m as string))));
       if (ed.selected.length === 1) this.el.append(inGroup(bandSection(this.pieceUi(add), s, v, Number(v.top ?? docHouse(ed)?.floors[Number(p[1])]?.height ?? 2.5)), 'appearance'));   // #860
@@ -539,10 +542,11 @@ export class Panel {
       if (v.type === 'door') add(t('Home Assistant'), this.row(t('Sensor'), this.ha([...p, 'door', 'entity'], door?.entity, 'entity', 'binary_sensor')),
         this.row(t('Lock|door'), this.ha([...p, 'door', 'lock'], door?.lock, 'entity', 'lock')));
       windowWellSection(this.pieceUi(add), s, v);   // #890
+      if (v.type === 'door') this.colours(s);       // #999
       if ((v.type ?? 'window') === 'window') this.covering(p, v, add);
       return true;
     }
-    if (s.kind === 'stair') return stairSections({ ed, add, row: (l, ...c) => this.row(l, ...c), seg: (...a) => this.seg(...a) }, s);   // #733
+    if (s.kind === 'stair') { const read = stairSections({ ed, add, row: (l, ...c) => this.row(l, ...c), seg: (...a) => this.seg(...a) }, s); this.colours(s); return read; }   // #733, #999
     if (s.kind === 'void') return voidSections({ ed, add, row: (l, ...c) => this.row(l, ...c), seg: (...a) => this.seg(...a) }, s, v);
     if (/\.chimneys\[\d+\]$/.test(s.src ?? '')) return chimneySections({ ed, add, row: (l, ...c) => this.row(l, ...c), material: () => this.row(t('Material'), ...this.mat([...p, 'material'], v.material, 'chimney')) }, s);   // #859
     if (/\.blocks\[\d+\]$/.test(s.src ?? '')) return blockSections({ ed, add, row: (l, ...c) => this.row(l, ...c), material: () => this.row(t('Material'), ...this.mat([...p, 'material'], v.material, 'wall')) }, s, v);
@@ -584,6 +588,7 @@ export class Panel {
     }
     if (s.kind === 'item' && isFeaturePath(p)) {
       // a garden feature (site.features): panel-site.ts
+      if (v.type === 'deck' || v.type === 'terrace') this.colours(s);       // its top and sides (#999)
       return featureSections({ ed, add, row: (l, ...c) => this.row(l, ...c), num: (...a) => this.num(...a), text: (...a) => this.text(...a),
         mat: (...a) => this.mat(...a), seg: (...a) => this.seg(...a), set: (...a) => this.set(...a) }, s, v);
     }
@@ -602,14 +607,13 @@ export class Panel {
       const size = this.inheritSize(this.targets(s, 'size'));
       if (size) add(t('Size'), size);
       else if (Array.isArray(v.size)) add(t('Size'), this.row(t('W × D × H'), ...v.size.slice(0, 3).map((x: number, i: number) => this.num([...p, 'size', i], x, ['w', 'd', 'h'][i]))));
-      const options = typeOptions(v);
+      const options = typeOptions(v)?.filter(([, , kind]) => kind !== 'material');      // those are among the colours (#999)
       const units = () => unitsRows({ ed, count: () => this.row(t('Base units'), this.num([...p, 'units'], v.units, t('units'), 'default')),
         set: (x) => (x === null ? this.unset([...p, 'units']) : this.set([...p, 'units'], x)) }, v);   // #860
       if (options) add(t('Options'), ...options.map(([key, label, kind, extra]) => {
         const path = [...p, key];
         if (key === 'units') return units();
         if (kind === 'num') return this.row(label, this.num(path, v[key], String(extra ?? ''), 'default'));
-        if (kind === 'material') return this.row(label, ...this.mat(path, v[key], 'default'));
         if (kind === 'width') return this.row(label, this.seg(extra as [string, string][], String(v.size?.[0] ?? ''), k => this.set([...p, 'size'], [Number(k), ...(v.size ?? UNIT_SIZES.base_door).slice(1)])));
         if (kind === 'list') {                       // whole numbers, comma separated; empty removes the key
           return this.row(label, ...textField<number[]>({
@@ -625,7 +629,7 @@ export class Panel {
         const now = kind === 'bool' ? String(v[key] !== false && v[key] !== undefined && v[key] !== null) : String(v[key] ?? choices[0][0]);
         return this.row(label, this.seg(choices, now, k => this.set(path, kind === 'bool' ? k === 'true' : k)));
       }));
-      add(t('Look'), this.inheritMat(t('Material'), 'material', this.targets(s, 'material')) ?? this.row(t('Material'), ...this.mat([...p, 'material'], v.material, 'default')));
+      this.colours(s);                     // one row for each part that takes a colour (#999)
       if (!isDeviceSelection(s)) {
         const linked = this.ha([...p, 'entity'], v.entity, 'entity');
         linkPiece(ed, p, v, linked, linked.onchange as ((e: Event) => unknown) | null);
@@ -920,11 +924,19 @@ export class Panel {
     return els;
   }
 
+  private colourUi(): ColourUi {
+    return { ed: this.ed, row: (l, ...c) => this.row(l, ...c), material: this.pieceUi(() => {}).material, refused: (ok) => this.outcome(ok), again: () => this.render() };
+  }
+  private colours(s: Selection): void {
+    const sec = colourSection(this.colourUi(), [s]);
+    if (sec) this.el.append(sec);
+  }
+
   /** #797: the row and field builders a balcony's or canopy's sections use (panel-pieces.ts). */
   private pieceUi(add: PieceUi['add']): PieceUi {
     return { ed: this.ed, add, row: (l, ...c) => this.row(l, ...c), seg: (...a) => this.seg(...a),
       material: (value, placeholder, onSet) => {
-        const els = this.materialInput(value, (m) => { if ((m || null) !== (value || null)) onSet(m || null); });
+        const els = this.materialInput(value, (m) => { if ((m || null) !== (value || null)) return onSet(m || null); });
         const input = els[1].querySelector('input')!;
         input.placeholder = placeholder;
         if (!value) {               // what it is without one of its own, as mat() shows it

@@ -40,5 +40,16 @@
   "author": "home-studio",
   "generator": "import-glb.ts (tools/library)",
   "imported": true,
-  "triangles": 564
+  "triangles": 564,
+  "paint": {
+    "soft": [
+      "Cabinet fronts"
+    ],
+    "frame": [
+      "Oak"
+    ],
+    "metal": [
+      "Steel"
+    ]
+  }
 }

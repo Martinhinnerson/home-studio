@@ -140,9 +140,9 @@ const list = [st('sun.sun', 'above_horizon', { elevation: 35, azimuth: 190 }), s
   st('sensor.grid_power', 1500, { unit_of_measurement: 'W', device_class: 'power' }), st('sensor.solar_power', 2100, { unit_of_measurement: 'W', device_class: 'power' }), st('sensor.price', 1.25, { unit_of_measurement: 'SEK/kWh' })];
 const reg = { 'light.sofa': { area_id: 'living' }, 'scene.dinner': { area_id: 'living' }, 'sensor.price': { platform: 'nordpool' } };
 window.asked = []; window.ws = []; window.calls = []; window.posted = [];
-const hass = { language: 'en', connected: true, user: { id: 'u', name: 'Anna', is_admin: q.get('admin') !== 'no' }, auth: { data: { access_token: ${JSON.stringify(TOKEN)} } }, config: { time_zone: 'Europe/Stockholm' },
+let hass = { language: 'en', connected: true, user: { id: 'u', name: 'Anna', is_admin: q.get('admin') !== 'no' }, auth: { data: { access_token: ${JSON.stringify(TOKEN)} } }, config: { time_zone: 'Europe/Stockholm' },
   states: Object.fromEntries(list.map((s) => [s.entity_id, s])), entities: reg, devices: {},
-  services: { mammotion: { get_geojson: {}, get_mow_path_geojson: {}, get_mow_progress_geojson: {} }, nordpool: { get_prices_for_date: {} } },
+  services: { mammotion: { get_geojson: {}, get_mow_path_geojson: {}, get_mow_progress_geojson: {} }, nordpool: { get_prices_for_date: {} }, lawn_mower: { start_mowing: {}, pause: {}, dock: {} } },
   callService: async (...a) => { window.calls.push(a); },
   callWS: async (m) => {
     const t = m.type;
@@ -169,6 +169,7 @@ const hass = { language: 'en', connected: true, user: { id: 'u', name: 'Anna', i
 const p = window.panel = document.createElement('home-studio-panel');
 const post = p._post.bind(p);
 p._post = (body, x) => { window.posted.push(JSON.stringify(body)); post(body, x); };
+window.setState = (id, state, attributes = {}) => { hass = { ...hass, states: { ...hass.states, [id]: { ...st(id, state, { ...hass.states[id].attributes, ...attributes }), last_updated: iso(Date.now()) } } }; p.hass = hass; };
 p.hass = hass; p.narrow = innerWidth < 600; p.panel = { config: { studio_url: '/studio/index.html' } };
 document.body.append(p);
 </script>`;
@@ -275,6 +276,42 @@ async function realPanel(): Promise<void> {
   assert.equal(await b.F.locator('[data-why]').count(), 0);
   await b.page.close();
 
+  // a mower is sent from the house (#1011): robots are a choice of their own, Pause goes at once, a start asks and is sent once
+  const m = await open();
+  const mower = (id: string) => m.F.evaluate((id) => (window as any).studio.render.live.inspect(id, null), id);
+  const ask = 'dialog[data-robot=ask][open]', sent = () => m.P<any[]>('window.calls.splice(0)');
+  await mower('lawn_mower.meadow');
+  await m.F.click('[data-live=inspect-enable]');
+  await m.F.waitForSelector('dialog[data-live=dialog][open]');
+  assert.equal(await m.F.isChecked('[data-live=confirm-robots]'), false);
+  await m.F.check('[data-live=confirm-robots]');
+  await m.F.fill('[data-live=confirm]', `http://127.0.0.1:${server.port}`);
+  await m.F.click('[data-live=confirm-enable]');
+  await m.P(`window.setState('lawn_mower.meadow', 'mowing', { supported_features: 7 }); window.setState('lawn_mower.orchard', 'docked', { supported_features: 7 })`);
+  await m.F.click('[data-robot=pause]');
+  await m.page.waitForFunction('window.calls.length === 1');
+  assert.deepEqual(await sent(), [['lawn_mower', 'pause', { entity_id: 'lawn_mower.meadow' }]]);
+  await m.P(`window.setState('lawn_mower.meadow', 'paused')`);
+  await m.F.click('[data-robot=start_mowing]');
+  await m.F.waitForSelector(ask);
+  await m.shot('7-robot-ask');
+  await m.F.click(`${ask} [data-robot=no]`);
+  await m.F.waitForSelector(ask, { state: 'detached' });
+  assert.deepEqual(await sent(), [], 'Cancel sends nothing');
+  await m.F.click('[data-robot=start_mowing]');
+  await m.F.click(`${ask} [data-robot=yes]`);
+  await m.page.waitForFunction('window.calls.length === 1');
+  await m.F.waitForSelector('[data-robot=outcome][data-outcome=done]');
+  assert.deepEqual(await sent(), [['lawn_mower', 'start_mowing', { entity_id: 'lawn_mower.meadow' }]]);
+  // one that is only in the draft: the panel goes by the published house, and refuses
+  await mower('lawn_mower.orchard');
+  await m.F.click('[data-robot=start_mowing]');
+  await m.F.click(`${ask} [data-robot=yes]`);
+  await m.F.waitForSelector('[data-robot=outcome]:not([data-outcome=done]):not([data-outcome=sending])');
+  assert.deepEqual(await sent(), []);
+  await m.shot('8-robot-draft');
+  await m.page.close();
+
   // a phone, dark, in Swedish
   const c = await open({ phone: true, lang: 'sv' });
   await energy(c.F);
@@ -286,7 +323,7 @@ async function realPanel(): Promise<void> {
   await c.shot('6-phone-why');
   await c.page.close();
   assert.deepEqual(errors, []);
-  console.log('The integration\'s own panel: a mower\'s map, energy with the hours ahead, why it changed, nothing for others');
+  console.log('The integration\'s own panel: a mower\'s map, energy with the hours ahead, why it changed, a mower started with a yes, nothing for others');
 }
 
 const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] });

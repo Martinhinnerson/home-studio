@@ -65,7 +65,8 @@ export async function siteFiles(out: string, first: ReadonlySet<string>): Promis
     if (p === 'sw.js' || p.startsWith('about/')) continue;      // the project page is an ordinary web page
     const bytes = new Uint8Array(readFileSync(join(out, p)));
     const listed: Listed = [await hashOf(bytes), bytes.length];
-    if (/^(library|pdfjs)\//.test(p) && !first.has(p)) later[p] = listed; else shell[p] = listed;
+    // an example's README is for people reading the folder, never fetched by the editor (#1023)
+    if ((/^(library|pdfjs)\//.test(p) && !first.has(p)) || /^examples\/[^/]+\/README\.md$/.test(p)) later[p] = listed; else shell[p] = listed;
   }
   return { shell, later };
 }
@@ -87,6 +88,23 @@ const viewSwedish: Bun.BunPlugin = {
   },
 };
 
+/** The house schema without its explanations: more than half of it, and only read by people and by editors of the file.
+ *  Checking a house skips them (src/core/validate.ts). schema/house.schema.json itself keeps them. */
+export const bareSchema = (text: string): string => JSON.stringify(JSON.parse(text, (k, v) => (k === 'description' && typeof v === 'string' ? undefined : v)));
+/** The model library's list without what the editor never reads: the picture's place, whether the size was measured, and
+ *  the licence when it is CC0, which the files panel says of a model without one. */
+export const bareIndex = (text: string): string => JSON.stringify(JSON.parse(text, (k, v) => (k === 'thumb' || k === 'measured' || (k === 'licence' && v === 'CC0-1.0') ? undefined : v)));
+/** The list of furniture pictures with what an address is made of (src/app/thumbs.ts): the file and the start of its hash. */
+export const bareThumbs = (text: string): string => JSON.stringify({ thumbs: Object.fromEntries(Object.entries<{ file: string; hash: string }>(JSON.parse(text).thumbs).map(([id, { file, hash }]) => [id, { file, hash: hash.slice(0, 8) }])) });
+const bareLists: Bun.BunPlugin = {
+  name: 'bare-lists',
+  setup(b) {
+    b.onLoad({ filter: /[\\/]schema[\\/]house\.schema\.json$/ }, ({ path }) => ({ contents: bareSchema(readFileSync(path, 'utf8')), loader: 'json' }));
+    b.onLoad({ filter: /[\\/]library[\\/]thumbs[\\/]index\.json$/ }, ({ path }) => ({ contents: bareThumbs(readFileSync(path, 'utf8')), loader: 'json' }));
+    b.onLoad({ filter: /[\\/]library[\\/]models[\\/]index\.json$/ }, ({ path }) => ({ contents: bareIndex(readFileSync(path, 'utf8')), loader: 'json' }));
+  },
+};
+
 async function script(entry: string, dir = 'src/app', plugins: Bun.BunPlugin[] = []): Promise<string> {
   const r = await Bun.build({ entrypoints: [join(root, dir, entry)], target: 'browser', minify: true, format: 'iife', plugins });
   if (!r.success) throw new Error(r.logs.map(String).join('\n'));
@@ -104,8 +122,9 @@ async function addApp(out: string, examples: string[], offline: boolean): Promis
     const add = `<link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" href="./icons/apple-180.png">`
       + `<meta name="theme-color" content="#fdfcf9" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#1b201d" media="(prefers-color-scheme: dark)">`
       + (offline ? `<meta name="home-studio-version" content="${version}"><script type="module" src="./pwa.js"></script>` : '');
-    const with_ = html.replace('<script type="module"', (m) => add + m);      // pwa.js runs before the editor's own script
-    if (with_ === html) throw new Error('index.html has no module script to put the app before');
+    // the page's indentation and empty lines go: it has no <pre>, <textarea> or template string to keep them for (#1023)
+    const with_ = html.replace(/\n\s+/g, '\n').replace('<script type="module"', (m) => add + m);      // pwa.js runs before the editor's own script
+    if (!with_.includes(add)) throw new Error('index.html has no module script to put the app before');
     writeFileSync(page, with_);
   };
   if (!offline) {
@@ -130,7 +149,7 @@ export async function buildSite(out: string, { offline = OFFLINE, change }: { of
   const app = await Bun.build({
     entrypoints: [join(root, 'src/app/index.html'), join(root, 'src/app/build-worker.ts'), join(root, 'src/app/pwa.ts')],
     outdir: out, target: 'browser', minify: true, splitting: true,
-    naming: { entry: '[name].[ext]' },
+    naming: { entry: '[name].[ext]' }, plugins: [bareLists],
   });
   if (!app.success) throw new Error(app.logs.map(String).join('\n'));
   nameFirstScripts(out);      // the editor's scripts and the Swedish texts are asked for together (#910)

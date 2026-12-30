@@ -29,5 +29,6 @@
   "author": "home-studio",
   "generator": "import-glb.ts (tools/library)",
   "imported": true,
-  "triangles": 188
+  "triangles": 188,
+  "paint": {}
 }

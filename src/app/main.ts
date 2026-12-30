@@ -1,6 +1,5 @@
 import { dragEscape } from './drag-escape.ts';
 import { wallShape } from './snap.ts';
-import { openMeasurePanel } from './measure-panel.ts';
 import { canWalk, openWalkLink } from './walk-link-open.ts';
 import { askCareful, askYes } from './ask-dialog.ts';
 import { mountUnits } from './units-setting.ts';      // first: labels and fields are made in the chosen units (#474)
@@ -133,7 +132,6 @@ import { mountContextMenu, type ContextMenu } from './context-menu.ts';
 import { exitRoom, frameRoom, mountRoomView } from './room-view.ts';
 import type { OpeningTool } from './tool-openings.ts';
 import { installPaletteDrop } from './palette-import.ts';
-import { mountAgentPanel } from './agent-panel.ts';
 import { mountFirstRoomCard } from './room-dialog.ts';
 import { mountLesson } from './lesson.ts';
 import { isRoofLevel, roofLevelIndex, roofIndexOfSrc } from '../core/roof-level.ts';
@@ -426,7 +424,7 @@ function drawRooms(): void {
   $('#show-labels').hidden = vp.mode !== 'plan';
   $('#show-terrain').hidden = !(vp.site && vp.drafting && ed.house?.site.terrain);
   const shown = ed.drawnHouse, floor = shown?.floors[vp.floor];      // without the hidden objects (#209)
-  vp.setDrawing(vp.site && vp.drafting && shown ? sitePlanSvg(withoutHidden(shown, vp.hiddenBuildings), { rank: true, contours: contourToggle.checked, relief: reliefToggle.checked, ...around.planExtras(shown), within: withinPlanSvg(shown, true) }) : floor && shown && vp.drafting ? vp.roof ? roofPlanSvg(shown, roofUnderlay(shown, vp.roofBuilding) ?? floor, (i) => vp.otherRoof(i)) : (floor.building ? '' : withinPlanSvg(shown)) + underlay.markup() + planDrawing(floor, false, itemTint(shown)) + (vp.hiddenLayers.has('electrical') ? '' : electricalMarkup(shown, floor)) + (audioOn ? planAudio(floor) : '') + (shown.roofLevel?.on === floor.id ? roofOutlinesSvg(shown, floor.frame) : '') : '');
+  vp.setDrawing(vp.site && vp.drafting && shown ? sitePlanSvg(withoutHidden(shown, vp.hiddenBuildings), { rank: true, contours: contourToggle.checked, relief: reliefToggle.checked, ...around.planExtras(shown), within: withinPlanSvg(shown, true) }) : floor && shown && vp.drafting ? vp.roof ? roofPlanSvg(shown, roofUnderlay(shown, vp.roofBuilding) ?? floor, (i) => vp.otherRoof(i)) : (floor.building ? '' : withinPlanSvg(shown)) + underlay.markup() + planDrawing(floor, false, itemTint(shown, ed.raw, showRooms)) + (vp.hiddenLayers.has('electrical') ? '' : electricalMarkup(shown, floor)) + (audioOn ? planAudio(floor) : '') + (shown.roofLevel?.on === floor.id ? roofOutlinesSvg(shown, floor.frame) : '') : '');
   ed.overlay.clearRoomLabels();
   if (!labelsOn || vp.mode !== 'plan' || vp.site || !ed.doc || (vp.drafting && vp.hiddenLayers.has('rooms'))) return;
   if (vp.roof) {
@@ -532,7 +530,7 @@ const DRAWING_LAYERS: Partial<Record<string, PlanLayer>> = {
   walls: 'walls', rooms: 'rooms', openings: 'openings', place: 'items', devices: 'devices', stairs: 'stairs',
 };
 let revealedLayer = '';
-const ROOF_TOOLS = ['select', 'roof', 'measure'];
+const ROOF_TOOLS = ['select', 'roof', 'measure', 'paint'];
 const toolAtLevel = (name: string) => !(vp.site ? FLOOR_TOOLS : SITE_TOOLS).includes(name);
 function showToolLevel(): void {
   for (const b of document.querySelectorAll<HTMLElement>('#tools [data-level]')) b.hidden = b.dataset.level !== (vp.site ? 'site' : 'floor');
@@ -1350,7 +1348,7 @@ vpEl.addEventListener('pointermove', (ev) => {
 let hovered: PointerEvent | null = null;
 vpEl.addEventListener('pointerleave', () => {
   hovered = null;
-  if (tool instanceof SelectTool) tool.leave();
+  if (tool instanceof SelectTool) tool.leave(); else tool.pointerLeft();
   if (!downAt && !tool.holdsPreview) ed.live([]);         // what a click would place is only shown under the pointer (#495)
 });
 for (const type of ['keydown', 'keyup'] as const) window.addEventListener(type, e => {
@@ -1359,7 +1357,7 @@ for (const type of ['keydown', 'keyup'] as const) window.addEventListener(type, 
     shiftKey: e.shiftKey, altKey: e.altKey, ctrlKey: e.ctrlKey, metaKey: e.metaKey });
   if (e.key === 'Alt' && (downAt || hovered) && !(e.target as HTMLElement)?.closest?.('input, select, textarea')) e.preventDefault();     // Windows would open the browser's menu
   if (downAt) { if (downAt.taken && downAt.dragging && !twist) downAt.owner.drag(now({ clientX: downAt.x, clientY: downAt.y })); return; }
-  if (!hovered || !['walls', 'rooms', 'openings', 'place', 'measure', 'dimension', 'section', 'hidden', 'building', 'paths', 'fences', 'railings', 'areas', 'planting', 'terrain', 'parcel'].includes(tool.name)) return;
+  if (!hovered || !['paint', 'walls', 'rooms', 'openings', 'place', 'measure', 'dimension', 'section', 'hidden', 'building', 'paths', 'fences', 'railings', 'areas', 'planting', 'terrain', 'parcel'].includes(tool.name)) return;
   tool.hover(now(hovered));
 });
 vpEl.addEventListener('pointerup', (ev) => {
@@ -1795,22 +1793,22 @@ async function fillDraftMenu(): Promise<void> {
   } catch { /* no local storage: no drafts */ }
 }
 startMyFurniture();              // the person's own furniture and "Create with AI" (#418)
-// The chat dock (#273): only where the server offers an agent.
-void mountAgentPanel(ed, vp, {
-  commit: () => panel.commitPending(),
-  goTo: (s) => {
-    const fi = s.path[0] === 'floors' ? Number(s.path[1]) : vp.floor;   // setFloor also leaves the site view
-    if (s.path[0] === 'floors' && (vp.site || fi !== vp.floor)) goToFloor(fi);
-    ed.select(s);
-    fitSelection();
-  },
-});
 // Home Assistant settings (#31): only where the server offers the connection.
 $('#menu-ha').onclick = () => { showSettings(false); settingsButton.focus(); void openHaSettings(); };
 mountHaPart(ed, { before: $('#save'), stage: $('#viewport'), menu: $('#menu-ha-house'), save: () => save(), commit: () => panel.commitPending(), look: () => disk.check(), files: () => void missing.check(), settings: openHaSettings });      // #812
 $('#menu-designer').onclick = () => { showSettings(false); settingsButton.focus(); void import('./open-designer.ts').then((m) => m.openDesigner(ed)); };
 void fetchFeatures().then(r => r.ok ? r.json() : null).then(f => {
   if (f?.ha === true) for (const x of document.querySelectorAll<HTMLElement>('.ha-only')) x.hidden = false;
+  // The chat dock (#273), fetched only where the server offers an agent (docs/performance.md, Opening).
+  if (f?.agent === true) void import('./agent-panel.ts').then((m) => m.mountAgentPanel(ed, vp, {
+    commit: () => panel.commitPending(),
+    goTo: (s) => {
+      const fi = s.path[0] === 'floors' ? Number(s.path[1]) : vp.floor;   // setFloor also leaves the site view
+      if (s.path[0] === 'floors' && (vp.site || fi !== vp.floor)) goToFloor(fi);
+      ed.select(s);
+      fitSelection();
+    },
+  }), () => { /* no chat button, as where there is no agent */ });
 }).catch(() => {});
 $('#menu-new').onclick = () => { fileButton.focus(); void newHouse(); };   // closing the dialog returns focus here
 $('#menu-save').onclick = () => void save();
@@ -2020,7 +2018,11 @@ $('#menu-styles').onclick = () => {
   if (ed.alternative) return ed.toast(t('An alternative is shown. Go back to the house to put a style on it.'), { label: t('Back to the house'), run: () => { ed.leaveAlternative(); openStyles(); } });
   openStyles();
 };
-$('#menu-measure').onclick = () => { if (panel.commitPending()) openMeasurePanel(ed, () => panel.commitPending()); };
+$('#menu-measure').onclick = () => {      // a file of its own (docs/performance.md, Opening)
+  if (!panel.commitPending()) return;
+  const doc = ed.doc;
+  import('./measure-panel.ts').then((m) => { if (ed.doc === doc) m.openMeasurePanel(ed, () => panel.commitPending()); }, () => ed.toast(t('This part could not be loaded. Reload the page.')));
+};
 void canWalk().then((can) => { $('#menu-walk').hidden = !can; if (can) panel.render(); });      // #323
 $('#menu-walk').onclick = () => { if (panel.commitPending()) void openWalkLink(ed, inHomeAssistant() ? {} : { connect: () => void openHaSettings() }); };
 $('#menu-assets').onclick = () => { if (panel.commitPending()) void showAssets(ed); };

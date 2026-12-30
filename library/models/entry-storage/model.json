@@ -47,6 +47,20 @@
   "generator": "import-glb.ts (tools/library)",
   "imported": true,
   "triangles": 4336,
+  "paint": {
+    "soft": [
+      "White"
+    ],
+    "frame": [
+      "Oak"
+    ],
+    "fabric": [
+      "Door mat"
+    ],
+    "dark": [
+      "Hook"
+    ]
+  },
   "footprint": [
     [0.295, 0, 0.523, 0.278],
     [0.591, 0, 0.659, 0.056],

@@ -15,6 +15,7 @@ import { HOUSE_MODEL } from '../model-spec.ts';
 import { houseModel } from './model.ts';
 import { componentProblem } from './component.ts';
 import { resolveComponents } from '../components.ts';
+import { LIBRARY } from '../../geom/materials.ts';
 import { isPlantType, PLANT_KEYS, PLANT_TYPES, plantKeysProblem } from '../plant-identity.ts';
 import modelIndex from '../../../library/models/index.json';
 
@@ -23,7 +24,7 @@ const ENTITY = /^[a-z_]+\.[a-z0-9_]+$/;
 const MATERIAL = /^(#[0-9a-fA-F]{6}|[A-Za-z][\w-]*)$/;
 
 /** Keys beyond the common ones that an item may carry, passed through as they are (see docs/format.md, Furniture). */
-export const ITEM_EXTRA_KEYS = ['facing', 'style', 'frame', 'fabric', 'soft', 'metal', 'legs', 'bedding', 'r', 'h', 'trunk', 'shape', 'alt', 'greens',
+export const ITEM_EXTRA_KEYS = ['facing', 'style', 'frame', 'fabric', 'soft', 'metal', 'soft_metal', 'dark', 'legs', 'bedding', 'r', 'h', 'trunk', 'shape', 'alt', 'greens',
   'leafy', 'roof', 'rim', 'colors', 'density', 'door', 'open', 'sink', 'hob', 'upper', 'exterior', 'points', 'lamp', 'role', 'keep_materials',
   // a garden thing held at a floor's level, like a deck's `level` (#682): the floor views below that floor leave it out
   'level',
@@ -34,7 +35,7 @@ export const ITEM_EXTRA_KEYS = ['facing', 'style', 'frame', 'fabric', 'soft', 'm
   // what a thing with an entity is to the viewer (screen, speaker ...), as on a device
   'kind',
   // kitchen run and closet (src/geom/furniture-built-in.ts)
-  'units', 'handle', 'worktop', 'doors', 'door_style', 'sensor_doors', 'plinth', 'counter',
+  'units', 'handle', 'worktop', 'upper_material', 'doors', 'door_style', 'sensor_doors', 'plinth', 'counter',
   // one kitchen cabinet (src/geom/kitchen-unit.ts)
   'unit', 'front_style', 'drawers', 'hinge', 'corner',
   // the kitchen run it is part of (#939, src/core/kitchen-run.ts)
@@ -79,7 +80,7 @@ export function checkCommon(f: ItemFields) {
   const lv = f.extra?.level;
   if (lv !== undefined && lv !== null && (typeof lv !== 'string' || !lv)) throw new OpError('level is a floor id (null removes)', 'level');
   const keep = f.extra?.keep_materials;
-  if (keep !== undefined && keep !== null && typeof keep !== 'boolean') throw new OpError('keep_materials is true or false (null removes)', 'keep_materials');
+  if (keep !== undefined && keep !== null && typeof keep !== 'boolean' && keep !== 'painted') throw new OpError('keep_materials is true, false or painted (null removes)', 'keep_materials');
   if (f.size !== undefined && f.size !== null && (!Array.isArray(f.size) || (f.size.length !== 3 && f.size.length !== 2) || !f.size.every((v) => Number.isFinite(v) && v > 0))) throw new OpError('size is [width, depth, height] in metres (the height may be left out)', 'size');
   if (f.material !== undefined && f.material !== null && (typeof f.material !== 'string' || !MATERIAL.test(f.material))) throw new OpError('material is a material id or "#rrggbb"', 'material');
   if (f.entity !== undefined && f.entity !== null && (typeof f.entity !== 'string' || !ENTITY.test(f.entity))) throw new OpError(`entity is an HA entity id like media_player.tv, not ${JSON.stringify(f.entity)}`, 'entity');
@@ -96,11 +97,14 @@ function checkOwner(doc: HouseDocument, outdoor: boolean, f: { extra?: Record<st
   checkBelongs(doc.raw(), f.extra.building);
 }
 
+const colourThere = (doc: HouseDocument, v: unknown): boolean => typeof v === 'string' && (/^#[0-9a-f]{6}$/i.test(v) || Object.hasOwn(LIBRARY, v) || Object.hasOwn(doc.raw().materials ?? {}, v));
 /** The plant keys (#1014) go on garden things that grow, in the form the file takes. */
 function checkPlant(doc: HouseDocument, outdoor: boolean, extra: Record<string, unknown> | undefined, type: unknown, component: unknown) {
   const given = PLANT_KEYS.find((k) => extra?.[k] !== undefined && extra[k] !== null);
   if (!given) return;
   const is = type ?? (typeof component === 'string' ? resolveComponents(doc.raw().components).defs[component]?.type : undefined) ?? 'box';
+  // on what does not grow `plant` is the colour of a model's leaves (#995): a colour or a material there is
+  if (given === 'plant' && !isPlantType(is) && colourThere(doc, extra!.plant) && PLANT_KEYS.every((k) => k === 'plant' || extra![k] === undefined || extra![k] === null)) return;
   if (!outdoor || !isPlantType(is)) throw new OpError(`${given} is for a ${PLANT_TYPES.join(', ')} in the garden, not for a ${is}${outdoor ? '' : ' on a floor'}`, given);
   const why = plantKeysProblem(extra!);
   if (why) throw new OpError(why.message, why.key);

@@ -227,7 +227,7 @@
        "confirmed": {"$ref": "#/$defs/certainty", "description": "quantities a person measured or confirmed (#362): the truth, never changed without unlock"},
        "guessed": {"$ref": "#/$defs/certainty", "description": "quantities that are rough estimates (#362): to be corrected when better information appears"}, "provenance": {"$ref": "#/$defs/provenance"},
        "building": {"type": ["string", "null"], "description": "what it belongs to (#857): a detached building's name, or house for the house's own floors. It then goes with that building when it is moved, turned, copied, saved to My houses or tried on another spot"},
-       "plant": {"type": ["string", "null"], "description": "a tree, bush, hedge, flowerbed or planter (#1014): which plant it is, an id such as syringa-vulgaris. It is drawn as before"},
+       "plant": {"type": ["string", "null"], "description": "a tree, bush, hedge, flowerbed or planter (#1014): which plant it is, an id such as syringa-vulgaris. It is drawn as before. On any other thing: a model's leaves, a material id or \"#rrggbb\""},
        "cultivar": {"type": ["string", "null"], "description": "its variety (#1014)"},
        "planted": {"description": "when it was planted: a year or YYYY-MM-DD; a tree, bush or hedge grows from then in a simulated season"},
        "source": {"type": "string", "minLength": 1, "description": "where a garden thing came from (#726): chm (a canopy height model) or osm (OpenStreetMap); `site trees` replaces the trees of the source it reads"},
@@ -346,9 +346,10 @@
        "hinge": {"enum": ["left", "right"], "description": "the side a kitchen_unit's single door hangs on, seen from the front (left)"},
        "run": {"type": "string", "description": "the kitchen run a kitchen_unit is part of (#939): its cabinets stand side by side, laid out by the kitchen.* commands"},
        "corner": {"enum": ["square", "diagonal", "blind"], "description": "the fronts of a kitchen_unit that is a corner cabinet (#944): two at a right angle (square), one across the corner, or a blind one along one wall whose size is what it takes along each wall ([1.28, 0.68] the left one, [0.68, 1.28] the right one)"},
+       "upper_material": {"type": "string", "description": "kitchen: the wall units' fronts (default: material, as the base units)"},
        "keep_materials": {
-        "type": "boolean",
-        "description": "for a .glb or library model: true draws the file's own colours, false paints its parts with the thing's materials"
+        "enum": [true, false, "painted"],
+        "description": "for a .glb or library model: true draws the file's own colours, false paints its parts with the thing's materials, painted draws its own colours except the parts the thing names by key (frame, fabric, dark ...; not material)"
        },
        "level": {
         "type": "string",
@@ -408,6 +409,8 @@
         "type": "string",
         "description": "a material id (wood_floor, brick ...) or \"#rrggbb\""
        },
+       "soft_metal": {"type": "string", "description": "a model's painted metal: a material id or \"#rrggbb\""},
+       "dark": {"type": "string", "description": "a model's dark metal or plastic: a material id or \"#rrggbb\""},
        "bedding": {
         "type": "string",
         "description": "a material id (wood_floor, brick ...) or \"#rrggbb\""
@@ -1629,9 +1632,10 @@
        "hinge": {"enum": ["left", "right"], "description": "the side a kitchen_unit's single door hangs on, seen from the front (left)"},
        "run": {"type": "string", "description": "the kitchen run a kitchen_unit is part of (#939): its cabinets stand side by side, laid out by the kitchen.* commands"},
        "corner": {"enum": ["square", "diagonal", "blind"], "description": "the fronts of a kitchen_unit that is a corner cabinet (#944): two at a right angle (square), one across the corner, or a blind one along one wall whose size is what it takes along each wall ([1.28, 0.68] the left one, [0.68, 1.28] the right one)"},
+        "upper_material": {"type": "string", "description": "kitchen: the wall units' fronts (default: material, as the base units)"},
         "keep_materials": {
-         "type": "boolean",
-         "description": "for a .glb or library model: true draws the file's own colours, false paints its parts with the thing's materials"
+         "enum": [true, false, "painted"],
+         "description": "for a .glb or library model: true draws the file's own colours, false paints its parts with the thing's materials, painted draws its own colours except the parts the thing names by key (frame, fabric, dark ...; not material)"
         },
         "facing": {
          "description": "n, s, e or w turns a model; a camera: the direction it points, degrees counter-clockwise from east",
@@ -1687,6 +1691,9 @@
          "type": "string",
          "description": "a material id (wood_floor, brick ...) or \"#rrggbb\""
         },
+        "soft_metal": {"type": "string", "description": "a model's painted metal: a material id or \"#rrggbb\""},
+        "dark": {"type": "string", "description": "a model's dark metal or plastic: a material id or \"#rrggbb\""},
+        "plant": {"type": "string", "description": "a model's leaves: a material id or \"#rrggbb\""},
         "bedding": {
          "type": "string",
          "description": "a material id (wood_floor, brick ...) or \"#rrggbb\""
@@ -2026,9 +2033,10 @@
        "hinge": {"enum": ["left", "right"], "description": "the side a kitchen_unit's single door hangs on, seen from the front (left)"},
        "run": {"type": "string", "description": "the kitchen run a kitchen_unit is part of (#939): its cabinets stand side by side, laid out by the kitchen.* commands"},
        "corner": {"enum": ["square", "diagonal", "blind"], "description": "the fronts of a kitchen_unit that is a corner cabinet (#944): two at a right angle (square), one across the corner, or a blind one along one wall whose size is what it takes along each wall ([1.28, 0.68] the left one, [0.68, 1.28] the right one)"},
+        "upper_material": {"type": "string", "description": "kitchen: the wall units' fronts (default: material, as the base units)"},
         "keep_materials": {
-         "type": "boolean",
-         "description": "for a .glb or library model: true draws the file's own colours, false paints its parts with the thing's materials"
+         "enum": [true, false, "painted"],
+         "description": "for a .glb or library model: true draws the file's own colours, false paints its parts with the thing's materials, painted draws its own colours except the parts the thing names by key (frame, fabric, dark ...; not material)"
         },
         "facing": {
          "description": "n, s, e or w turns a model; a camera: the direction it points, degrees counter-clockwise from east",
@@ -2084,6 +2092,9 @@
          "type": "string",
          "description": "a material id (wood_floor, brick ...) or \"#rrggbb\""
         },
+        "soft_metal": {"type": "string", "description": "a model's painted metal: a material id or \"#rrggbb\""},
+        "dark": {"type": "string", "description": "a model's dark metal or plastic: a material id or \"#rrggbb\""},
+        "plant": {"type": "string", "description": "a model's leaves: a material id or \"#rrggbb\""},
         "bedding": {
          "type": "string",
          "description": "a material id (wood_floor, brick ...) or \"#rrggbb\""

@@ -169,6 +169,9 @@ try {
     // ---- the paint picker ---------------------------------------------------------------------------------
     await open('floor');
     await click('#tools [data-tool=paint]');
+    await page.locator('.paint-picker').waitFor({ state: 'attached' });
+    await swedishOnly(page, '.paint-picker');
+    await page.evaluate(() => { for (const d of document.querySelectorAll<HTMLDetailsElement>('.pk-fold')) d.open = true; });
     await page.waitForSelector('.palette-picker .pp-swatch', { state: 'attached' });
     await page.evaluate(() => document.querySelector('.palette-picker')!.scrollIntoView());
     // colour and palette names are the palette's own

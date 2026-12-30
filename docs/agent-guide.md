@@ -244,6 +244,27 @@ ground/shed "Shed" 9 m² [11,0,14,3]
 `from_click` fails when the walls leak: `no room at [20, 20]: the point is outside every closed ring of walls` (exit 2).
 Closing the ring first matters; the error names the click point.
 
+**Painting** (`paint`, #1004): one command to paint walls, floors, ceilings, furniture, doors, stairs and
+roofs, part by part: this one, the whole room or all like it, and back to the original.
+```
+{"op":"paint","target":"ground:box:wall-cabinet-1","part":"fronts","material":"#7a8f6a","reach":"room"}
+{"op":"paint","target":"ground.walls[4]","side":"e","at":0.5,"material":"sage","reach":"room"}
+{"op":"paint","target":"kitchen","part":"walls","material":"sage"}         a room's parts: floor (default), ceiling, walls
+{"op":"paint","target":"ground:sofa:sofa","material":null}                  back to the original
+```
+- `target` is a thing's id, name or place, or a list of them. `part` is its key (`frame`) or what it is called ("fronts",
+  "legs", "worktop", "wall units", "railing", "gables", "plinth"); left out, its main part. A wrong part is refused with the thing's own list.
+- `reach`: `this`, `room` or `house`. For a wall face, `room` is every wall face that looks into the same room, never the
+  other side or the next room's part of an open wall; `house` is every part of a wall in the same colour now, indoors and
+  outdoors apart. Floors, ceilings, roofs, balconies and garden features: those in the same colour now (a feature: also of
+  the same type). Pieces and stairs: the same component, or without one the same type and model (a plain box: also the same
+  size). Kitchen cabinets: of one kind (under the worktop, on the wall, full height), or in the same colour now. Doors: the
+  same style, outer and inner apart. A wall or door between two rooms needs `room` as well.
+- Only the things themselves are written, never the component they share, and tiles and other bands with a height stay.
+  `null` removes the key, so the thing follows its component, model or wall again.
+- The answer has `changed` (how many), `changes` and `skipped` with why. `preview: true`, or `edit` without `--write`, is a
+  dry run. `fixed: [ids]` are left alone.
+
 **Add a door to an existing wall:** find the wall with `inspect --kind wall --floor ground --fields id,bounds`, then
 `{"op":"opening.add","wall":"ground.walls[2]","kind":"door","width":0.9,"from_start":2}` (use `from_end` to measure from the other end).
 Change it later with `opening.move`, `opening.set` (width, `flip`) or `opening.delete`.
@@ -1192,7 +1213,7 @@ When the owner shares photos of the house, the garden or rooms.
 
 - Make small copies (about 1024 px) and look at those. Write one line per photo in a notes file beside the house
   (which side or room, what it shows) so a photo is not opened twice.
-- **Façade and colours:** wall materials (`wall.paint`, `wall.set`), library materials with the owner's colour
+- **Façade and colours:** wall materials (`paint`, `wall.set`), library materials with the owner's colour
   (`material.add` with `like`); `materials --search` lists the catalogue.
 - **Lean-to:** `roof.set {continues: true}` (or the main roof's name) on a shed roof against a sloping roof's eaves side: pitch and eaves follow that roof, no numbers to work out (#858).
 - **Chimney:** one that goes through the house is `chimney.add` on the floor where it starts, with `chimney.opening.add` for

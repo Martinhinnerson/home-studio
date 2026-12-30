@@ -172,6 +172,19 @@ export function openingAt(wall: any, t: number, defaults = DEF, skip?: (i: numbe
   return -1;
 }
 
+/** The window of a wall whose blind, curtain or shutter is at t metres along it: the nearest that has one, as a curtain
+ *  drawn back hangs beside its window. -1 when none has. */
+export function coveringAt(wall: any, t: number, defaults = DEF, skip?: (i: number) => boolean): number {
+  const ops: any[] = Array.isArray(wall) ? [] : (wall?.openings ?? []);
+  let best = -1, far = Infinity;
+  ops.forEach((op, i) => {
+    if (!op?.covering || skip?.(i)) return;
+    const from = op.offset ?? 0, away = Math.max(from - t, t - from - (op.width ?? (op.type === 'door' ? defaults.door_width : defaults.window_width)), 0);
+    if (away < far) [best, far] = [i, away];
+  });
+  return best;
+}
+
 function uniqueDoorName(raw: any): string {
   const names = new Set<string>();
   for (const f of raw?.floors ?? [])
@@ -256,16 +269,6 @@ export function setFinish(doc: Doc, src: string, side: string, material: string 
 
 export function setRoomFloor(doc: Doc, src: string, material: string | null): void {
   doc.set([...doc.pathOf(src), 'floor'], material);
-}
-
-export function setRoomCeiling(doc: Doc, src: string, material: string): void {
-  doc.set([...doc.pathOf(src), 'ceiling'], material);
-}
-
-export function setItemMaterial(doc: Doc, uid: string, material: string): void {
-  const hit = doc.findItem(uid);
-  if (!hit) throw new Error(`no item ${uid}`);
-  doc.set([...hit.path, 'material'], material);
 }
 
 /** An item's centre (from `at` or `rect`) and its turn. */

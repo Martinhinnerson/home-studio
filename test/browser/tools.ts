@@ -78,10 +78,15 @@ async function paintOpenings(browser: import('playwright-core').Browser): Promis
       const undo = await history();
       await click(4.2);
       assert.equal(await history(), undo, 'the passage contains no paintable wall face');
-      const hover = await point(1.45);
-      await page.mouse.move(hover.x, hover.y);
-      await page.waitForFunction(() => (window as any).studio.tools.paint.ov.tagText('paint-face')?.startsWith('this part'));
+      // a door is itself, not the wall it is in (#997): the click colours its leaf
       await click(1.45);
+      await page.waitForFunction(() => (window as any).studio.ed.raw.floors[0].walls[0].openings[0].door?.material === '#c8d6e5');
+      assert.equal(await last(), null, 'the wall round the door is not painted');
+      // between the window and the passage: the part goes past the door and the window
+      const hover = await point(3.4);
+      await page.mouse.move(hover.x, hover.y);
+      await page.waitForFunction(() => /this part · /.test(document.querySelector('.paint-tag:not([hidden])')?.textContent ?? ''));
+      await click(3.4);
       assert.deepEqual(await last(), { src: 'main.walls[0]', side: 'n', a: 0, b: 3.8, whole: false });
       await page.evaluate(() => { (window as any).studio.tools.paint.material = '#d7bfa1'; });
       await click(5.2);
@@ -95,8 +100,8 @@ async function paintOpenings(browser: import('playwright-core').Browser): Promis
 }
 
 /** #47: painting the hall's side of the bungalow's north wall (next to the front door) paints only the
- *  part between the kitchen and bedroom junctions, including both jambs. One undo step; Alt paints the
- *  whole wall line. Before and after screenshots from the owner's camera. */
+ *  part between the kitchen and bedroom junctions, including both jambs. One undo step; the whole wall
+ *  line is a choice. Before and after screenshots from the owner's camera. */
 async function paintSegments(browser: import('playwright-core').Browser): Promise<void> {
   const homes = serveEditor(() => houseFolders());
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
@@ -142,9 +147,8 @@ async function paintSegments(browser: import('playwright-core').Browser): Promis
       return { x: u + r.left, y: v + r.top };
     });
     await page.mouse.move(p.x, p.y, { steps: 2 });
-    await page.waitForTimeout(150);
-    const tag = await page.evaluate(() => (window as any).studio.tools.paint.ov.tagText('paint-face'));
-    assert.equal(tag, 'this part · 2.50 m', 'the hover shows only the hall part');
+    await page.waitForFunction(() => !!document.querySelector('.paint-tag:not([hidden])')?.textContent);
+    assert.match(await page.locator('.paint-tag').innerText(), / · this part · 2\.50 m$/, 'the hover shows only the hall part');
     await page.mouse.click(p.x, p.y);
     await ready();
     await page.waitForTimeout(300);
@@ -163,12 +167,11 @@ async function paintSegments(browser: import('playwright-core').Browser): Promis
     await page.mouse.click(p.x, p.y);
     await ready();
     assert.deepEqual(await finish(), { s: [{ material: '#aa3344', offset: 5, width: 2.5 }] }, 'repainting replaces');
-    // Alt: the whole wall line, as before
-    await page.keyboard.down('Alt');
+    // the whole wall line, as chosen in the panel (#1006)
+    await page.evaluate(() => { (window as any).studio.tools.paint.reach = 'line'; });
     await page.mouse.click(p.x, p.y);
-    await page.keyboard.up('Alt');
     await ready();
-    assert.deepEqual(await finish(), { s: '#aa3344' }, 'Alt paints the whole face');
+    assert.deepEqual(await finish(), { s: '#aa3344' }, 'the whole face is painted');
     await page.waitForTimeout(300);
     assert.equal(await colourAt(9.5), '#aa3344');
     for (let i = 0; i < 3; i++) await page.click('#undo');

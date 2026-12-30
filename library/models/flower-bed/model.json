@@ -82,5 +82,20 @@
   "author": "home-studio",
   "generator": "import-glb.ts (tools/library)",
   "imported": true,
-  "triangles": 4812
+  "triangles": 4812,
+  "paint": {
+    "fabric": [
+      "Flower, violet",
+      "Flower, yellow",
+      "Flower, pink",
+      "Flower, white",
+      "Flower, red",
+      "Rhododendron flower"
+    ],
+    "plant": [
+      "Leaves, light",
+      "Shrub, dark",
+      "Rhododendron leaves"
+    ]
+  }
 }

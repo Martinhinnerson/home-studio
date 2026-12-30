@@ -49,5 +49,13 @@
   "z": 0.75,
   "plan": "lamp",
   "main": "soft",
-  "keep_materials": true
+  "keep_materials": true,
+  "paint": {
+    "soft": [
+      "soft"
+    ],
+    "metal": [
+      "metal"
+    ]
+  }
 }

@@ -48,6 +48,14 @@
   "plan": "lamp",
   "main": "frame",
   "keep_materials": true,
+  "paint": {
+    "frame": [
+      "frame"
+    ],
+    "metal": [
+      "metal"
+    ]
+  },
   "light": [
     [
       0,

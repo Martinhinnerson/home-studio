@@ -218,7 +218,7 @@ const LENGTHS = new Set(['height', 'width', 'depth', 'z', 'plinth', 'counter', '
   'spacing', 'bar', 'w', 'top', 'sag', 'h', 'offset', 'ribs']);
 const WHOLE = new Set(['cols', 'rows', 'doors', 'drawers', 'sections', 'windows', 'steps', 'units', 'shelves', 'seats']);
 const BOOLS = new Set(['sink', 'hob', 'upper', 'inside', 'outside', 'mesh', 'afloat']);
-const MATERIALS = new Set(['material', 'worktop', 'fabric', 'fronts', 'legs', 'metal', 'soft', 'bedding', 'stripe', 'frame_material', 'under_material', 'railing_material']);
+const MATERIALS = new Set(['material', 'worktop', 'upper_material', 'fabric', 'fronts', 'legs', 'metal', 'soft', 'bedding', 'stripe', 'frame_material', 'under_material', 'railing_material']);
 /** An opening style's mappings and their keys; `off`: false is a value too (no casing, no sill board). */
 const STYLE_GROUPS: Record<string, { keys: string[]; off: boolean; optional?: Record<string, unknown> }> = {
   casing: { keys: ['width', 'inside', 'outside', 'material'], off: true },

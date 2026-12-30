@@ -35,5 +35,10 @@
   "author": "home-studio",
   "generator": "import-glb.ts (tools/library)",
   "imported": true,
-  "triangles": 952
+  "triangles": 952,
+  "paint": {
+    "dark": [
+      "Dark trim"
+    ]
+  }
 }

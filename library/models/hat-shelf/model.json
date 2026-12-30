@@ -34,5 +34,13 @@
   "author": "home-studio",
   "generator": "import-glb.ts (tools/library)",
   "imported": true,
-  "triangles": 844
+  "triangles": 844,
+  "paint": {
+    "frame": [
+      "Oak"
+    ],
+    "dark": [
+      "Hook"
+    ]
+  }
 }

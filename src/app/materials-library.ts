@@ -4,7 +4,6 @@
 // the where-used page and Replace (#449) come from the catalogue (core) and material-uses.ts.
 
 import { LIBRARY, type MaterialSpec, type PaintRef } from '../geom/materials.ts';
-import { palettePicker } from './palette-picker.ts';
 import { aiReady } from './ai-task.ts';
 import { openMaterialAI } from './ai-material.ts';
 import { favourites, catalogue, colourDistance, kindOf, type CatalogueEntry } from '../core/material-catalogue.ts';
@@ -395,11 +394,13 @@ export function materialsLibrary(ed: Editor, arm: (id: string) => void, armed: (
 }
 
 /** "From palette…": the reusable picker (#188) in a dialog; choosing a colour adds (or reuses) its house material. */
-export function paletteDialog(ed: Editor, done: () => void): void {
+export async function paletteDialog(ed: Editor, done: () => void): Promise<void> {
+  const it = await import('./palette-picker.ts').catch(() => null);
+  if (!it) return ed.toast(t('This part could not be loaded. Reload the page.'));
   const dialog = el('dialog', 'sheet-dialog');
   dialog.id = 'palette-dialog';
   const form = el('form'); form.method = 'dialog';
-  const picker = palettePicker(ed, { onPick: (id, colour) => { dialog.close(); done(); ed.toast(t('Added {n} ({id}) to This house', { n: colour.name ?? colour.code, id })); } });
+  const picker = it.palettePicker(ed, { onPick: (id, colour) => { dialog.close(); done(); ed.toast(t('Added {n} ({id}) to This house', { n: colour.name ?? colour.code, id })); } });
   const actions = el('div', 'actions');
   const cancel = el('button', '', t('Cancel')); cancel.type = 'button'; cancel.onclick = () => dialog.close();
   actions.append(cancel);

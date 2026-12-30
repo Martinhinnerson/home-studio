@@ -8,6 +8,10 @@
     "#swedish": {
       "browser": "./src/app/lang/later.ts",
       "default": "./src/app/lang/sv.ts"
+    },
+    "#paint": {
+      "browser": "./src/core/ops/paint-later.ts",
+      "default": "./src/core/ops/paint.ts"
     }
   },
   "bin": {
@@ -60,6 +64,7 @@
     "test:split": "bun test/browser/split.ts",
     "test:units": "bun test/browser/units.ts",
     "test:inspector-layout": "bun test/browser/inspector-layout.ts",
+    "test:colours": "bun test/browser/colours.ts",
     "test:inherited": "bun test/browser/inherited.ts",
     "test:inspector": "bun test/browser/inspector.ts",
     "test:kitchen-corner": "bun test/browser/kitchen-corner.ts",
@@ -126,6 +131,7 @@
     "test:repeat-row": "bun test/browser/repeat-row.ts",
     "test:card-live": "bun test/browser/card-live.ts",
     "test:card-layers": "bun test/browser/card-layers.ts",
+    "test:card-robots": "bun test/browser/card-robots.ts",
     "test:card-shots": "bun test/browser/card-shots.ts",
     "test:preview-marks": "bun test/browser/preview-marks.ts",
     "test:mcp-preview": "bun test/browser/mcp-preview.ts",
@@ -144,6 +150,9 @@
     "test:house-panel": "bun test/browser/house-panel.ts",
     "test:house-settings": "bun test/browser/house-settings.ts",
     "test:house-materials": "bun test/browser/house-materials.ts",
+    "test:paint-panel": "bun test/browser/paint-panel.ts",
+    "test:paint-reach": "bun test/browser/paint-reach.ts",
+    "test:paint-everything": "bun test/browser/paint-everything.ts",
     "test:palette-picker": "bun test/browser/palette-picker.ts",
     "test:palette-materials": "bun test/browser/palette-materials.ts",
     "test:palette-import": "bun test/browser/palette-import.ts",

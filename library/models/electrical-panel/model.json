@@ -34,5 +34,13 @@
   "author": "home-studio",
   "generator": "import-glb.ts (tools/library)",
   "imported": true,
-  "triangles": 376
+  "triangles": 376,
+  "paint": {
+    "soft_metal": [
+      "Panel"
+    ],
+    "dark": [
+      "Dark trim"
+    ]
+  }
 }

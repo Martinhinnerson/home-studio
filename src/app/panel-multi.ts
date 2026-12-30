@@ -1,6 +1,7 @@
 // The inspector of several selected things (#216): only what they all have. A shared field shows "Mixed" when
 // they differ, writes only that key to all of them as one undo step, and says where it is set. Fields that
 // speak for one thing only (name, place, entity, file keys) are left to selecting it alone.
+import { shareMaterial } from './panel-colours.ts';
 import { openingShapeRow } from './opening-looks.ts';
 import { showLength, fieldUnit } from '../core/display-units.ts';
 import type { Inherited, Value } from '../core/inherit.ts';
@@ -31,6 +32,8 @@ export interface MultiUi {
   write(targets: Target[], key: string, value: unknown | ((t: Target) => unknown)): Refusal | undefined;
   mark(row: HTMLElement, label: string, key: string, targets: Target[], field: Field, inputs: Element[], id: string): void;
   materialInput(value: string, set: (m: string) => void): HTMLElement[];
+  /** One row for each part they all have that takes a colour (#999). */
+  colours(only?: string[]): HTMLElement[];
   /** Several outer walls' corner boards (#885). */
   corners(walls: { src?: string | null; v: any }[]): HTMLElement[];
 }
@@ -91,7 +94,7 @@ export function multiSections(ui: MultiUi): HTMLElement[] {
     features ? plain(t('Height'), 'height', 'm', t('the type\'s own')) : null,
     furniture && every((_, v) => Array.isArray(v.at)) ? plain(t('Turned'), 'rot', '°', '0') : null);
   add('appearance',
-    ui.inheritMat(t('Material'), 'material', ui.targets('material')),
+    ...(walls ? [ui.inheritMat(t('Material'), 'material', ui.targets('material')), ...ui.colours(['plinth'])] : lamps ? [] : shareMaterial(ed, all) ? [ui.inheritMat(t('Material'), 'material', ui.targets('material'))] : ui.colours()),
     ui.inheritMat(t('Façade'), 'facade', ui.targets('facade')),
     ...(walls ? ui.corners(all.map((s, i) => ({ src: s.src, v: values[i] }))) : []),
     ui.inheritMat(t('Floor|surface'), 'floor', ui.targets('floor')),

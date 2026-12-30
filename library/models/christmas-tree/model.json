@@ -54,5 +54,19 @@
   "author": "home-studio",
   "generator": "import-glb.ts (tools/library)",
   "imported": true,
-  "triangles": 1800
+  "triangles": 1800,
+  "paint": {
+    "plant": [
+      "Needles"
+    ],
+    "fabric": [
+      "Tree stand"
+    ],
+    "frame": [
+      "Trunk"
+    ],
+    "metal": [
+      "Star"
+    ]
+  }
 }

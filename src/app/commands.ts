@@ -53,6 +53,8 @@ import { setHa } from '../core/ops/ha-none.ts';
 import { ENTITY_ID } from '../ha/match.ts';
 import { setNote } from '../core/ops/note.ts';
 import { ID_COMMANDS, setId } from '../core/ops/id.ts';
+import { paint } from '#paint';                                     // #1004: a page fetches it when it is needed
+import { PAINT_COMMAND, type PaintCommand } from '../core/ops/paint-row.ts';
 
 /** A set command that only marks or unmarks `ha` (#318): the rest of the thing stays as it is. */
 const onlyHa = (c: Record<string, unknown>, target: string[]) => Object.keys(c).every((k) => k === 'op' || k === 'as' || k === 'ha' || target.includes(k));
@@ -133,6 +135,7 @@ export type EditCommand = Base & (
   | { op: 'wall.split-joints'; wall?: Ref; floor?: string }
   | alignOps.FloorAlignCommand
   | { op: 'wall.paint'; wall: Ref; side: string; material: string; at?: Len }
+  | PaintCommand
   | { op: 'opening.add'; wall: Ref; kind: 'door' | 'window' | 'open'; width?: Len; centre?: Len; from_start?: Len; from_end?: Len; sill?: Len; head?: Len; frame?: boolean; door?: Record<string, unknown>; shape?: 'rect' | 'round' | 'hex' | 'arch' | 'polygon'; rise?: Len; points?: unknown[]; style?: string }
   | { op: 'opening.move'; opening: Ref; centre?: Len; from_start?: Len; from_end?: Len; by?: Len }
   | { op: 'opening.set'; opening: Ref; [field: string]: unknown }
@@ -235,6 +238,7 @@ export const COMMANDS: { op: string; fields: string[]; summary: string; example:
   { op: 'wall.move', fields: ['wall', 'by', 'detach', 'keep_rooms'], summary: 'translate a wall; joined walls and T-stems stretch, its openings go along, the rooms along it follow (detach: none of the others; keep_rooms: rooms stay)', example: '{"op":"wall.move","wall":"ground.walls[1]","by":[0.5,0]}' },
   { op: 'wall.set', fields: ['wall', ...ops.WALL_FIELDS], summary: 'set thickness, outer, material, facade, plinth, corner_boards ({material, width}, true or false: over its floor\'s), top, height (an inner wall lower than the ceiling, metres above the floor; null: up to the ceiling), out, extend, finish {side: material, a list of bands [{material, z: [from, to], offset, width}] (a plain material in it: the face under them) or null}, bulge (a curved wall: metres its middle stands off the straight line between its ends, + to the left) or through (a point it passes); null removes', example: '{"op":"wall.set","wall":"ground.walls[0]","thickness":0.3,"finish":{"n":"wall_tiles"}}' },
   { op: 'wall.paint', fields: ['wall', 'side', 'material', 'at'], summary: 'paint a wall face; with `at` (metres from the wall\'s `from`) only the segment holding it, bounded by wall junctions and opening edges, as a full-height finish band; repainting replaces it, equal neighbours merge', example: '{"op":"wall.paint","wall":"ground.walls[3]","side":"s","material":"#c8d6e5","at":6}' },
+  PAINT_COMMAND,
   { op: 'wall.split', fields: ['wall', 'at', 'point', 'preview'], summary: 'split a wall at `at` (metres from its from) or the `point` [x, y] nearest on it: it keeps its id and the openings before the cut; a new wall (appended, with its own id) takes the rest. Every opening keeps its id. Alias @a names the new wall', example: '{"op":"wall.split","wall":"ground.walls[0]","at":2.5}' },
   { op: 'wall.split-joints', fields: ['wall', 'floor'], summary: 'split a `wall`, or every wall of a `floor`, where other walls end on it or cross it: each piece is a wall of its own, keeping openings, finishes and ids. Reports split, and skipped with why (a joint inside a door or window, a confirmed length without unlock)', example: '{"op":"wall.split-joints","wall":"ground.walls[0]"}' },
   { op: 'wall.delete', fields: ['wall', 'drop_refs'], summary: 'delete a wall and its openings (drop_refs to lose a door sensor)', example: '{"op":"wall.delete","wall":"ground.walls[3]"}' },
@@ -707,6 +711,11 @@ class Run {
         push(c.op, { id: ops.wallSrc(raw(), t), ...ops.paintWall(doc, t, this.str(c.side, 'side'), this.str(c.material, 'material'), c.at === undefined ? null : this.len(c.at, 'at')) });
         this.stamp('wall', t);
         return this.bind(c, { kind: 'wall', ...t });
+      }
+      case 'paint': {                 // #1004: one part of anything, as far as asked
+        const name = (v: unknown) => (typeof v === 'string' && v.startsWith('@') ? this.markRef(v) : v), list = (v: unknown) => (Array.isArray(v) ? v.map(name) : name(v));
+        const { op: _o, ...r } = paint(doc, { ...c, target: list(c.target), fixed: list(c.fixed) }, { explicit: this.explicit && ![c.target].flat().every((v) => typeof v === 'string' && v.startsWith('@')), len: (v, f) => this.len(v, f) });
+        return push(c.op, { ...r });
       }
       case 'wall.split': {
         const t = this.wall(c.wall);
@@ -1219,7 +1228,7 @@ function spelled(value: Record<string, unknown>, doc: HouseDocument): Record<str
 }
 
 function targetOf(c: Record<string, unknown>): string {
-  for (const k of ['id', 'wall', 'opening', 'sensor', 'room', 'view', 'floor', 'name']) if (typeof c[k] === 'string') return c[k] as string;
+  for (const k of ['id', 'wall', 'opening', 'sensor', 'room', 'view', 'floor', 'name', 'target']) if (typeof c[k] === 'string') return c[k] as string;
   return '';
 }
 

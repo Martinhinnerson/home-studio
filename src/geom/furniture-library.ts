@@ -49,6 +49,7 @@ export interface ModelInfo {
   roles?: Record<string, string>;              // material name -> role
   default_materials?: Record<string, string>;  // role -> material
   keep_materials?: boolean;                    // draw the file's own materials unless the item says keep_materials: false
+  paint?: Record<string, string[]>;            // of a model that keeps them: the materials each part key paints, the main part first (#995)
   [k: string]: unknown;
 }
 
@@ -180,13 +181,25 @@ function shadeOnce(m: Material): Material {
 /** How far a model of one's own is turned, by the way it faces as read, so that its front is north at rot 0. */
 export const TURN: Record<string, number> = { s: 180, n: 0, e: 90, w: -90 };
 
+/** A material of a model that keeps its own, on an item with `keep_materials: painted` (#995): what the item's part key paints
+ *  it, or itself. Which materials a key paints is in the model's `paint`; a key that is not there (or a file without
+ *  model.json) paints every material of its role, the darker tone of a role a shade darker. */
+function paintedOver(own: Material, info: ModelInfo | null, paint: Record<string, string>, M: Materials): Material {
+  const parts = info?.paint ?? {};
+  for (const [key, names] of Object.entries(parts)) if (paint[key] !== undefined && names.includes(own.name)) return M.get(paint[key]);
+  const role = roleOf(own.name, info), base = role.replace(/_dark$/, '');
+  if (paint[base] === undefined || parts[base]) return own;
+  return role === base ? M.get(paint[base]) : shadeOnce(M.get(paint[base]));
+}
+
 /** Add a model to the mesh `out`, stretched to the box (item coordinates). paint: {role: material
  *  id or "#rrggbb"}; missing roles use the model's default_materials, then ROLE_DEFAULT.
- *  keep: draw the file's own materials (a house's own model made for it: the item's `keep_materials`).
+ *  keep: draw the file's own materials (a house's own model made for it: the item's `keep_materials`); `painted`: those,
+ *  except the parts that `paint` names (#995).
  *  glow: a light entity; the model's material named "Glow" becomes that light's glow material.
  *  Returns where the file's origin lands, in the box's coordinates. */
 export function place(out: Mesh, l: Loaded, model: string, box: [number, number, number, number, number, number],
-  paint: Record<string, string>, facing: string | undefined, M: Materials, keep = false, snap = false, glow?: string): V3 {
+  paint: Record<string, string>, facing: string | undefined, M: Materials, keep: boolean | 'painted' = false, snap = false, glow?: string): V3 {
   const [x0, y0, x1, y1, z0, z1] = box;
   const own = pathOf(model).own;
   const face = facing ?? l.info?.facing ?? 's';
@@ -222,7 +235,8 @@ export function place(out: Mesh, l: Loaded, model: string, box: [number, number,
   if (keep) {
     const c2 = new Mesh();
     c2.add(l.own, [-0.5, -0.5, 0]);
-    out.add(c2, [cx, cy, z0], turn, [sx, sy, sz], glow ? (p) => (p.name === 'Glow' ? glowOf(M, glow, p) : p) : undefined);
+    const mine = keep === 'painted' ? (p: Material) => paintedOver(p, l.info, paint, M) : (p: Material) => p;
+    out.add(c2, [cx, cy, z0], turn, [sx, sy, sz], glow || keep === 'painted' ? (p) => (glow && p.name === 'Glow' ? glowOf(M, glow, p) : mine(p)) : undefined);
     return origin;
   }
   out.add(centred, [cx, cy, z0], turn, [sx, sy, sz], (p) => mat(l.roles.get(p) ?? 'frame'));

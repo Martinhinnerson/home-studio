@@ -188,6 +188,23 @@ export class HouseDocument {
     this.forget();
   }
 
+  /** One entry of a list with a line of its own, as a small document (`x: [entry]`) that takes changes without the whole
+   *  file being parsed for each (#1004); the lines it stands on go back in with rollback(). Null when it cannot stand
+   *  alone: a list on one line, or a value shared with another place. */
+  piece(path: Path): { doc: HouseDocument; start: number; end: number } | null {
+    const loc = this.locate(path, true), seq = loc?.parent, dash = loc?.node && isSeq(seq) && !seq.flow ? this.dashPos(loc.node) : -1;
+    if (dash < 0) return null;
+    const next = (seq as YAMLSeq).items[loc!.index + 1] as Node | undefined, start = lineStart(this.text, dash);
+    const end = next ? lineStart(this.text, this.dashPos(next)) : lineEndAfter(this.text, Math.max(loc!.node!.range![1] - 1, dash));
+    const lines = this.text.slice(start, end);
+    if (end <= start || this.text.slice(start, dash).trim() || /[\s,:[{-][*&][^\s,\]}]/.test(lines)) return null;
+    try {
+      const doc = HouseDocument.parse('x:\n' + lines);
+      doc.indentSeq = this.indentSeq;
+      return { doc, start, end };
+    } catch { return null; }
+  }
+
   /** Puts the file back as `text`, a state of this document that toString gave: a step taken back inside one edit. */
   rollback(text: string): void {
     const before = this.text;

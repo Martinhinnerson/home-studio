@@ -46,6 +46,10 @@ test('the sheet has three heights, a drag settles on the nearest and the button 
   expect(nearestSize(300, 250, 740)).toBe('small');
   expect(nearestSize(400, 250, 740)).toBe('half');
   expect(nearestSize(700, 250, 740)).toBe('full');
+  // Paint's low form (#1008): the half size is as high as that, never under the smallest or over the room there is
+  expect(['small', 'half', 'full'].map((s) => sheetHeight(s as 'small', 62, 690, 190))).toEqual([62, 190, 690]);
+  expect([sheetHeight('half', 62, 690, 40), sheetHeight('half', 62, 150, 190)]).toEqual([62, 150]);
+  expect([90, 260, 500].map((h) => nearestSize(h, 62, 690, 190))).toEqual(['small', 'half', 'full']);
   expect([nextSize('small'), nextSize('half'), nextSize('full')]).toEqual(['half', 'full', 'small']);
   expect(readSizes('{"panel":"half","chat":"huge"}')).toEqual({ panel: 'half', chat: 'half' });
   expect(readSizes('nonsense')).toEqual({ panel: 'small', chat: 'half' });

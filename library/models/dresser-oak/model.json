@@ -40,5 +40,16 @@
   "author": "home-studio",
   "generator": "import-glb.ts (tools/library)",
   "imported": true,
-  "triangles": 1176
+  "triangles": 1176,
+  "paint": {
+    "soft": [
+      "White"
+    ],
+    "dark": [
+      "Piano black"
+    ],
+    "metal": [
+      "Steel"
+    ]
+  }
 }

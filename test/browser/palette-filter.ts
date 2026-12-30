@@ -32,6 +32,8 @@ try {
       await page.goto(server.url + '?example=workshop&view=floor');
       await page.waitForFunction(() => (window as any).studio?.ed.ready);
       await page.evaluate(() => document.querySelector<HTMLElement>('#tools [data-tool=paint]')!.click());
+      await page.locator('.paint-picker').waitFor();
+      await page.evaluate(() => { const line = document.querySelector<HTMLDetailsElement>('[data-fold=makers]')!; line.open = true; });      // folded at first (#1003)
       await page.waitForSelector('.palette-picker .pp-swatch');
     };
     const shot = async (name: string) => { if (shots) await page.screenshot({ path: join(shots, `${name}-${width}.png`) }); };

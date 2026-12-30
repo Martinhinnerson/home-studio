@@ -71,6 +71,20 @@
   "plan": "shelf",
   "main": "soft",
   "keep_materials": true,
+  "paint": {
+    "soft": [
+      "soft"
+    ],
+    "plant": [
+      "plant"
+    ],
+    "frame": [
+      "frame"
+    ],
+    "metal": [
+      "metal"
+    ]
+  },
   "light": [
     [
       0.3,

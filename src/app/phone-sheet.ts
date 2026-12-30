@@ -22,7 +22,7 @@ const OVER = ['#views', '#context-bar', '#floor-chip', '#floor-ghosts', '#nav', 
 const TOUCH_SHEET = `${PHONE} and (pointer: coarse)`;
 /** A small touch screen, and what hangs from the view's head there (the same limit as touch.css). */
 const SMALL_TOUCH = '(max-width: 520px) and (pointer: coarse)', HEAD = ['floor-chip'];
-let control: { tool(name: string): void; raise(): void; lower(): void } | null = null;
+let control: { tool(name: string): void; raise(): void; lower(): void; fit(): void } | null = null;
 let chosen = '';
 /** A tool was chosen: a drawing or placing tool drops the sheet, Paint (its choices are in the sheet) opens it.
  *  `again`: its button was pressed, which is a choice also when the tool was already on. */
@@ -35,6 +35,12 @@ export function sheetTool(name: string, again = false): void {
 export const sheetRaise = (): void => control?.raise();
 /** The thing to place or paint with is picked: the drawing again. */
 export const sheetLower = (): void => control?.lower();
+
+/** What the sheet holds changed its height (Paint's low form came or went, #1008). */
+export const sheetFit = (): void => control?.fit();
+
+/** Paint's low form, while it is what the panel shows (paint-picker.ts puts the class there). */
+const paintLow = (): HTMLElement | null => document.querySelector('#paint-options:not([hidden]) > .paint-picker.low');
 
 export function installPhoneSheet(main: HTMLElement, ed: Editor, vp: Viewport): void {
   const phone = matchMedia(PHONE), touch = matchMedia(TOUCH_SHEET), small = matchMedia(SMALL_TOUCH);
@@ -75,6 +81,11 @@ export function installPhoneSheet(main: HTMLElement, ed: Editor, vp: Viewport): 
     main.classList.toggle('sheet-low', low);
     main.classList.toggle('sheet-named', low && !!name && !!panel.querySelector('[data-tab=properties][aria-selected=true]'));
   };
+  /** How high the half sheet is with Paint's low form in it: as high as that is. */
+  const low = (): number | undefined => {
+    const p = which() === 'panel' && touch.matches ? paintLow() : null;
+    return p?.offsetHeight ? Math.round(p.getBoundingClientRect().bottom - panel.getBoundingClientRect().top + p.closest('#panel-body')!.scrollTop) + 10 : undefined;
+  };
   const apply = () => {
     const el = sheet();
     const shown = phone.matches && !side.active() && !!el && el.offsetHeight > 0;
@@ -82,7 +93,7 @@ export function installPhoneSheet(main: HTMLElement, ed: Editor, vp: Viewport): 
     lowState(shown);
     if (!shown) { setCover(0); return schedule(); }
     const base = el.offsetHeight - cover, size = sizes[which()];
-    setCover(Math.max(0, Math.round((dragged ?? sheetHeight(size, base, room())) - base)));
+    setCover(Math.max(0, Math.round((dragged ?? sheetHeight(size, base, room(), low())) - base)));
     handle.dataset.size = size;
     const label = t('Panel height: {size}. Drag, or press to change.', { size: names()[size] });
     handle.setAttribute('aria-label', label);
@@ -90,6 +101,7 @@ export function installPhoneSheet(main: HTMLElement, ed: Editor, vp: Viewport): 
     schedule();
   };
   const choose = (size: SheetSize) => {
+    if (size === 'full') document.dispatchEvent(new Event('studio:paint-all'));      // a full sheet has room for all of Paint
     sizes[which()] = size;
     try { localStorage.setItem(SHEET_KEY, JSON.stringify(sizes)); } catch { /* for this page only */ }
     apply();
@@ -105,9 +117,10 @@ export function installPhoneSheet(main: HTMLElement, ed: Editor, vp: Viewport): 
     tool: (name) => { if (side.active()) side.show(name === 'paint'); else if (name !== 'select') set(name === 'paint' ? 'half' : 'small'); },
     raise: () => { if (side.active() || sizes.panel === 'small') set('half'); },
     lower: () => set('small'),
+    fit: apply,
   };
   line.onclick = () => set('half');
-  document.addEventListener('studio:picked', () => set('small'));    // a colour or material to paint with
+  document.addEventListener('studio:picked', () => { if (!paintLow()) set('small'); else if (sizes.panel === 'full') set('half'); });    // a colour or material to paint with; Paint's low form leaves the drawing in sight
   // "Place devices" lists its devices in the sheet: open for the list, down again for the one picked
   let guiding = false;
   new MutationObserver(() => {
@@ -115,7 +128,7 @@ export function installPhoneSheet(main: HTMLElement, ed: Editor, vp: Viewport): 
     if (now !== guiding) { guiding = now; if (now) set('half'); }
   }).observe(panel, { attributes: true, attributeFilter: ['class'] });
   panel.addEventListener('click', (e) => { if ((e.target as Element).closest('#place-guide button[data-entry]')) setTimeout(() => set('small')); }, true);
-  const named = new MutationObserver(() => lowState(!handle.hidden));
+  const named = new MutationObserver(apply);
   for (const [sel, watch] of [['#ctx-sel', { childList: true, characterData: true, subtree: true }], ['#panel-tabs', { attributes: true, subtree: true, attributeFilter: ['aria-selected'] }]] as const) {
     const el = document.querySelector(sel);
     if (el) named.observe(el, watch as MutationObserverInit);
@@ -152,7 +165,7 @@ export function installPhoneSheet(main: HTMLElement, ed: Editor, vp: Viewport): 
     justDragged = true;
     const base = sheet()!.offsetHeight - cover, h = dragged ?? g.height;
     dragged = null;
-    choose(nearestSize(h, base, room()));
+    choose(nearestSize(h, base, room(), low()));
   };
   handle.addEventListener('pointerup', release);
   handle.addEventListener('pointercancel', release);

@@ -27,6 +27,7 @@ import { load, place, placeSpec } from './furniture-library.ts';
 import { HOUSE_MODEL, type ModelSpec } from '../core/model-spec.ts';
 import { pieceKind } from '../core/device-looks.ts';
 import { matureYears } from '../core/plantings.ts';
+import { isPlantType } from '../core/plant-identity.ts';
 import { freshNode, holdNodes, trianglesOf, type BuildKeep } from './keep.ts';
 
 export { TYPES, GROUND_TYPES } from './furniture-shapes.ts';
@@ -87,7 +88,7 @@ export const VIEWER_KEYS = ['role', 'upper', 'shell', 'ceiling', 'stretch'];
 /** Keys that are a type's own option, so not the viewer key of the same name (a kitchen's `upper: true` is "has wall cabinets"). */
 const OWN_OPTIONS: Record<string, string[]> = { kitchen: ['upper'] };
 
-const PAINT_KEYS = ['frame', 'fabric', 'soft', 'metal', 'dark', 'glass', 'plant', 'soft_metal', 'lamp'];
+export const PAINT_KEYS = ['frame', 'fabric', 'soft', 'metal', 'dark', 'glass', 'plant', 'soft_metal', 'lamp'];
 
 /** An item's `lamp:` is a link when it is a light entity id (`light.hall`), else the paint of the `lamp` role
  *  (a material name or a colour: `lamp: porcelain`, `lamp: "#eee"`). Neither a material nor a colour starts with `light.`. */
@@ -100,10 +101,14 @@ export function capitalize(s: string): string {
 }
 
 /** The item's paint per role: its `material` (the main role) and its role keys. */
+/** Whether this key of the item is no colour: `lamp` when it names a light, `plant` on what grows, where it says which plant
+ *  it is (#1014, src/core/plant-identity.ts). */
+export const notPaint = (it: { type?: unknown; [k: string]: unknown }, key: string): boolean => (key === 'lamp' && !!lampLink(it.lamp)) || (key === 'plant' && isPlantType(it.type));
+
 function paintOf(it: Item, role: string, base: Record<string, string> = {}): Record<string, string> {
   const paint: Record<string, string> = { ...base };
   if (it.material !== undefined) paint[role] = String(it.material);
-  for (const r of PAINT_KEYS) if (it[r] !== undefined && !(r === 'lamp' && lampLink(it[r]))) paint[r] = String(it[r]);   // e.g. frame: walnut, fabric: "#556677"
+  for (const r of PAINT_KEYS) if (it[r] !== undefined && !notPaint(it, r)) paint[r] = String(it[r]);   // e.g. frame: walnut, fabric: "#556677"
   if (it.bedding !== undefined) paint.soft = String(it.bedding);
   if (it.legs !== undefined) paint.frame = paint.metal = String(it.legs);          // a chair's or sofa's legs, wood or metal
   return paint;
@@ -171,12 +176,15 @@ async function library(mesh: Mesh, it: Item, t: string, ctx: ThingContext): Prom
   const h = h0 ?? (w / (l.ext[0] || 1)) * l.ext[2];              // keep the model's proportions
   // a library piece that says which part `material` paints (#937) has colours of its own, whatever type it is placed as
   const own = typeof l.info?.main === 'string' ? l.info.main : null;
-  const paint = own ? paintOf(it, own) : paintOf(it, entry?.[2] ?? 'frame', entry?.[3]);
+  // `keep_materials: painted` (#995): the file's own colours, except the parts this item names by key (never `material`, which
+  // such a model has not shown before: an old one in a house file must not start to)
+  const painted = it.keep_materials === 'painted';
+  const paint = painted ? paintOf({ ...it, material: undefined }, '') : own ? paintOf(it, own) : paintOf(it, entry?.[2] ?? 'frame', entry?.[3]);
   const ownFile = /\.(glb|gltf)$/i.test(model) && !model.startsWith('lib:');
   // a library model that came in with its own materials (model.json: keep_materials) keeps them unless the item says `keep_materials: false`;
   // its plain "Glow" material becomes the glow of the item's `lamp: light.x`
   // an appliance drawn from a library model is white unless it says otherwise, not the model's own dark fronts
-  const keep = it.keep_materials === undefined ? l.info?.keep_materials === true && !(APPLIANCE_MODELS.has(t) && !it.model) : it.keep_materials === true;
+  const keep = it.keep_materials === undefined ? l.info?.keep_materials === true && !(APPLIANCE_MODELS.has(t) && !it.model) : painted ? 'painted' : it.keep_materials === true;
   const box: [number, number, number, number, number, number] = t === 'dishwasher' && !it.model ? dishwasherCarcass(mesh, w, d, h, ctx.mats) : [-w / 2, -d / 2, w / 2, d / 2, 0, h];
   // the library's oven cabinet has its door on the side the others have their right end: it is turned a quarter
   const turned = t === 'oven' && !it.model, into = turned ? new Mesh() : mesh;

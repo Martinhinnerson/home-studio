@@ -47,5 +47,16 @@
   "author": "home-studio",
   "generator": "import-glb.ts (tools/library)",
   "imported": true,
-  "triangles": 1588
+  "triangles": 1588,
+  "paint": {
+    "dark": [
+      "Frame, black"
+    ],
+    "frame": [
+      "Pot"
+    ],
+    "plant": [
+      "Plant"
+    ]
+  }
 }

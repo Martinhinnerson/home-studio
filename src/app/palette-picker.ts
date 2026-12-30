@@ -46,7 +46,10 @@ async function fetchPalettes(house = ''): Promise<Palette[]> {
   return Array.isArray(body?.palettes) ? body.palettes : [];
 }
 
-const label = (c: PaletteColour) => c.name ?? c.names?.sv ?? c.names?.en ?? Object.values(c.names ?? {})[0] ?? c.code;
+/** The palettes this house can use: the house's own and the person's. */
+export const loadPalettes = (ed: Editor): Promise<Palette[]> => fetchPalettes(houseQuery(ed));
+
+export const paintLabel = (c: PaletteColour) => c.name ?? c.names?.sv ?? c.names?.en ?? Object.values(c.names ?? {})[0] ?? c.code;
 
 /** The house material standing for this paint colour, if there is one (same vendor and code). */
 export function paintMaterialId(house: any, vendor: string, code: string): string | null {
@@ -70,7 +73,7 @@ export function usePaintColour(ed: Editor, vendor: string, colour: PaletteColour
   const existing = paintMaterialId(ed.raw, vendor, colour.code);
   if (existing) return existing;
   const id = freeId(ed.raw, vendor, colour.code);
-  const name = label(colour);
+  const name = paintLabel(colour);
   const paint = { vendor, code: colour.code, ...(colour.name ? { name: colour.name } : {}), ...(colour.ncs ? { ncs: colour.ncs } : {}) };
   const ok = ed.edit((d) => { applyCommands(d, [{ op: 'material.add', id, name, color: colour.hex, paint }]); });
   return ok ? id : null;
@@ -182,7 +185,12 @@ export function palettePicker(ed: Editor, opts: PalettePickerOptions): PalettePi
       return row;
     }));
   };
-  ed.on((what) => { if (what === 'doc') renderDrift(); });
+  let placed = false;                                 // no more listening once the picker has left the page
+  const onDoc = (what: string) => {
+    if (el.isConnected) placed = true; else if (placed) return ed.off(onDoc);
+    if (what === 'doc') renderDrift();
+  };
+  ed.on(onDoc);
 
   const render = () => {
     renderDrift();
@@ -207,7 +215,7 @@ export function palettePicker(ed: Editor, opts: PalettePickerOptions): PalettePi
       : from.flatMap(p => p.colours.map(colour => ({ vendor: p.vendor, colour })));
     const shown = all.slice(0, limit);
     const frag = document.createDocumentFragment();
-    for (const { vendor, colour } of shown) frag.append(swatch(colour.hex, label(colour), `${vendor} ${colour.code}`, colour.lrv, () => pick(vendor, colour)));
+    for (const { vendor, colour } of shown) frag.append(swatch(colour.hex, paintLabel(colour), `${vendor} ${colour.code}`, colour.lrv, () => pick(vendor, colour)));
     grid.replaceChildren(frag);
     const more = all.length - shown.length;
     if (more > 0) {
@@ -247,7 +255,7 @@ export function palettePicker(ed: Editor, opts: PalettePickerOptions): PalettePi
   search.onkeydown = ev => ev.stopPropagation();       // typing must not trigger the editor's key shortcuts
   const refresh = () => {
     renderHouse();
-    (opts.load ?? (() => fetchPalettes(houseQuery(ed))))().then(p => { palettes = p; failed = false; render(); }, () => { failed = true; render(); });
+    (opts.load ?? (() => loadPalettes(ed)))().then(p => { palettes = p; failed = false; render(); }, () => { failed = true; render(); });
   };
   render();
   refresh();

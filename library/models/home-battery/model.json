@@ -48,5 +48,13 @@
   "z": 0.3,
   "plan": "battery",
   "main": "frame",
-  "keep_materials": true
+  "keep_materials": true,
+  "paint": {
+    "frame": [
+      "frame"
+    ],
+    "dark": [
+      "dark"
+    ]
+  }
 }

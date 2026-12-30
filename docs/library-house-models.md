@@ -25,6 +25,11 @@ Per model it writes `library/models/<id>/model.glb` and `model.json`, then `libr
   glowing material (named after a light entity in the house) is renamed plain `Glow`.
 * `model.json` has `keep_materials: true`: a placed model keeps its own colours. An item can turn that off with
   `keep_materials: false`, then the roles are painted with the house's materials like any library model.
+* An item with `keep_materials: painted` shows the model's own colours except the parts it names (`fabric: "#8c3b2e"`,
+  #995). `library:build` writes which materials each key paints into `paint` in `model.json`, the main part first: every
+  material of the role, or what `tools/library/paint.ts` says when one role is several things (a car's body and its
+  tyres). `paint: {}` is a lamp that is all glow: nothing to paint. The parts of every model, also those painted with the
+  house's materials, are listed in `library/paint-parts.json`, made from the same `paint`; the editor fetches it with Paint.
 * A `Glow` material takes the name of the item's `lamp: light.x` link when placed, so the glow works for any light
   entity (a model colour that is not warm white, the blue globe, is kept). Without a link it is a plain colour.
 * A lamp says where its light is when that is not the middle of its box at three quarters of its height: `light`, one

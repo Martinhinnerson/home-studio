@@ -35,5 +35,10 @@
   "author": "home-studio",
   "generator": "import-glb.ts (tools/library)",
   "imported": true,
-  "triangles": 828
+  "triangles": 828,
+  "paint": {
+    "soft": [
+      "White"
+    ]
+  }
 }

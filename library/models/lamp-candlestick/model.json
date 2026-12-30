@@ -48,5 +48,13 @@
       0,
       0.3
     ]
-  ]
+  ],
+  "paint": {
+    "dark": [
+      "Candlestick"
+    ],
+    "soft": [
+      "White"
+    ]
+  }
 }

@@ -3,7 +3,7 @@
 //
 // kitchen: size [length, depth, height with wall units]; `units` (fronts in the base row: a count, or a list of widths
 //   from the left, each a number or {w, kind: drawers|tall|corner|door, drawers}), `handle` (bar, knob or none), `plinth` (toe kick height), `counter` (worktop top height),
-//   `sink`, `hob` (drawn on the worktop: true at the left end seen from the front, `right` at the other), `upper` (wall units), `material` (fronts), `worktop` (material).
+//   `sink`, `hob` (drawn on the worktop: true at the left end seen from the front, `right` at the other), `upper` (wall units), `material` (fronts), `upper_material` (the wall units' fronts, default `material`), `worktop` (material).
 // closet: size [width, depth, height]; `doors` (count), `door_style` (sliding or hinged), `material` (doors),
 //   `frame` (carcass), `sensor_doors` (1-based from the left: sliding doors an `entity` (binary_sensor) opens; each
 //   slides one door width towards its left neighbour, the first one to the right, while the sensor is on; left is as seen
@@ -64,7 +64,7 @@ export function kitchenFronts(L: number, units: unknown): [number, number, boole
 /** Whether a run's `units` list has a unit of a kind (drawers, tall, corner): then it is built unit by unit. */
 const hasKinds = (units: unknown) => Array.isArray(units) && units.some((u) => u && typeof u === 'object');
 
-/** Why a kitchen run's own keys (`units`, `plinth`, `counter`, `handle`) are wrong, or null. */
+/** Why a kitchen run's own keys (`units`, `plinth`, `counter`, `handle`, `upper_material`) are wrong, or null. */
 export function kitchenProblem(it: Record<string, unknown>): string | null {
   const L = num((it.size as number[] | undefined)?.[0], it.type === 'island' ? 1.8 : 2.4);
   const u = it.units;
@@ -94,6 +94,7 @@ export function kitchenProblem(it: Record<string, unknown>): string | null {
   if (it.plinth !== undefined && it.plinth !== null && !(typeof it.plinth === 'number' && it.plinth >= 0 && it.plinth <= 0.3)) return 'plinth is the toe kick height, 0 to 0.3 m';
   if (it.counter !== undefined && it.counter !== null && !(typeof it.counter === 'number' && it.counter >= 0.5 && it.counter <= 1.3)) return 'counter is the worktop\'s top height, 0.5 to 1.3 m';
   if (it.handle !== undefined && it.handle !== null && !['bar', 'knob', 'none'].includes(String(it.handle))) return 'handle is bar, knob or none';
+  if (it.upper_material !== undefined && it.upper_material !== null && (typeof it.upper_material !== 'string' || !it.upper_material)) return 'upper_material is the wall units\' material: a material id or "#rrggbb"';
   return null;
 }
 
@@ -110,10 +111,30 @@ function lowSpans(L: number, units: KitchenUnit[]): [number, number][] {
   return out;
 }
 
+/** Whether a run in one piece has wall units. */
+export const hasWallUnits = (it: Item): boolean => it.type !== 'island' && flag(it.upper, true) && size(it, 2.4, 0.62, 2.2)[2] > 1.6;
+
+/** Where a run's wall units begin, above its base. */
+const WALL_UNITS_FROM = 1.45;
+
+/** The key that paints the part of a kitchen run at a point on it (#1000): `upper_material` a wall unit, `worktop` the
+ *  worktop, `material` a front of the base or a tall unit. Told from the place, not from a mesh: a run without
+ *  `upper_material` draws its wall units and its fronts as one. `it` with its component's keys; `p` in the plan's
+ *  metres, its height from the floor the run stands on. */
+export function kitchenPartAt(it: Item, p: [number, number, number]): 'material' | 'upper_material' | 'worktop' {
+  const [L] = size(it, 2.4, 0.62, 2.2), z = p[2] - num(it.z, 0), ct = num(it.counter, 0.91), e = 0.003;
+  const r = (num(it.rot, 0) * Math.PI) / 180, dx = p[0] - num(it.at?.[0], 0), dy = p[1] - num(it.at?.[1], 0);
+  const x = dx * Math.cos(r) + dy * Math.sin(r);                   // along the run, from its middle
+  if (hasKinds(it.units) && kitchenUnits(L, it.units).some((u) => u.kind === 'tall' && Math.abs(x - u.cx) <= u.w / 2 + e)) return 'material';
+  if (hasWallUnits(it) && z >= WALL_UNITS_FROM - e) return 'upper_material';
+  return z >= ct - 0.04 - e ? 'worktop' : 'material';
+}
+
 export function kitchen(b: B, it: Item): void {
   const [L, D, H] = size(it, 2.4, 0.62, 2.2);
   const front = b.M.get((it.material as string | undefined) ?? 'cabinet');
   const top = b.M.get((it.worktop as string | undefined) ?? 'worktop');
+  const upper = it.upper_material == null ? front : b.M.get(String(it.upper_material));    // #1000
   const steel = b.M.get('steel'), black = b.M.get('black'), grey = b.M.get('grey');
   const handle = String(it.handle ?? 'none');
   const yb = D / 2, gap = 0.003, plinth = num(it.plinth, 0.1);
@@ -125,7 +146,7 @@ export function kitchen(b: B, it: Item): void {
   const kinds = hasKinds(it.units);
   // unit by unit (#222) only when a unit has a kind; else the run is one carcass and one worktop, as it always was
   const spans: [number, number][] = kinds ? lowSpans(L, units) : [[-L / 2, L / 2]];
-  const wall = flag(it.upper, true) && H > 1.6;
+  const wall = hasWallUnits(it);
   const tallTop = wall ? H : Math.max(2.0, H);
   for (const [x0, x1] of spans) b.box(x0, -D / 2, x1, yb - 0.02, plinth, body, front);
   if (plinth > 0) b.box(-L / 2, -D / 2 + 0.05, L / 2, yb - 0.06, 0, plinth, black);
@@ -170,7 +191,7 @@ export function kitchen(b: B, it: Item): void {
       const n = Math.max(1, Math.round(len / 0.6)), w = len / n;
       for (let k = 0; k < n; k++) {
         const cx = x0 + (k + 0.5) * w;
-        b.box(cx - w / 2 + gap, -D / 2, cx + w / 2 - gap, -D / 2 + 0.35, 1.45, H, front);
+        b.box(cx - w / 2 + gap, -D / 2, cx + w / 2 - gap, -D / 2 + 0.35, WALL_UNITS_FROM, H, upper);
       }
     }
   }

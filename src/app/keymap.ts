@@ -154,7 +154,7 @@ export function reserved(c: Combo): string | null {
 export function claimed(c: Combo): string | null {
   if (c.mod || c.alt) return null;
   const k = c.key ?? '';
-  if (k === 'x') return msg('With a door or section line selected, X flips it; while drawing or dragging, X locks an axis. Then it does that instead.');
+  if (k === 'x') return msg('With a door or section line selected, X flips it; in Paint, X swaps the two colours; while drawing or dragging, X locks an axis. Then it does that instead.');
   if (k === 'y') return msg('While drawing or dragging, Y locks an axis, and on the Areas tool it picks Rectangle. Then it does that instead.');
   if (k === 'j' || k === 'z') return msg('On the drawing tools for paths, fences and areas, J and Z pick the draw mode. Then it does that instead.');
   if (/^[0-9.,+\-<@]$/.test(k) || /^Digit\d$/.test(c.at ?? '')) return msg('While typing a length, or with type chips on screen, this key goes there instead.');

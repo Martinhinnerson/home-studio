@@ -18,7 +18,7 @@ import { unknownMaterials, unknownMaterialText } from '../core/ops/material.ts';
 import { roofIndexOfSrc } from '../core/roof-level.ts';
 import { roofPick } from './plan-roof.ts';
 import { isChimneySrc } from './plan-chimney.ts';
-import { floorId, floorWalls, openingAt, wallLine } from './edits.ts';
+import { coveringAt, floorId, floorWalls, openingAt, wallLine } from './edits.ts';
 import { DraftQueue, FilesNotKept, folderWords, save as writeSource, type Home, type Source } from './files.ts';
 import { History } from './history.ts';
 import { DesignLocked, type DesignSession } from './design-session.ts';
@@ -76,7 +76,8 @@ export function refusalWords(e: unknown): string {
   return linkRefusal(e) ?? (e instanceof ConstraintError && e.code === 'driven' ? t('A rule keeps this in place. To move it, remove the rule in House settings ▸ Rules and limits.') : (e as Error).message);
 }
 
-export interface EditOptions { unlock?: string[]; reconfirm?: boolean; amend?: boolean; then?: (doc: HouseDocument) => void }
+export interface EditOptions { unlock?: string[]; reconfirm?: boolean; amend?: boolean; then?: (doc: HouseDocument) => void;
+  /** make the newest step anew: its house before it (`history.top`), which `fn` changes instead (#1006) */ from?: string }
 
 /** One gesture's edits: the house before its step of undo, and as it left it. */
 export interface EditGroup { start?: string; after?: string }
@@ -394,10 +395,12 @@ export class Editor {
     if (!this.doc) return false;
     const before = this.doc.toString();
     const original = this.raw;
+    let was = original;
     let released = 0, mid: any = null, named: any = null, unlocked: ReturnType<typeof takeGrantedUnlocks> = [];
     takePulled(this.doc);
     this.doc.free = !refuseBreaks();
     try {
+      if (opts.from !== undefined) { this.doc.rollback(opts.from); was = this.raw; }
       for (const step of opts.then ? [fn, opts.then] : [fn]) {
         const rules = constraintSnap(this.doc);   // relationships that hold (#213, #438): the same step moves what follows
         step(this.doc);
@@ -432,7 +435,8 @@ export class Editor {
     if (this.doc.free) this.tellBreaks(before);
     const group = this.group, joins = !!group && group.after === before && this.history.top === group.start;
     if (!opts.amend && !joins) {
-      this.history.push(before, describeChange(original, named ?? this.raw));
+      if (opts.from !== undefined) this.history.drop();
+      if (this.doc.toString() !== opts.from) this.history.push(opts.from ?? before, describeChange(was, named ?? this.raw));
       if (group) group.start = before;
     }
     if (group) {
@@ -1010,7 +1014,8 @@ export class Editor {
     if (/\.walls\[\d+\]$/.test(src)) {
       const w = this.doc.get(path);
       if (point) {
-        const op = this.openingAtPoint(src, w, point);
+        const line = extras.role === 'window' ? wallLine(w) : null;      // a blind or curtain, an object of its own on the wall
+        const op = line ? coveringAt(w, project([point[0], point[1]], { from: line[0], to: line[1] }).t, undefined, (j) => this.states.out(`${src}.openings[${j}]`)) : this.openingAtPoint(src, w, point);
         if (op >= 0) return this.openingSel(src, op);
       }
       return { kind: 'wall', path, src, label: t('Wall {src}', { src }) };
@@ -1208,12 +1213,12 @@ export class Editor {
   // --- messages ------------------------------------------------------------------------------
 
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
-  toast(msg: string, action?: { label: string; run: () => void }): void {
+  toast(msg: string, ...actions: ({ label: string; run: () => void } | undefined)[]): void {
     if (typeof document === 'undefined') return;
     const el = document.getElementById('toast');
     if (!el) return;
     el.textContent = plainRefusal(msg);
-    if (action) {
+    for (const action of actions) if (action) {
       const button = document.createElement('button');
       button.type = 'button';
       button.textContent = action.label;
@@ -1222,6 +1227,6 @@ export class Editor {
     }
     el.classList.remove('hidden');
     if (this.toastTimer) clearTimeout(this.toastTimer);
-    this.toastTimer = setTimeout(() => el.classList.add('hidden'), action ? 6000 : 3500);
+    this.toastTimer = setTimeout(() => el.classList.add('hidden'), actions.some(Boolean) ? 6000 : 3500);
   }
 }

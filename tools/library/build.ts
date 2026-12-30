@@ -1,5 +1,5 @@
 // bun run library:build [id ...]: regenerates every library model (library/models/<id>/model.ts) into
-// model.glb (committed) and model.json (its metadata, with the measured size), and library/models/index.json. Every
+// model.glb (committed) and model.json (its metadata, with the measured size), library/models/index.json and library/paint-parts.json (what can be painted, #994). Every
 // model, imported ones too, gets its floor footprint (#529, src/geom/footprint.ts) in model.json and the index.
 // Plain TypeScript on the home-studio mesh kernel: no Sculta, no Node.
 import { readdir, writeFile } from 'node:fs/promises';
@@ -8,9 +8,11 @@ import { fileURLToPath } from 'node:url';
 import { writeGlb } from '../../src/export/glb.ts';
 import type { Mesh } from '../../src/geom/mesh.ts';
 import type { ModelMeta } from './types.ts';
+import { paintParts } from './paint.ts';
 import { readGlb } from '../../src/io/glb-read.ts';
 import { Mesh as MeshOf } from '../../src/geom/mesh.ts';
 import { meshFootprint, type FootBox } from '../../src/geom/footprint.ts';
+import { PAINT_PARTS_FILE, paintPartsJson } from './paint-parts.ts';
 
 export const MODELS = resolve(dirname(fileURLToPath(import.meta.url)), '../../library/models');
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
@@ -52,15 +54,16 @@ export function glbOf(mesh: Mesh, id: string): Uint8Array {
 /** model.json: what the builder (roles, default_materials, size, facing) and the catalogue read. */
 export function infoOf(g: Generator, size: [number, number, number]) {
   const m = g.meta;
+  const roles = Object.fromEntries(Object.entries(m.materials).map(([k, v]) => [k, v.role]));
   return {
     id: m.id, name: m.name, category: m.category, size, facing: m.facing,
-    roles: Object.fromEntries(Object.entries(m.materials).map(([k, v]) => [k, v.role])),
+    roles,
     default_materials: m.default_materials,
     materials: m.materials,
     copy_of: m.copy_of, measured: m.measured, source: m.source,
     variants: m.variants ?? {}, licence: 'CC0-1.0', author: m.author,
     generator: 'model.ts (home-studio mesh kernel)', parameters: g.defaults,
-    words: m.words, type: m.type, z: m.z, plan: m.plan, main: m.main, keep_materials: m.keep_materials, light: m.light,
+    words: m.words, type: m.type, z: m.z, plan: m.plan, main: m.main, keep_materials: m.keep_materials, ...(m.keep_materials ? { paint: paintParts(m.id, roles, m.main) } : {}), light: m.light,
   };
 }
 
@@ -89,11 +92,13 @@ export function footprintOfGlb(bytes: Uint8Array, id: string): FootBox[] | null 
 const jsonOf = (v: unknown) => JSON.stringify(v, (k, x) => (k === 'footprint' && Array.isArray(x) ? x.map((b: number[]) => `@box[${b.join(', ')}]`) : x), 2)
   .replace(/"@box(\[[^"]*\])"/g, '$1');
 
-/** model.json with its footprint set (or taken away): rewritten only when it changes. */
+/** model.json with its footprint set (or taken away) and, for a model that keeps its materials, what each key paints
+ *  (#995): rewritten only when it changes. */
 async function withFootprint(id: string): Promise<FootBox[] | null> {
   const dir = join(MODELS, id), fp = footprintOfGlb(new Uint8Array(await Bun.file(join(dir, 'model.glb')).arrayBuffer()), id);
   const text = await Bun.file(join(dir, 'model.json')).text(), info = JSON.parse(text);
   delete info.footprint;
+  if (info.keep_materials) info.paint = paintParts(id, info.roles, info.main);
   const next = jsonOf(fp ? { ...info, footprint: fp } : info) + '\n';
   if (next !== text) await writeFile(join(dir, 'model.json'), next);
   return fp;
@@ -142,6 +147,7 @@ export async function buildAll(only: string[] = []): Promise<string[]> {
   const kenney = kenneyJson(await kenneyFootprints());
   if (kenney !== await Bun.file(join(KENNEY, 'footprints.json')).text().catch(() => '')) await writeFile(join(KENNEY, 'footprints.json'), kenney);
   await writeFile(join(MODELS, 'index.json'), jsonOf({ about: 'The open model library (CC0); written by `bun run library:build`', models: index }) + '\n');
+  await writeFile(PAINT_PARTS_FILE, paintPartsJson());
   return done;
 }
 

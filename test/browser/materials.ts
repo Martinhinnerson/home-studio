@@ -65,7 +65,7 @@ try {
   await page.click('#new-material [type=submit]');
   assert.deepEqual((await studio()).materials.red_brick, { name: 'Red brick', color: '#b0634c', pattern: 'brick', scale: 2 });
   assert.equal(await page.locator('.materials .lib-h h4').first().innerText().then(t => t.toLowerCase()), 'this house · 1');
-  assert.equal(await page.locator('[data-material=red_brick]').count(), 1);
+  assert.equal(await page.locator('.materials [data-material=red_brick]').count(), 1);
   // Furniture: This house
   await page.evaluate(() => (window as any).studio.ed.edit((d: any) => d.set(['floors', 0, 'furniture', 0, 'model'], 'lib:sofa-jattebo')));
   await page.click('#panel-tabs [data-tab=furniture]');
@@ -97,7 +97,7 @@ try {
   await page.goto(server.url + '?example=workshop&view=plan&tool=paint');
   await page.waitForFunction(() => (window as any).studio.ed.ready);
   const originalYaml = await page.evaluate(() => (window as any).studio.ed.doc.toString());
-  const sample = page.getByRole('button', { name: 'Sample material' });
+  const sample = page.getByRole('button', { name: 'Pick up' });
   await sample.click();
   assert.equal(await sample.getAttribute('aria-pressed'), 'true');
   await page.keyboard.press('Escape');
@@ -125,8 +125,9 @@ try {
   assert.equal(await hex.inputValue(), '#3eab40');
   assert.equal(await recent.getAttribute('aria-pressed'), 'true');
 
-  // A room's ceiling (#892): Paint takes it instead of the floor when that is ticked, and Properties shows it.
-  await page.check('#paint-ceiling');
+  // A room's ceiling (#892): Paint takes it instead of the floor when that is chosen, and Properties shows it.
+  await page.click('[data-fold=ways] summary');
+  await page.click('#paint-ceiling');
   await page.mouse.click(floor.x, floor.y);
   await page.waitForFunction(() => { const { ed } = (window as any).studio; return ed.ready && ed.raw.floors[0].rooms[0].ceiling; });
   const room = () => page.evaluate(() => (window as any).studio.ed.raw.floors[0].rooms[0]);

@@ -2,7 +2,7 @@
 // cylinders, balls and profiles (src/geom/furniture-shapes.ts): the same drawing code is run on a builder that writes
 // those down as model parts instead of drawing them, so a sofa opens as its own cushions, legs and back at its own
 // size. Models from files (the kit, the library, a .glb) are one shape each and have no parts. No DOM.
-import { LIB, drawnFromModel, modelPaint } from '../geom/furniture.ts';
+import { LIB, drawnFromModel, modelPaint, notPaint } from '../geom/furniture.ts';
 import { B, TYPES } from '../geom/furniture-shapes.ts';
 import { closetSensorDoors } from '../geom/furniture-built-in.ts';
 import { HAS_FLUE } from '../geom/heating.ts';
@@ -215,7 +215,7 @@ export function recorded(item: Item, mats: Materials, name: string, simple = fal
 }
 
 const OPTIONS: Record<string, string[]> = {
-  kitchen: ['units', 'handle', 'worktop', 'plinth', 'counter', 'sink', 'hob', 'upper'], island: ['units', 'handle', 'worktop', 'plinth', 'counter', 'sink', 'hob'],
+  kitchen: ['units', 'handle', 'worktop', 'plinth', 'counter', 'sink', 'hob', 'upper', 'upper_material'], island: ['units', 'handle', 'worktop', 'plinth', 'counter', 'sink', 'hob'],
   closet: ['doors', 'door_style'], pergola: ['roof', 'open'], shed: ['roof', 'door'],
 };
 
@@ -283,7 +283,7 @@ export function alike(house: Pick<House, 'floors' | 'site'>, item: Item): Item[]
 const PAINT = ['material', 'frame', 'fabric', 'soft', 'metal', 'dark', 'glass', 'plant', 'soft_metal', 'legs', 'bedding', 'keep_materials'];
 export const unpaint = (doc: HouseDocument, path: Path) => {
   const it = doc.get(path) as Record<string, unknown>;
-  for (const k of PAINT) if (it[k] !== undefined) doc.remove([...path, k]);
+  for (const k of PAINT) if (it[k] !== undefined && !notPaint(it, k)) doc.remove([...path, k]);
   if (typeof it.lamp === 'string' && !it.lamp.startsWith('light.')) doc.remove([...path, 'lamp']);
 };
 const itemAt = (doc: HouseDocument, uid: string) => { const hit = doc.findItem(uid); if (!hit) throw new Error('this thing is no longer in the house'); return hit; };

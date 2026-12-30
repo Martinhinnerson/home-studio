@@ -1116,7 +1116,7 @@ export class Viewport {
   /** The nearest visible object under the pointer that tells what it is (src or uid, or a wall's or
    *  window's shared object: extras.wallPart), with the hit point (house coordinates). In the floor
    *  views only the floor looked at (and the garden) can be picked. */
-  pick(ev: { clientX: number; clientY: number }, filter?: (x: Record<string, any>) => boolean, surfaces = false, anywhere = false): { obj: THREE.Object3D; extras: Record<string, any>; normal: [number, number, number]; point: [number, number, number] } | null {
+  pick(ev: { clientX: number; clientY: number }, filter?: (x: Record<string, any>) => boolean, surfaces = false, anywhere = false): { obj: THREE.Object3D; extras: Record<string, any>; /** the key of the material there */ mat?: string; normal: [number, number, number]; point: [number, number, number] } | null {
     this.raycaster.setFromCamera(this.ndc(ev), this.camera);
     this.xray.sync();
     const hits = this.raycaster.intersectObjects(this.model.children, true);
@@ -1138,7 +1138,8 @@ export class Viewport {
       if (!this.site && !this.roof && this.roofBuildings && roofIndexOfSrc(String(info.extras.src ?? '')) !== null) continue;
       if (filter && !filter(info.extras)) continue;
       const n = (h.face?.normal.clone() ?? new THREE.Vector3(0,1,0)).applyNormalMatrix(new THREE.Matrix3().getNormalMatrix(h.object.matrixWorld));
-      return { ...info, normal: [n.x,-n.z,n.y], point: [h.point.x, -h.point.z, h.point.y] };
+      const m = (h.object as THREE.Mesh).material, mat = (Array.isArray(m) ? m[h.face?.materialIndex ?? 0] : m)?.userData.key as string | undefined;
+      return { ...info, mat, normal: [n.x,-n.z,n.y], point: [h.point.x, -h.point.z, h.point.y] };
     }
     return null;
   }

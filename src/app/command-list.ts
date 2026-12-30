@@ -101,6 +101,7 @@ export const WORDS: Record<string, string> = {
   'tool:roof': 'roof|dormer|chimney|half-hip|half-hipped|jerkinhead|hip drop|ridge off centre|off-centre ridge|asymmetric roof|pitch per side|other side pitch|tak|takkupa|skorsten|halvvalmat|halvvalm|valm|förskjuten nock|osymmetriskt tak|andra sidans lutning',
   'tool:paint': 'paint|colour|color|material|måla|färg',
   'paint-ceiling': 'ceiling|ceiling material|ceiling colour|panel ceiling|panelled ceiling|innertak|tak i rummet|måla tak|måla taket|paneltak|panel i taket',
+  'paint-swap': 'swap colours|compare colours|two colours|second colour|other colour|byt färg|jämför färger|två färger|andra färgen',
   'tool:dimension': 'dimension|annotation|mått|måttsätt',
   'tool:underlay': 'underlay|trace plan image|trace walls|scan|spåra väggar|underlag|planritning bild',
   'tool:guides': 'guides|helper lines|hjälplinjer',

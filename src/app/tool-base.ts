@@ -109,6 +109,8 @@ export abstract class Tool {
   click(_ev: PointerEvent): void {}
   dblclick(_ev: MouseEvent): void {}
   hover(_ev: PointerEvent): void {}
+  /** The pointer left the drawing. */
+  pointerLeft(): void {}
   key(_e: KeyboardEvent): boolean { return false; }
   activate(): void { this.ov.tool = this.name; }
   deactivate(): void {

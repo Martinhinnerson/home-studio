@@ -223,12 +223,12 @@ async function byHand(width: number, height: number, language: string): Promise<
   await page.locator('#floors button', { hasText: 'upper' }).tap();
   await page.waitForFunction(() => (window as any).studio.vp.floor === 1);
 
-  // Paint: its colours are in the sheet, which opens; a picked colour gives the drawing back
+  // Paint: its colours are in the sheet, which opens low and stays so when one is picked (#1008; paint-panel.ts has the rest)
   await page.locator('#tools-more').tap();
   await tool('paint');
   await sizeOfSheet(page, 'half');
   await page.locator('#paint-options button[title*="#"]').first().tap();
-  await sizeOfSheet(page, 'small');
+  await sizeOfSheet(page, 'half');
   await covered(page, `${what} paint`);
   await shot(`${language}-paint`);
   await tool('select');

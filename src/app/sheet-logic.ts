@@ -17,15 +17,17 @@ export function readSizes(raw: string | null): SheetSizes {
   return out;
 }
 
-/** The height of a size in pixels: `base` is the small sheet (its place in the layout), `room` all there is above the tools. */
-export function sheetHeight(size: SheetSize, base: number, room: number): number {
+/** The height of a size in pixels: `base` is the small sheet (its place in the layout), `room` all there is above the tools.
+ *  `low`: the half size is only this high (what Paint shows of itself, #1008). */
+export function sheetHeight(size: SheetSize, base: number, room: number, low?: number): number {
   if (size === 'small') return Math.min(base, room);
+  if (size === 'half' && low) return Math.min(room, Math.max(base, low));
   return size === 'full' ? room : Math.min(room, Math.max(base, Math.round(room * 0.6)));
 }
 
 /** The size a dragged height settles on. */
-export function nearestSize(height: number, base: number, room: number): SheetSize {
-  const off = (s: SheetSize) => Math.abs(sheetHeight(s, base, room) - height);
+export function nearestSize(height: number, base: number, room: number, low?: number): SheetSize {
+  const off = (s: SheetSize) => Math.abs(sheetHeight(s, base, room, low) - height);
   return SHEET_SIZES.reduce((best, s) => (off(s) < off(best) ? s : best));
 }
 

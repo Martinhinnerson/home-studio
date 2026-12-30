@@ -46,5 +46,11 @@
   "author": "home-studio",
   "generator": "import-glb.ts (tools/library)",
   "imported": true,
-  "triangles": 796
+  "triangles": 796,
+  "paint": {
+    "dark": [
+      "Bin body",
+      "Bin lid"
+    ]
+  }
 }

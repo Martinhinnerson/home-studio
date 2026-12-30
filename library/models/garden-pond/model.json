@@ -47,6 +47,15 @@
   "generator": "import-glb.ts (tools/library)",
   "imported": true,
   "triangles": 3256,
+  "paint": {
+    "soft_metal": [
+      "Stone rim"
+    ],
+    "plant": [
+      "Leaves",
+      "Leaves, light"
+    ]
+  },
   "footprint": [
     [0.348, 0, 0.696, 1],
     [0.261, 0.083, 0.348, 0.917],

@@ -585,6 +585,8 @@ Start, Pause and Go home for a mower. The rules are one pure file, `src/ha/robot
 
 `vacuum` and `lawn_mower` are not in `CONTROL_SERVICES`, so `perform`, a tap in the picture, scenes, `HaConnection.callService` and the panel's
 `serviceAllowed` refuse them. The agent, the MCP tools and the command line have no way to a robot (`test/robot-control.test.ts` checks it).
+The dashboard card and the integration's panel (ha-home-studio, #1011) go by the same file, through `hostRobotRefusal` in `house-live.js`, right before
+each call. The card has its own switch and its own question; there Pause and Stop work also with the switch off. `bun run test:card-robots`, `test:ha-live-panel`.
 Simulated, the made-up robot does what is asked in the picture, with the same question, and nothing is sent. `bun run test:robot-ask`.
 
 ### Live inside Home Assistant's panel (#658)
@@ -604,7 +606,7 @@ integration says to update it. The checks and the watch are this repository's ow
 | `{op: 'reads', watch, reads: ['<service>@<entity>', …]}` | what this watch asks of [the services that only answer](#services-that-only-answer), answered with `{taken, refused: [{key, why, code?}]}`; `[]` ends it, and so does the end of the watch |
 | `{hs: 'read', watch, key, at, response \| error}` | pushed by the panel: an answer, or the last one there is |
 | `{op: 'service', domain, service, data}` | `hass.callService`, admins only, only `CONTROL_SERVICES` on one watched entity |
-| `{op: 'service', robots: true, confirmed?, domain, service, data}` | a vacuum or a mower (#958), only to a panel whose `features` has `robots`; it asks `hostRobotRefusal` with the **published** house before `hass.callService` |
+| `{op: 'service', robots: true, confirmed?, domain, service, data}` | a vacuum or a mower (#958), only to a panel whose `features` has `robots`; it asks `hostRobotRefusal` with the **published** house before `hass.callService`; the panel refuses a second start with the id of a request that already had its yes |
 
 The panel finds changes by comparing `hass.states` at each `set hass` (Home Assistant replaces the object of each
 state that changed): no subscription of its own is opened. The diff and throttle are `src/ha/panel-live.ts`

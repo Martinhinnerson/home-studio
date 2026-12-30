@@ -13,8 +13,8 @@ The published site (`tools/site.ts`, GitHub Pages) can be installed, and after o
 
 | | When | Size |
 | --- | --- | --- |
-| The editor, `view.html`, the shared page's code, `build-worker.js`, styles, the three examples, the models they use and each furniture type's usual model | first visit | 9.2 MB (3.3 MB over the line) |
-| Other library models, furniture pictures, the PDF reader | when first used | at most 20 MB (`LATER_LIMIT`); the files kept longest go first |
+| The editor, `view.html`, the shared page's code, `build-worker.js`, styles, the examples without their READMEs, the models they use and each furniture type's usual model | first visit | 9.34 MB (3.3 MB over the line); the page is kept without its indentation |
+| Other library models, furniture pictures, the PDF reader, the examples' READMEs | when first used | at most 20 MB (`LATER_LIMIT`); the files kept longest go first |
 
 On a first visit the service worker waits until the house is on the screen (or the start page, or a message that the house cannot be shown), at most 20 s after the page has loaded, and then for a quiet moment (`shown()` in `src/app/site-app.ts`). So nothing kept for later competes with the house for the line (#788). Offline use begins when the worker has finished: about 4 s after the house on a slow line (1.6 Mbit/s) and 1 s on a normal one (20 Mbit/s). That is 0.5 to 1 s later than when both were fetched at once, though the house is there earlier. A visitor who leaves before that has no offline use yet. A browser that already has the service worker registers at once, so updates are found as early as ever. The Live view's code is a file of its own: it is fetched when a Live view is opened, and it is among the files kept on the first visit. So are the Swedish texts (#910), in either language: an English visitor has them only after the house is on the screen.
 

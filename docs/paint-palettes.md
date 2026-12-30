@@ -30,10 +30,11 @@ A palette belongs to one house. You add it yourself, from a file you already hav
    downloaded `palette-template.csv` in Excel, Numbers or Google Sheets. Keep the first row. Write one colour per row:
    `code` (the maker's number, kept exactly as typed, so `0101` stays `0101`), `name`, `hex` (like `#e4e7e2`) and, if
    you like, `ncs`. Save as CSV. (On the command line, `home-studio palette template` prints the same file.)
-3. **Import it.** In the same dialog click **Import file…** and choose the file, or drag the file onto the editor.
+3. **Import it.** In the same dialog, or in the Paint tool under **Paint makers' colours**, click **Import file…** and choose the file, or drag the file onto the editor.
    The editor shows how many colours were read. The palette is named after the file (`Test Paints.csv` becomes
    `test_paints`); importing a file with the same name replaces the old one.
-4. **Use it.** Search by name, code or NCS in the Paint tool or in **Materials**, **From palette…**, and click a colour.
+4. **Use it.** Type a name or code in the Paint tool's field, or open **Paint makers' colours** there (or **Materials**,
+   **From palette…**) to search by name, code or NCS and see the colours, and click one.
    It becomes a material of the house that you can paint walls with.
 
 The editor saves the palette in the `palettes/` folder next to your `house.yaml`, so it travels with the house. This

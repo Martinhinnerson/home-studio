@@ -87,7 +87,7 @@ export function unrecognized(raw: any): string[] {
   list(raw?.site?.outdoor).forEach((item, i) => {
     if (!isObj(item) || typeof item.type !== 'string') return;
     const grows = isPlantType(item.type), at = ['site', 'outdoor', i];
-    for (const k of ['plant', 'cultivar']) if (!grows && item[k] !== undefined) out.push(`${pathString([...at, k])}: '${k}' is only read on ${PLANT_TYPES.join(', ')}`);
+    for (const k of ['plant', 'cultivar']) if (!grows && item[k] !== undefined && !(k === 'plant' && item.model !== undefined)) out.push(`${pathString([...at, k])}: '${k}' is only read on ${PLANT_TYPES.join(', ')}`);
     const why = grows && item.planted !== undefined && item.planted !== null ? plantedProblem(item.planted) : null;
     if (why) out.push(`${pathString([...at, 'planted'])}: ${why}`);
   });

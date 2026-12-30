@@ -263,7 +263,7 @@ function recolour(it: Item, iraw: Obj, style: HomeStyle, mat: (m: StyleMaterial 
     else if (libRoles?.includes(role) || (!model && LIB[t]?.[3]?.[role] !== undefined)) out[role] = id;
   };
   const out: Obj = {};
-  if (t === 'kitchen') { out.material = mat(style.kitchen.fronts); if (iraw.worktop !== false) out.worktop = mat(style.kitchen.worktop); return out; }
+  if (t === 'kitchen') { out.material = mat(style.kitchen.fronts); if (iraw.upper_material !== undefined) out.upper_material = out.material; if (iraw.worktop !== false) out.worktop = mat(style.kitchen.worktop); return out; }
   if (t === 'kitchen_unit') { out.material = mat(style.kitchen.fronts); if (iraw.worktop !== false && iraw.worktop !== undefined) out.worktop = mat(style.kitchen.worktop); return out; }
   if (t === 'sofa') { put(out, 'fabric', style.textiles.sofa); put(out, 'metal', style.metal); }
   else if (t === 'armchair') { put(out, 'fabric', style.textiles.armchair ?? style.textiles.sofa); put(out, 'frame', style.woods[0]); }

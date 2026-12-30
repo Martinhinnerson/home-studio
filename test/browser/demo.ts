@@ -63,6 +63,7 @@ try {
   await page.waitForFunction(() => [...document.querySelectorAll<HTMLImageElement>('#properties img')].some(i => i.complete && i.naturalWidth > 0));
   await page.keyboard.press('Escape');
   await page.evaluate(() => document.querySelector<HTMLElement>('#tools [data-tool=paint]')!.click());
+  await page.locator('[data-fold=makers] summary').click();
   await page.waitForFunction(() => document.querySelector('.pp-note')?.textContent?.includes('your own computer'));
   assert.equal(await page.isVisible('.pp-import'), false);
 

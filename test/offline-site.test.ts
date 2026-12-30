@@ -6,7 +6,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gzipSync, inflateSync } from 'node:zlib';
 import { cachePrefix, editorTabs, hashOf, laterCache, modelOf, OfflineSite, overLimit, route, shellCache, type FromOffline, type Listed, type SiteFiles } from '../src/app/sw-logic.ts';
-import { buildSite, LATER_LIMIT, MANIFEST } from '../tools/site.ts';
+import { check } from '../src/core/validate.ts';
+import { bareIndex, bareSchema, bareThumbs, buildSite, LATER_LIMIT, MANIFEST } from '../tools/site.ts';
 import { holdsSwedish, startFiles, withImports } from '../src/app/first-scripts.ts';
 import { iconPng } from '../tools/site-icons.ts';
 import { shareRuntime } from '../src/share/bundle.ts';
@@ -68,6 +69,8 @@ test('every file is listed once with its own hash: the shell at once, library an
   for (const p of ['index.html', 'pwa.js', 'build-worker.js', 'manifest.webmanifest', 'api/examples', 'examples/small-villa/house.yaml']) expect(shell[p]).toBeDefined();
   for (const p of all.filter((x) => /^chunk-.*\.(js|css)$/.test(x))) expect(shell[p]).toBeDefined();
   expect(later['pdfjs/pdf.min.mjs']).toBeDefined();
+  // an example's README is for people, not the editor (#1023)
+  expect(later['examples/hillside-house/README.md']).toBeDefined();
   // the examples' own models and each type's usual one come with the first visit, the others do not
   for (const m of ['loungeDesignSofa', 'bedSingle', 'bedDouble', 'pottedPlant', 'chairDesk']) expect(shell[`library/kenney/${m}.glb`]).toBeDefined();
   expect(Object.keys(later).filter((p) => p.startsWith('library/')).length).toBeGreaterThan(100);
@@ -114,13 +117,43 @@ test('what a first visit fetches before the house is on the screen stays small (
   // Live comes later (#985): its stage and the automation drafts are in files that only an import() asks for
   const holding = (word: string, l: string[]) => l.filter((p) => readFileSync(join(dir, p), 'utf8').includes(word)), scripts = readdirSync(dir).filter((p) => /^chunk-.*\.js$/.test(p));
   // and the home styles (#978): their cards and the code that puts one on come with an import() of their own
-  for (const word of ['render-live-why', 'home-studio-automation', 'styles-panel-css']) expect([word, holding(word, first), holding(word, scripts).length > 0]).toEqual([word, [], true]);
+  // and the chat, the measuring session, and what a click with Paint does
+  for (const word of ['render-live-why', 'home-studio-automation', 'styles-panel-css', 'chat-connect', 'measure-body', 'Painted the gable']) expect([word, holding(word, first), holding(word, scripts).length > 0]).toEqual([word, [], true]);
   // the build worker's script is the page's own files, so opening a house fetches next to nothing more
   const html = readFileSync(join(dir, 'build-worker.js'), 'utf8');
   const worker = [...html.matchAll(/(?:\bfrom|\bimport)\s*"\.\/([^"]+\.js)"/g)].map((m) => m[1]!);
   expect(worker.filter((p) => !first.includes(p))).toEqual([]);
   // `node:crypto` in a page is a stand-in of half a megabyte (#787): publish-plan.ts and the like stay out of the editor
   for (const p of first) expect([p, /createECDH|createDiffieHellman/.test(readFileSync(join(dir, p), 'utf8'))]).toEqual([p, false]);
+});
+
+test('the house schema comes without its explanations, and checks a house just the same', () => {
+  const text = readFileSync(join(import.meta.dir, '../schema/house.schema.json'), 'utf8'), full = JSON.parse(text), bare = JSON.parse(bareSchema(text));
+  const texts: string[] = [];
+  JSON.parse(text, (k, v) => { if (k === 'description' && typeof v === 'string' && v.length > 60 && !/["'`\\\n]/.test(v)) texts.push(v); return v; });      // whole: a command's help may begin with the same words
+  expect(texts.length).toBeGreaterThan(100);
+  const code = readdirSync(dir).filter((p) => p.endsWith('.js') && p !== 'sw.js').map((p) => readFileSync(join(dir, p), 'utf8')).join('\n');
+  expect(texts.filter((x) => code.includes(x))).toEqual([]);
+  // nothing but the texts is gone: the same keys, types and limits
+  const without = (v: any): any => (Array.isArray(v) ? v.map(without) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([k, x]) => k !== 'description' || typeof x !== 'string').map(([k, x]) => [k, without(x)])) : v);
+  expect(bare).toEqual(without(full));
+  const wrong = { name: 3, floors: [{ id: 'g', walls: [{ from: [0], to: 'x' }], furniture: [{ type: 'sofa', size: 'big' }] }], nonsense: true };
+  expect(check(wrong, full, full).length).toBeGreaterThan(3);
+  expect(check(wrong, bare, bare)).toEqual(check(wrong, full, full));
+});
+
+test('the list of library models comes without what the editor never reads', () => {
+  const text = readFileSync(join(import.meta.dir, '../library/models/index.json'), 'utf8'), full = JSON.parse(text).models, bare = JSON.parse(bareIndex(text)).models;
+  expect(bare.map((m: any) => m.id)).toEqual(full.map((m: any) => m.id));
+  for (const [i, m] of full.entries()) {
+    const { thumb, measured, licence, ...rest } = m;
+    expect(bare[i]).toEqual(licence === 'CC0-1.0' ? rest : { ...rest, licence });      // another licence is still said (assets-panel.ts)
+  }
+  // and the pictures' list makes the same addresses
+  const pictures = readFileSync(join(import.meta.dir, '../library/thumbs/index.json'), 'utf8'), few = JSON.parse(bareThumbs(pictures)).thumbs, address = (id: string, e: any) => `${id} ${e.file}?v=${e.hash.slice(0, 8)}`;
+  expect(Object.entries(few).map(([id, e]) => address(id, e))).toEqual(Object.entries(JSON.parse(pictures).thumbs).map(([id, e]) => address(id, e)));
+  // the file itself is whole: a dashboard or another program may read it
+  expect(readFileSync(join(dir, 'library/models/index.json'), 'utf8')).toBe(text);
 });
 
 test('the Swedish texts are one file of their own: asked for with the editor in Swedish, by nobody in English (#910)', () => {

@@ -12,6 +12,8 @@ export const PHONE = '(max-width: 820px)';
 export const SHORT_TOUCH = '(pointer: coarse) and (max-height: 500px) and (orientation: landscape)';
 /** A phone either way up. */
 export const COMPACT = `${PHONE}, ${SHORT_TOUCH}`;
+/** The same on a touch screen: where Paint is a low sheet (#1008, paint-picker.css). */
+export const COMPACT_TOUCH = `${PHONE} and (pointer: coarse), ${SHORT_TOUCH}`;
 const KEY_STEP = 16, KEY_BIG = 64;
 
 export interface PanelLayout { width: number | null; open: Record<string, boolean> }

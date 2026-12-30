@@ -43,6 +43,11 @@
   "plan": "lamp",
   "main": "metal",
   "keep_materials": true,
+  "paint": {
+    "metal": [
+      "metal"
+    ]
+  },
   "light": [
     [
       -0.29,

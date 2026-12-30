@@ -41,5 +41,16 @@
   "author": "home-studio",
   "generator": "import-glb.ts (tools/library)",
   "imported": true,
-  "triangles": 3452
+  "triangles": 3452,
+  "paint": {
+    "dark": [
+      "Hose"
+    ],
+    "soft_metal": [
+      "Valve"
+    ],
+    "metal": [
+      "Brass"
+    ]
+  }
 }

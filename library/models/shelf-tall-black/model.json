@@ -28,5 +28,10 @@
   "author": "home-studio",
   "generator": "import-glb.ts (tools/library)",
   "imported": true,
-  "triangles": 108
+  "triangles": 108,
+  "paint": {
+    "dark": [
+      "Frame, black"
+    ]
+  }
 }

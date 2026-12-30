@@ -1,20 +1,20 @@
 {
-  "wall": ["construction","electrical","extend","id","info","layers","out","plinth","radio","u"],
-  "opening": ["construction","door.glass","door.installs","door.material","door.open","door.outer","door.swing","entity","frame","ha","id","leaf","name","points","rise","sensor","shape","u"],
+  "wall": ["construction","electrical","extend","id","info","layers","out","radio","u"],
+  "opening": ["construction","door.glass","door.installs","door.open","door.outer","door.swing","entity","frame","ha","id","leaf","name","points","rise","sensor","shape","u"],
   "room": ["ha","id","points","rects"],
-  "furniture": ["bedding","ceiling","corner","detect", "drop","exterior","fabric","facing","fov","frame","greens","h","ha","id","keep_materials","kind","lamp","legs","metal","parts","place","points","r","radio","range","rect","role","run","sensor_doors","shell","soft","stretch","style","track","unit","upper"],
+  "furniture": ["ceiling","corner","detect","drop","exterior","facing","fov","greens","h","ha","id","keep_materials","kind","lamp","parts","place","points","r","radio","range","rect","role","run","sensor_doors","shell","stretch","style","track","unit","upper"],
   "kitchen": [],
-  "device": ["base","bedding","ceiling","corner","drawers","exterior","fabric","flue","frame","front","front_style","greens","h","ha","hinge","id","keep_materials","lamp","legs","levels","metal","parts","points","r","radio","rect","role","run","sensor_doors","shell","soft","stretch","style","track","unit","upper"],
+  "device": ["base","ceiling","corner","drawers","exterior","flue","front","front_style","greens","h","ha","hinge","id","keep_materials","lamp","levels","parts","points","r","radio","rect","role","run","sensor_doors","shell","stretch","style","track","unit","upper","upper_material"],
   "lamp": ["aim","color","entity_down","h","ha","id","light","mesh","n","name","points","sag","w","watts"],
   "motion": ["at","ha","keep_materials"],
   "leak": ["at","ha"],
   "power": ["at","ha","label"],
   "point": ["entity","id"],
-  "stair": ["id","landing","material","railing_material","rect","steps","under","under_material","well","well_rail","well_rail_height","well_rail_material"],
+  "stair": ["id","landing","rect","steps","under","well","well_rail","well_rail_height","well_rail_material"],
   "void": ["id","points"],
   "balcony": ["against","name"],
   "block": ["points","rect"],
   "ramp": ["entity","from","id","kind","to"],
   "roof": ["against","construction","floor","gable_facade","joins","layers","name","ridge_cap","u"],
-  "feature": ["alert","alert_text","closed","colors","density","entity","fill","from","handrail","id","installs","kind","level","on","radius","side","sides","stair","to"]
+  "feature": ["alert","alert_text","closed","colors","density","entity","fill","from","handrail","id","installs","kind","level","on","radius","side","stair","to"]
 }

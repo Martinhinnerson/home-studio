@@ -174,14 +174,18 @@ export function panelCommands(deps: CommandDeps, add: AddCommand): void {
   add('turntable', t('View'), t('Turntable'), film('#film-turn', true));
   add('video', t('View'), t('Record video'), film('#film-record', false));
 
-  // the Paint tool with its Ceilings on (#892)
-  add('paint-ceiling', t('Tools'), t('Paint a ceiling'), () => {
+  // Paint's second colour (#1007), and the Paint tool with its Ceilings on (#892)
+  const painting = (then: () => void): void => {
     if (ed.alternative) return void ed.lookOnly();
-    one('#tools [data-tool=paint]')!.click();
-    const on = one<HTMLInputElement>('#paint-ceiling');
-    if (!on) return false;
-    if (!on.checked) on.click();
-    ed.toast(t('Choose a material, then click a room to paint its ceiling.'));
+    if (deps.tool() !== 'paint') one('#tools [data-tool=paint]')!.click();
+    void import('./paint-picker.ts').then(then, () => { /* the tool says so */ });      // the tool asked for it first, so it is there now
+  };
+  add('paint-swap', t('Tools'), t('Swap the two paint colours'), () => painting(() => one('#paint-swap')?.click()), { key: 'X', reason: noHouse });
+  add('paint-ceiling', t('Tools'), t('Paint a ceiling'), () => {
+    painting(() => {
+      document.dispatchEvent(new Event('studio:paint-ceiling'));
+      ed.toast(t('Choose a material, then click a room to paint its ceiling.'));
+    });
   }, { needs: { level: 'floor' }, reason: noHouse });
 
   // --- lists and menus of their own ---

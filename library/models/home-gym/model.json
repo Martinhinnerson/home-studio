@@ -40,5 +40,16 @@
   "author": "home-studio",
   "generator": "import-glb.ts (tools/library)",
   "imported": true,
-  "triangles": 1240
+  "triangles": 1240,
+  "paint": {
+    "dark": [
+      "Black"
+    ],
+    "fabric": [
+      "Rubber mat"
+    ],
+    "metal": [
+      "Steel"
+    ]
+  }
 }

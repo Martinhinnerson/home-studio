@@ -147,7 +147,7 @@ export function featureSections(ui: SiteUi, s: Selection, v: any): boolean {
   if (ui.ed.selected.length === 1) { const rows = pointRows(ui); if (rows.length) ui.add(t('Shape'), ...rows); }
   if (hasShape(type)) ui.add(t('Slope|path'), pathShape(ui.ed, p));
   if (!line && type !== 'pool' && type !== 'water') ui.add(t('Ground'), ui.row(t('Ground'), levelHere(ui, Number(p[2]))), h('div', { class: 'sub' }, t('Level here makes the ground flat under it: a pad you can raise or lower.')));
-  ui.add(t('Look'), ui.row(type === 'pool' ? t('Tile') : t('Material'), ...ui.mat([...p, 'material'], v.material, String(home?.material ?? def.material))),
+  ui.add(t('Look'), type !== 'deck' && type !== 'terrace' && ui.row(type === 'pool' ? t('Tile') : t('Material'), ...ui.mat([...p, 'material'], v.material, String(home?.material ?? def.material))),
     type === 'pool' && ui.row(t('Coping'), ...ui.mat([...p, 'rim'], v.rim, 'stone')));
   // The type's own look, each choice one command (feature.set, the same op `home-studio edit` runs).
   const choose = (key: string, value: unknown) => void ui.ed.edit((d) => { applyCommands(d, [{ op: 'feature.set', feature: `site.features[${p[2]}]`, [key]: value } as EditCommand]); });

@@ -57,7 +57,7 @@ export const TYPE_OPTIONS: Record<string, TypeOption[]> = {
   sauna_bench: [['levels', t('Levels'), 'num', t('levels')]],
   kitchen: [
     ['units', t('Base units'), 'num', t('units')], ['handle', t('Handles'), 'seg', [['bar', t('Bar')], ['none', t('None')]]],
-    ['sink', t('Sink'), 'bool'], ['hob', t('Hob'), 'bool'], ['upper', t('Wall units'), 'bool'],
+    ['sink', t('Sink'), 'bool'], ['hob', t('Hob'), 'bool'], ['upper', t('Wall units'), 'bool'], ['upper_material', t('Wall unit fronts'), 'material'],
     ['worktop', t('Worktop|material'), 'material'], ['counter', t('Worktop height'), 'num', 'm'], ['plinth', t('Plinth'), 'num', 'm'],
   ],
   kitchen_unit: [

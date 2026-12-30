@@ -50,6 +50,14 @@
   "plan": "lamp",
   "main": "soft",
   "keep_materials": true,
+  "paint": {
+    "soft": [
+      "soft"
+    ],
+    "metal": [
+      "metal"
+    ]
+  },
   "light": [
     [
       0,

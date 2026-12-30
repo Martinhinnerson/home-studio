@@ -246,7 +246,9 @@ export interface Item {
   material?: string;
   sensor_doors?: number[]; // closet: its sliding doors (1-based from the left, seen from the front) that `entity` (a binary_sensor) slides open
   model?: string;          // a library model ("lib:<id>"), a house model ("house:<id>"), a kit model name, or a .glb path relative to the house file
-  plant?: string; cultivar?: string;   // a garden thing that grows (#1014): which plant it is (plant-identity.ts); `planted` as written
+  keep_materials?: boolean | 'painted';  // a model drawn in its own colours, in the item's, or (painted, #995) its own except the parts the item names
+  upper_material?: string; // kitchen: the wall units' fronts (#1000); default `material`
+  plant?: string; cultivar?: string;   // a garden thing that grows (#1014): which plant it is (plant-identity.ts); on other things `plant` is the colour of a model's leaves; `planted` as written
   source?: string;         // a garden thing from open data (#726): chm (a canopy height model) or osm; `site trees` replaces its own
   [key: string]: unknown;
 }

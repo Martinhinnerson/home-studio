@@ -46,7 +46,7 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
 const overlap = (a0: number, a1: number, b0: number, b1: number) => Math.max(0, Math.min(a1, b1) - Math.max(a0, b0));
 
 /** Keys whose text is a kind or a style, never a material (a door's `type: door` is not the material `door`). */
-const NOT_A_REF = new Set(['type', 'kind', 'style', 'shape', 'role', 'pattern', 'cover', 'op', 'category', 'opens', 'hinge', 'side', 'up', 'turn', 'railing', 'ridge', 'low']);
+export const NOT_A_REF = new Set(['type', 'kind', 'style', 'shape', 'role', 'pattern', 'cover', 'op', 'category', 'opens', 'hinge', 'side', 'up', 'turn', 'railing', 'ridge', 'low']);
 /** Every place that names material `id` as a material. */
 export const materialRefs = (raw: any, id: string) => materialUses(raw, id).filter((p) => !NOT_A_REF.has(String(p[p.length - 1])));
 

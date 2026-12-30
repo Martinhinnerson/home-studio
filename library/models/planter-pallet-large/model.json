@@ -47,6 +47,15 @@
   "generator": "import-glb.ts (tools/library)",
   "imported": true,
   "triangles": 1704,
+  "paint": {
+    "frame": [
+      "Pallet collar"
+    ],
+    "plant": [
+      "Leaves, light",
+      "Shrub, dark"
+    ]
+  },
   "footprint": [
     [0.143, 0, 0.857, 0.295],
     [0.214, 0.295, 0.786, 0.795],

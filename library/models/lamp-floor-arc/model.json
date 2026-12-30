@@ -49,6 +49,14 @@
   "plan": "lamp",
   "main": "metal",
   "keep_materials": true,
+  "paint": {
+    "metal": [
+      "metal"
+    ],
+    "soft": [
+      "soft"
+    ]
+  },
   "light": [
     [
       0.576,
