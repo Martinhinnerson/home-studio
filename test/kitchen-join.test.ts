@@ -40,6 +40,22 @@ describe('cabinets placed beside each other make a run', () => {
     expect(place(d, 'kitchen_unit:drawers', [0.8, 0.41]).run).toBe('kitchen');
     expect(kitchenParts(d.raw(), kitchenRuns(d.raw())[0]!)).toMatchObject({ length: 1.8, worktopLength: 1.8, notes: [] });
   });
+  test('past a corner cabinet a card goes along the next wall, and joins the run there (#944)', () => {
+    const d = doc();
+    place(d, 'kitchen_unit:drawers', [2, 0.41]);
+    place(d, 'kitchen_unit:drawers', [1.42, 0.41]);
+    applyCommands(d, [{ op: 'kitchen.corner', run: 'kitchen', side: 'left' } as any]);        // into the corner at x 3.9, the wall on the left
+    const corner = items(d)[2];
+    expect([corner.rot, corner.at]).toEqual([90, [3.46, 0.54]]);
+    const at = besideUnit(items(d), [3.55, 1.25], [0.6, 0.62, 0.91], 90, 0)!;                // before it, along the wall on the left
+    expect(at.map((v) => Math.round(v * 1000) / 1000)).toEqual([3.59, 1.28]);
+    const uid = insertFurniture(d, 0, 'kitchen_unit:drawers', at, 90, 0);
+    expect(joinBeside(d, 0, uid)).toBe('kitchen');
+    expect(kitchenRuns(d.raw())[0]!.floorRow.map((u) => u.leg)).toEqual([0, 0, 1, 1]);
+    const right = besideUnit([{ ...corner, rot: 0, at: [0.54, 0.54] }], [0.4, 1.3], [0.6, 0.62, 0.91], 270, 0)!;
+    expect(right.map((v) => Math.round(v * 1000) / 1000)).toEqual([0.41, 1.28]);
+    expect(besideUnit([{ ...corner, rot: 0, at: [0.54, 0.54] }], [-0.2, 0.41], [0.6, 0.62, 0.91], 0, 0)).toBeNull();   // not through the wall
+  });
   test('a loose cabinet started as a run alone; a far one stays out', () => {
     const d = doc();
     const { uid } = place(d, 'kitchen_unit:drawers', [2, 1.5]);

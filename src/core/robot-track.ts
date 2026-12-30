@@ -41,6 +41,8 @@ export interface RobotTrack {
   base?: P2;
   /** It was asked for its map and has none yet. */
   noMap?: true;
+  /** Its map does not lie on the drawing for sure (#957, robot-map.ts): it is shown at its dock, or not at all, without lines. */
+  doubt?: RobotDoubt;
   /** 0..1 */
   progress?: number;
   activity: RobotActivity;
@@ -56,6 +58,12 @@ export interface RobotTrack {
 /** From a robot's own coordinates to the site's metres: mirror (y turned over, as a picture's), then scale, then turn
  *  `rotate` degrees counter-clockwise, then move by `offset`. */
 export interface RobotMapFit { offset: P2; rotate: number; scale: number; mirror?: boolean }
+/** What the house file keeps of a vacuum's map with its fit (#957), to know the map again (robot-map.ts): `signature` its
+ *  rooms and size, `dock` where the dock was in its own units, `outside`: it also drives where no room is drawn. */
+export interface RobotMapSpec extends RobotMapFit { signature?: string; dock?: P2; outside?: boolean }
+/** Why a fit is not trusted: `new` a map that is not lined up, `changed` other rooms or another size, `dock` the dock is
+ *  somewhere else, `outside` it says it drives outside every room, `which` it has several maps and does not say which. */
+export type RobotDoubt = 'new' | 'changed' | 'dock' | 'outside' | 'which';
 export interface PointPair { from: P2; to: P2 }
 export interface FitResult {
   fit: RobotMapFit;
@@ -254,9 +262,13 @@ export interface TrackSpec {
   /** Two sensors with the position; with `mammotion` the mower's device tracker. */
   position?: string | { lat: string; lon: string } | { x: string; y: string };
   /** From the robot's own map to the site; with `gps` a correction in metres. */
-  map?: RobotMapFit;
+  map?: RobotMapSpec;
+  /** The same for each further map of a vacuum, by the robot's name or id of it (#957). */
+  maps?: Record<string, RobotMapSpec>;
   /** The robot's own map names, each with the floor it is of. */
   floors?: Record<string, string>;
+  /** The entity whose state is the name of the map it uses now, when its source does not say (#957). */
+  selected?: string;
 }
 /** Where a track comes from: what any integration gives (gps, sensors), or one integration's own services, which the
  *  house opens for reading by naming it (response-services.ts, #951). A new one also goes in the schema, in
@@ -267,6 +279,9 @@ const SERVICE_ENTITY: Partial<Record<string, string>> = { mammotion: 'lawn_mower
 /** The sources that read a vacuum's own map from an entity's attributes (#954, #956), and the kind of entity it is. */
 const MAP_ENTITY: Partial<Record<string, string>> = { dreame: 'camera', 'xiaomi-map': 'camera', valetudo: 'sensor' };
 export type TrackSource = (typeof TRACK_SOURCES)[number];
+/** The vacuums that tell their map or their place in numbers of their own (#954-#956): nothing is shown before `track.map`
+ *  (or one of `track.maps`) says how these lie on the floor. */
+export const MAP_SOURCES: readonly string[] = ['dreame', 'xiaomi-map', 'valetudo', 'roborock', 'ecovacs', 'roomba'];
 /** The device kinds that may be followed. A vacuum placed as a machine that runs (`running`) counts as a vacuum. */
 export const ROBOT_KINDS: readonly string[] = ['mower', 'vacuum', 'running'];
 export const robotKind = (kind: unknown): RobotKind => (kind === 'mower' ? 'mower' : 'vacuum');
@@ -275,16 +290,27 @@ const ENTITY = /^[a-z_]+\.[a-z0-9_]+$/;
 const isMap = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const extra = (v: Record<string, unknown>, keys: string[]) => Object.keys(v).find((k) => !keys.includes(k));
 
+const FIT_KEYS = ['offset', 'rotate', 'scale', 'mirror', 'signature', 'dock', 'outside'];
+function fitProblem(m: unknown, at: string): string | undefined {
+  const num = (x: unknown) => typeof x === 'number' && Number.isFinite(x), pair = (x: unknown) => Array.isArray(x) && x.length === 2 && x.every(num);
+  if (!isMap(m)) return `${at}: a mapping {offset, rotate, scale, mirror}`;
+  const mk = extra(m, FIT_KEYS);
+  if (mk) return `${at}.${mk}: unknown key (${FIT_KEYS.join(', ')})`;
+  if (m.offset != null && !pair(m.offset)) return `${at}.offset: [x, y] in metres`;
+  if (m.rotate != null && !num(m.rotate)) return `${at}.rotate: degrees counter-clockwise`;
+  if (m.scale != null && !(num(m.scale) && (m.scale as number) > 0)) return `${at}.scale: metres for one of the robot's own units, more than 0`;
+  for (const k of ['mirror', 'outside']) if (m[k] != null && typeof m[k] !== 'boolean') return `${at}.${k}: true or false`;
+  if (m.signature != null && typeof m.signature !== 'string') return `${at}.signature: text, written when the map is lined up`;
+  return m.dock != null && !pair(m.dock) ? `${at}.dock: [x, y] in the robot's own units` : undefined;
+}
 function mapProblem(v: Record<string, unknown>): string | undefined {
-  if (v.map != null) {
-    const m = v.map, num = (x: unknown) => typeof x === 'number' && Number.isFinite(x);
-    if (!isMap(m)) return 'track.map: a mapping {offset, rotate, scale, mirror}';
-    const mk = extra(m, ['offset', 'rotate', 'scale', 'mirror']);
-    if (mk) return `track.map.${mk}: unknown key (offset, rotate, scale, mirror)`;
-    if (m.offset != null && !(Array.isArray(m.offset) && m.offset.length === 2 && m.offset.every(num))) return 'track.map.offset: [x, y] in metres';
-    if (m.rotate != null && !num(m.rotate)) return 'track.map.rotate: degrees counter-clockwise';
-    if (m.scale != null && !(num(m.scale) && (m.scale as number) > 0)) return 'track.map.scale: metres for one of the robot\'s own units, more than 0';
-    if (m.mirror != null && typeof m.mirror !== 'boolean') return 'track.map.mirror: true or false';
+  const bad = v.map != null ? fitProblem(v.map, 'track.map') : undefined;
+  if (bad) return bad;
+  if (v.maps != null || v.selected != null) {
+    if (!MAP_SOURCES.includes(v.source as string)) return `track.${v.maps != null ? 'maps' : 'selected'}: only for a vacuum with maps of its own (${MAP_SOURCES.join(', ')})`;
+    if (v.selected != null && !(typeof v.selected === 'string' && ENTITY.test(v.selected))) return 'track.selected: the entity that says which map the robot uses, like select.robot_selected_map';
+    if (v.maps != null && !isMap(v.maps)) return 'track.maps: {the robot\'s map name: {offset, rotate, scale, mirror}}';
+    for (const [k, m] of Object.entries(v.maps ?? {})) { const p = fitProblem(m, `track.maps.${k}`); if (p) return p; }
   }
   if (v.floors != null && !(isMap(v.floors) && Object.values(v.floors).every((f) => typeof f === 'string' && f))) return 'track.floors: {the robot\'s map name: a floor id}';
   return undefined;
@@ -294,9 +320,9 @@ function mapProblem(v: Record<string, unknown>): string | undefined {
 export function trackProblem(v: unknown, kind?: unknown): string | undefined {
   if (v === undefined || v === null) return undefined;
   if (kind !== undefined && !ROBOT_KINDS.includes(String(kind))) return `track: only a device of kind ${ROBOT_KINDS.join(', ')} is followed`;
-  if (!isMap(v)) return 'track: a mapping {source, entity, position, map, floors}';
-  const k = extra(v, ['source', 'entity', 'position', 'map', 'floors']);
-  if (k) return `track.${k}: unknown key (source, entity, position, map, floors)`;
+  if (!isMap(v)) return 'track: a mapping {source, entity, position, map, maps, floors, selected}';
+  const k = extra(v, ['source', 'entity', 'position', 'map', 'maps', 'floors', 'selected']);
+  if (k) return `track.${k}: unknown key (source, entity, position, map, maps, floors, selected)`;
   if (!(TRACK_SOURCES as readonly string[]).includes(v.source as string)) return `track.source: one of ${TRACK_SOURCES.join(', ')}`;
   if (v.entity != null && !(typeof v.entity === 'string' && ENTITY.test(v.entity))) return 'track.entity: a Home Assistant entity like device_tracker.mower';
   const holder = MAP_ENTITY[v.source as string];
@@ -319,13 +345,17 @@ export function trackProblem(v: unknown, kind?: unknown): string | undefined {
 /** A device's `track:` read (checked before by trackProblem). */
 export function trackSpec(v: unknown): TrackSpec | null {
   if (!isMap(v) || trackProblem(v)) return null;
-  const m = v.map as Partial<RobotMapFit> | null | undefined;
+  const spec = (m: Partial<RobotMapSpec>): RobotMapSpec => ({ offset: [...(m.offset ?? [0, 0])] as P2, rotate: m.rotate ?? 0, scale: m.scale ?? 1, ...(m.mirror && { mirror: true }),
+    ...(m.signature && { signature: m.signature }), ...(m.dock && { dock: [...m.dock] as P2 }), ...(m.outside && { outside: true }) });
+  const maps = Object.entries(v.maps ?? {}) as [string, Partial<RobotMapSpec>][];
   return {
     source: v.source as TrackSource,
     ...(v.entity != null && { entity: v.entity as string }),
     ...(v.position != null && { position: v.position as TrackSpec['position'] & {} }),
-    ...(m && { map: { offset: [...(m.offset ?? [0, 0])] as P2, rotate: m.rotate ?? 0, scale: m.scale ?? 1, ...(m.mirror && { mirror: true }) } }),
+    ...(v.map != null && { map: spec(v.map as Partial<RobotMapSpec>) }),
+    ...(maps.length && { maps: Object.fromEntries(maps.map(([name, m]) => [name, spec(m)])) }),
     ...(v.floors != null && { floors: { ...(v.floors as Record<string, string>) } }),
+    ...(v.selected != null && { selected: v.selected as string }),
   };
 }
 
@@ -342,4 +372,12 @@ export interface RobotDevice {
   /** The sensor that says what it is doing, when its own entity does not. */
   activity?: string;
   track: TrackSpec;
+  /** The outlines of the rooms by floor, on the site: only for a vacuum whose map is checked (#957, robot-map.ts). */
+  rooms?: Record<string, P2[][]>;
+}
+
+/** A robot in doubt: in its dock as it is drawn, and nothing else. Without a dock in the house it has no place at all. */
+export function doubtful(t: RobotTrack, robot: Pick<RobotDevice, 'floor' | 'at'>, doubt: RobotDoubt): RobotTrack {
+  const { position: _, dock: _dock, base: _base, progress: _progress, noMap: _noMap, ...rest } = t, { at, floor } = robot;
+  return { ...rest, frame: floor, trail: [], route: [], done: [], areas: [], ...(at && { position: { x: at[0], y: at[1] }, dock: at }), doubt };
 }

@@ -38,7 +38,7 @@ const ROOF = ['material', 'gables', 'gutters', 'fascia', 'barge', 'ridge_cap', '
 const KEYS: Record<string, readonly string[]> = {
   walls: ['material', 'facade', 'plinth', 'finish.*'],
   openings: ['style', 'frame', 'door.material', 'door.glass', 'covering.type', 'covering.side', 'covering.material'],
-  rooms: ['floor'],
+  rooms: ['floor', 'ceiling'],
   floor: ['facade'],
   roofs: ROOF,
   balconies: ['material', 'railing.material', 'railing.style'],

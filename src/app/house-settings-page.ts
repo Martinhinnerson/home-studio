@@ -15,6 +15,7 @@ import { linksSection } from './panel-ha-links.ts';
 import { houseSources } from './panel-history.ts';
 import { languageSection, nameSection, plotSection, sizesSection } from './panel-house.ts';
 import { parcelSection } from './panel-parcel.ts';
+import { peopleSection } from './panel-people.ts';
 import { placeSection } from './panel-place.ts';
 import { rulesSection } from './panel-rules.ts';
 import { groundBuildings, settleSection } from './panel-settle.ts';
@@ -84,7 +85,7 @@ export function pageOf(ed: Editor, category: CategoryId, again: () => void): HTM
         section('plot:limits', t('Limits on what may be built'), [limitsSection(ed)]),
       ];
     },
-    ha: () => [linksSection(ed), section('missing', t('Not linked'), [missingSection(ed, again)])],
+    ha: () => [linksSection(ed), section('missing', t('Not linked'), [missingSection(ed, again)]), section('people', t('Who is in which room'), [peopleSection(ed)])],
   };
   return all[category]().filter((x): x is HTMLElement => !!x);
 }

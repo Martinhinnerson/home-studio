@@ -97,7 +97,7 @@ export function houseElements(house: House, raw: any): Element[] {
       const at: P2 = g ? g.label : [0, 0];
       out.push({ id: n.id, kind: 'room', kinds: ['room'], name: n.name ?? n.id, floor, room: n.id, at, z: zOf(floor), outside: false, entities: [], src: n.src, ...(g ? { bounds: g.bounds } : {}) });
       // a room's own temperature and humidity bindings are sensors in it
-      for (const k of ['temperature', 'humidity'] as const) if (room?.[k]) out.push({ id: `${n.id}:${k}`, kind: 'sensor', kinds: ['sensor', k], name: `${n.name} ${k}`, floor, room: n.id, at, z: zOf(floor), outside: false, entities: [room[k]!], src: `${room.src}.${k}` });
+      for (const k of ['temperature', 'humidity', 'co2', 'pm25', 'voc'] as const) if (room?.[k]) out.push({ id: `${n.id}:${k}`, kind: 'sensor', kinds: ['sensor', k], name: `${n.name} ${k}`, floor, room: n.id, at, z: zOf(floor), outside: false, entities: [room[k]!], src: `${room.src}.${k}` });
       continue;
     }
     if (n.kind === 'item') {

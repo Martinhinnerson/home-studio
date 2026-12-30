@@ -1,0 +1,50 @@
+{
+  "id": "rug-stripes",
+  "name": "Rug, stripes",
+  "category": "Decor",
+  "size": [
+    1.7,
+    2.4,
+    0.014
+  ],
+  "facing": "n",
+  "roles": {
+    "fabric": "fabric",
+    "dark": "dark",
+    "soft": "soft"
+  },
+  "default_materials": {
+    "fabric": "#d9d2c6",
+    "dark": "#59605c",
+    "soft": "#b9a27e"
+  },
+  "materials": {
+    "fabric": {
+      "color": "#d9d2c6",
+      "rough": 0.7,
+      "role": "fabric"
+    },
+    "dark": {
+      "color": "#59605c",
+      "rough": 0.7,
+      "role": "dark"
+    },
+    "soft": {
+      "color": "#b9a27e",
+      "rough": 0.7,
+      "role": "soft"
+    }
+  },
+  "copy_of": "",
+  "measured": false,
+  "source": "drawn for home-studio from usual sizes; no particular product",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {},
+  "words": "carpet striped flat weave rag rug matta randig trasmatta ränder",
+  "type": "rug",
+  "plan": "rug",
+  "main": "fabric"
+}

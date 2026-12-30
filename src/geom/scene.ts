@@ -38,6 +38,8 @@ export interface FloorBuild {
     leaks: Record<string, unknown>[];
     lamps: Record<string, unknown>[];
     power: Record<string, unknown>[];
+    locks?: Record<string, unknown>[];      // the locks in its doors (#970)
+    contacts?: Record<string, unknown>[];   // the contacts of the windows in its walls
   };
   boxOut?: [number, number, number, number];   // the outer walls' bounding box
   knee?: number | null;                        // an attic's knee height

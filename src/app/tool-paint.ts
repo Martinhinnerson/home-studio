@@ -268,7 +268,7 @@ export class PaintTool extends Tool {
       sel = p ? this.ed.selectionFromPlan(p) : null;
     } else {
       const hit = this.vp.pick(ev);
-      sel = hit ? this.ed.selectionFrom(hit.extras) : null;
+      sel = hit ? this.ed.selectionFrom(hit.extras, hit.point) : null;
     }
     if (!sel) return;
     const sample = this.sampling || ev.shiftKey || ev.altKey, name = materialName(this.ed.raw, this.material);

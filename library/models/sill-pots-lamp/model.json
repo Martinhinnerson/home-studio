@@ -1,0 +1,81 @@
+{
+  "id": "sill-pots-lamp",
+  "name": "Window sill, pots and a lamp",
+  "category": "Decor",
+  "size": [
+    0.832,
+    0.205,
+    0.305
+  ],
+  "facing": "n",
+  "roles": {
+    "soft": "soft",
+    "dark": "dark",
+    "plant": "plant",
+    "frame": "frame",
+    "metal": "metal",
+    "Glow": "lamp"
+  },
+  "default_materials": {
+    "soft": "#e9e4da",
+    "dark": "soil",
+    "plant": "plant",
+    "frame": "#b97a56",
+    "metal": "brass",
+    "lamp": "#fff1d0"
+  },
+  "materials": {
+    "soft": {
+      "color": "#e9e4da",
+      "rough": 0.7,
+      "role": "soft"
+    },
+    "dark": {
+      "color": "#5a4636",
+      "rough": 1,
+      "role": "dark"
+    },
+    "plant": {
+      "color": "#5e9a5a",
+      "rough": 0.9,
+      "role": "plant"
+    },
+    "frame": {
+      "color": "#b97a56",
+      "rough": 0.7,
+      "role": "frame"
+    },
+    "metal": {
+      "color": "#b8913f",
+      "rough": 0.35,
+      "metal": 0.8,
+      "role": "metal"
+    },
+    "Glow": {
+      "color": "#fff1d0",
+      "rough": 0.7,
+      "role": "lamp"
+    }
+  },
+  "copy_of": "",
+  "measured": false,
+  "source": "drawn for home-studio from usual sizes; no particular product",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {},
+  "words": "window sill plants pots lamp windowsill fönsterbräda krukväxter krukor fönsterlampa",
+  "type": "box",
+  "z": 0.9,
+  "plan": "shelf",
+  "main": "soft",
+  "keep_materials": true,
+  "light": [
+    [
+      0.3,
+      0,
+      0.27
+    ]
+  ]
+}

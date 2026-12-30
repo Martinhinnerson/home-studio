@@ -21,7 +21,7 @@ import { addWords, languageFromHass, setLanguage } from './i18n.ts';
 import type { RobotTrack } from '../core/robot-track.ts';
 
 export const apiVersion = VIEWER_API;
-export const version = '1.20.0';   // 1.2: site.terrain (#159); 1.3: floor build-up lifted apart (#37); 1.4: twin layers (#242); 1.5: saved views and paths (#258); 1.6: styles (#259); 1.7: dry run (#407); 1.8: map and neighbours (#406); 1.9: rendering profiles (#272); 1.10: simulated seasons (#326); 1.11: window coverings (#479); 1.12: a building at an angle, floors[k].frame (#603); 1.13: the problems layer (#395); 1.14: reload() and why a load failed (#663, #664); 1.15: neighbours as fading massing, setNeighbours() (#691); 1.16: the walls and the lens as the host asks, setWalls() and setLens() (#831, #832); 1.17: how far round the plot, `around` (#894); 1.18: the building an apartment is in, site.within and setBuilding() (#917); 1.20: batteries, inverters, printers and sensor tags show their state (#961, #971), and the energy layer, setEnergy() (#960, #963), coloured lamps, effects and strips in segments (#964, #966), robots that drive, setRobotTracks() (#949), the radio map, setNetwork() (#968), pictures of cameras and what they see, `pictures` (#969)
+export const version = '1.20.0';   // 1.2: site.terrain (#159); 1.3: floor build-up lifted apart (#37); 1.4: twin layers (#242); 1.5: saved views and paths (#258); 1.6: styles (#259); 1.7: dry run (#407); 1.8: map and neighbours (#406); 1.9: rendering profiles (#272); 1.10: simulated seasons (#326); 1.11: window coverings (#479); 1.12: a building at an angle, floors[k].frame (#603); 1.13: the problems layer (#395); 1.14: reload() and why a load failed (#663, #664); 1.15: neighbours as fading massing, setNeighbours() (#691); 1.16: the walls and the lens as the host asks, setWalls() and setLens() (#831, #832); 1.17: how far round the plot, `around` (#894); 1.18: the building an apartment is in, site.within and setBuilding() (#917); 1.20: batteries, inverters, printers and sensor tags show their state (#961, #971), and the energy layer, setEnergy() (#960, #963), coloured lamps, effects and strips in segments (#964, #966), robots that drive, setRobotTracks() (#949), and which of them have a map in doubt, the event `robots` (#957), the radio map, setNetwork() (#968), pictures of cameras and what they see, `pictures` (#969), people a radar sees and who is in which room, twin.people (#967), air quality and what else the house says, layersHere() (#970)
 
 /** The user's reduced-motion setting: views then jump instead of moving. */
 function reducedMotion(): boolean {
@@ -69,7 +69,7 @@ class Viewer implements HouseViewer {
     const shown = !!old._ready;
     const camera = shown ? old._getCam() : this.opts.camera;
     const layers = shown ? old.layers() : this.opts.layers;
-    const style = old.style(), dry = old.getDryRun(), robotsOn = old._robots.on, neighbours = old._showNeighbours, building = old._withinMode;
+    const style = old.style(), dry = old.getDryRun(), robotsOn = old._robots.on, peopleOn = old._peopleLayer.on, neighbours = old._showNeighbours, building = old._withinMode;
     const walls = { whole: old._fullWalls, lower: old._smartWalls, gables: old._gables }, lens = { ...old._lens }, viewLens = old._viewLens;
     const networkOn = old._network.on, network = old._network.given;
     const S = old._seasonSim, season = S ? { season: S.season, date: S.date, badge: S.badge } : old._seasonWant ?? null;
@@ -94,6 +94,7 @@ class Viewer implements HouseViewer {
     core._takeLens(lens);
     core._viewLens = viewLens;
     core._robots.on = robotsOn;
+    core._peopleLayer.on = peopleOn;
     if (this.robots) core._robots.setTracks(this.robots);
     core._network.on = networkOn;
     core._network.set(network);
@@ -130,6 +131,7 @@ class Viewer implements HouseViewer {
   private robots: readonly RobotTrack[] | null = null;
   setNetwork(map: NetworkMap | null): void { this.live(); this.core._network.set(map); if (this.core._ready) this.core._emitLayers(); }
   getLayers(): TwinLayer[] { this.live(); return this.core.layers(); }
+  layersHere(): TwinLayer[] { this.live(); return this.core._live.here(); }
   setStyle(style: ViewerStyle, opts: { reducedMotion?: boolean } = {}): void {
     this.live();
     const s = styleName(style);
@@ -142,7 +144,7 @@ class Viewer implements HouseViewer {
   getView(): SavedView {
     this.live();
     const c = this.core, cam = c._getCam(), fov = c._viewLens ?? c._lens.orbit;
-    return { id: 'current', camera: { ...fromOrbit(cam), ...(fov && { fov }) }, floor: cam.floor, cutaway: !c._fullWalls, layers: c.layers(), ...(c._within && { building: c._withinMode }) };
+    return { id: 'current', camera: { ...fromOrbit(cam), ...(fov && { fov }) }, floor: cam.floor, cutaway: !c._fullWalls, layers: c.layers().filter((l: TwinLayer) => l !== 'people'), ...(c._within && { building: c._withinMode }) };
   }
   setView(view: SavedView, opts: { transition?: number; reducedMotion?: boolean } = {}): Promise<void> {
     this.live();
@@ -187,8 +189,10 @@ class Viewer implements HouseViewer {
     if (v.building !== undefined) this.core._setWithin(v.building);      // first: from outside, the floor is framed by it
     if (v.floor !== undefined) this.setFloor(v.floor);
     if (v.cutaway !== undefined && this.core._ready && this.core._fullWalls === v.cutaway) this.core._setFullWalls(!v.cutaway);
-    // a view that does not speak of the robots (saved before there was one) leaves them as they are
-    const keep = v.layers && !v.layers.includes('robots') && this.core.layers().includes('robots') ? [...v.layers, 'robots' as const] : v.layers;
+    // a view that does not speak of the robots (saved before there was one) leaves them as they are; people are never
+    // switched on by a view, only by the person who looks (#967)
+    const on = this.core.layers();
+    const keep = v.layers && [...v.layers.filter((l) => l !== 'people'), ...(['robots', 'people'] as const).filter((l) => on.includes(l))];
     if (keep) { const now = this.core.layers().join(), want = layerList(keep).join(); if (now !== want) this.core.setLayers(keep); }
   }
   // Runs f(0..1) over ms on animation frames; resolves at 1, or when stopped (replaced, disposed).

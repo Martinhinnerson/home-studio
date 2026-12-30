@@ -226,6 +226,8 @@ export class RobotLayer {
     const cut = src.status === 'disconnected';
     this.heard = w.tracks(core._now().getTime()).map((t) => (cut ? { ...t, freshness: 'stale' as const } : t));
   }
+  /** The doubts the host was told last (#957). */
+  private said = '';
   private watch: RobotWatch | null = null;
   private source: unknown = null;
   /** Moves this model itself, so the core's own mower drive leaves it alone. */
@@ -235,7 +237,9 @@ export class RobotLayer {
     const core = this.core;
     if (!core._ready || !core._scene) return;
     this.listen();
-    const list = this.on && !core._seasonSim ? this.tracks() : [], keep = new Set(list.map((t) => t.id));
+    const list = this.on && !core._seasonSim ? this.tracks() : [], doubts = list.flatMap((t) => (t.doubt ? [{ id: t.id, ...(t.name && { name: t.name }), doubt: t.doubt }] : [])), said = JSON.stringify(doubts);
+    if (said !== this.said && this.any) { this.said = said; core._emit('robots', { doubts }); }
+    const keep = new Set(list.map((t) => t.id));
     for (const [id, d] of this.drawn) if (!keep.has(id)) { this.drop(d); this.drawn.delete(id); }
     if (!list.length) return this.rest();
     for (const t of list) this.draw(t);
@@ -293,7 +297,7 @@ export class RobotLayer {
     d.sign.visible = !!p;
     if (p) {
       const to = { x: p.x, y: p.y, h: p.heading ?? d.at?.h ?? 90 }, far = d.at && Math.hypot(to.x - d.at.x, to.y - d.at.y);
-      if (far === null || far > FAR || still()) { d.at = to; d.from = null; this.place(d); }
+      if (far === null || far > FAR || t.doubt || still()) { d.at = to; d.from = null; this.place(d); }
       else if (far > 0.005 || Math.abs(turnBy(d.at!.h, to.h)) > 1) { d.from = { ...d.at! }; d.glide = 0; }
     } else if (d.at) { d.at = null; this.goHome(d); }
     this.label(d);

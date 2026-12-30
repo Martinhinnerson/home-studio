@@ -154,10 +154,12 @@ import { readStored, removeStored } from './stored.ts';
 import { DRY_RUN_KEY, dryRunNote, dryRunState, guardAction } from './dry-run.ts';
 import { ProblemLayer } from './problem-layer.ts';
 import { lampFrame, lampLight, lampState, lessMotion, SEGMENT_GREY, segmentReading } from './lamp-light.ts';
+import { PeopleLayer, peopleAtStart } from './people-layer.ts';
 import { RobotLayer } from './robots.ts';
 import { NetworkLayer } from './network-layer.ts';
+import { LiveLayers } from './live-layers.ts';
 import { CameraLayer } from './camera-layer.ts';
-import { age, availabilityMarks, DEFAULT_LAYERS, lampReading, layerList, roomTemperatures, STALE_AFTER_MS } from './layers.ts';
+import { age, availabilityMarks, DEFAULT_LAYERS, lampReading, layerList, oneTint, TINT_LAYERS, roomTemperatures, STALE_AFTER_MS } from './layers.ts';
 import { b2t, smooth } from './maths.ts';
 import { esc, picSrc } from './html.ts';
 import { FLOOR_LABELS, floorLabel, icon, ICONS } from './icons.ts';
@@ -248,10 +250,11 @@ export class HouseCore {
     this._showBat = this._config.batteries === true;
     this._showDev = false;
     // twin layers (#242): lighting and availability here, temperature is _showTemps (the host may replace them)
-    const startLayers = layerList(this._opts.layers ?? this._config.layers ?? DEFAULT_LAYERS);
+    const startLayers = oneTint(layerList(this._opts.layers ?? this._config.layers ?? DEFAULT_LAYERS));
     this._lightLayer = startLayers.includes('lighting');
     this._showAvail = startLayers.includes('availability');
     if (startLayers.includes('temperature')) this._showTemps = true;
+    else if (startLayers.includes('air_quality') || startLayers.includes('occupancy')) this._showTemps = false;     // both colour the rooms: the layer asked for
     this._availTags = [];
     this._showProblems = startLayers.includes('problems');
     this._problemLayer = new ProblemLayer(this);
@@ -262,6 +265,10 @@ export class HouseCore {
     this._robots.on = startLayers.includes('robots');
     this._network = new NetworkLayer(this);              // the radio map the host gives (#968)
     this._network.on = startLayers.includes('network');
+    this._peopleLayer = new PeopleLayer(this);           // people a radar sees, and who is in which room (#967)
+    this._peopleLayer.on = peopleAtStart(!!this._config.guest, startLayers, !!(this._opts.layers ?? this._config.layers));
+    this._live = new LiveLayers(this);                   // air quality and what else the house says (#970)
+    this._live.set(startLayers);
     this._cameraLayer = new CameraLayer(this);              // cameras' boxes and what they see (#969)
     this._showNeighbours = this._config.neighbours !== false;   // the neighbours' houses (#691; the host may replace it)
     const bw = this._config.building;
@@ -300,6 +307,7 @@ export class HouseCore {
     this._hass = this._composeHass();
     const st = this._stateSrc ? this._stateSrc.status : 'offline';
     if (st !== this._status) { this._status = st; this._showStatus(st); }
+    if (!this._hass) this._peopleLayer.apply();       // no source: nobody is shown
     if (!this._hass || this._hassDue) return;
     this._hassDue = true;
     const go = () => {
@@ -612,6 +620,8 @@ export class HouseCore {
     this._problemLayer.clear();
     this._robots.clear();
     this._network.clear();
+    this._peopleLayer.clear();
+    this._live.clear();
     this._cameraLayer.dispose();
     for (const el of this._tags || []) if (el && el.el && el.el.remove) el.el.remove();
     // what the core put into the host's DOM (a reload keeps the host, so none of it may stay behind)
@@ -1028,12 +1038,13 @@ export class HouseCore {
 
     for (const r of twin.rooms || []) {
       const c = b2t([r.center[0], r.center[1], r.center[2] + 0.9]);
-      for (const e of [r.temperature, r.humidity]) at(e, r.floor, c);
+      for (const e of [r.temperature, r.humidity, r.co2, r.pm25, r.voc]) at(e, r.floor, c);
     }
     for (const m of twin.motion || []) {
       const r = (twin.rooms || []).find((x) => x.key === m.room && x.floor === m.floor);
       if (r) at(m.entity, m.floor, b2t([r.center[0], r.center[1], r.center[2] + 0.6]));
     }
+    for (const l of [...(twin.locks || []), ...(twin.contacts || [])]) at(l.entity, l.floor, b2t(l.point));
     for (const l of twin.leaks || []) at(l.entity, l.floor, b2t([l.point[0], l.point[1], l.point[2] + 0.5]));
     for (const l of twin.lamps || []) for (const e of l.main ? [l.entity, l.main] : [l.entity]) at(e, l.floor, b2t(l.points[0]).add(new THREE.Vector3(0, 0.3, 0)));
     this._roomsByArea = {};
@@ -1346,6 +1357,7 @@ export class HouseCore {
   _setTemps(on) {
     this._showTemps = !!on;
     if (on && this._powerOn) this._setPower(false);
+    if (on) this._live.drop(TINT_LAYERS);
     this._saveOverlays();
     if (this._hass && this._ready) this._applyTemps(this._hass);
     this._layersChanged();
@@ -1541,22 +1553,24 @@ export class HouseCore {
     if (this._ready ? this._powerOn : this._wantPower) on.push('energy');
     if (this._robots.on && this._robots.any) on.push('robots');
     if (this._network.on && this._network.any) on.push('network');
-    return on;
+    if (this._peopleLayer.on && this._peopleLayer.any) on.push('people');
+    return on.concat(this._live.shown());
   }
 
   // Exactly these layers on (unknown ids ignored); the host's buttons follow through _saveOverlays.
   setLayers(ids) {
-    const want = layerList(ids);
+    const want = oneTint(layerList(ids), this.layers());
+    this._live.set(want);
     this._lightLayer = want.includes('lighting');
     this._showAvail = want.includes('availability');
     this._showProblems = want.includes('problems');
     if (!this._showProblems) this._problemLayer.clear();
     if (this._robots.any) { this._robots.on = want.includes('robots'); this._robots.apply(); }
     this._network.show(want.includes('network'));
-    const temps = want.includes('temperature');
-    const power = want.includes('energy') && !(temps && this._powerOn);          // one of the two at a time: the newest asked for
+    if (this._peopleLayer.any) this._peopleLayer.show(want.includes('people'));
+    const power = want.includes('energy');
     this._wantPower = power;
-    this._showTemps = temps && !power;
+    this._showTemps = want.includes('temperature');
     if (!!this._powerOn !== power && (this._ready || !power)) this._setPower(power);
     this._availKey = null;
     if (this._saveOverlays) this._saveOverlays(false);
@@ -1573,7 +1587,7 @@ export class HouseCore {
 
   // while temperature or availability is shown, their ages ('5 min ago') and staleness are refreshed every 30 s
   _layerClock() {
-    const want = !!(this._showTemps || this._showAvail || this._showProblems) && !this._disposed;
+    const want = !!(this._showTemps || this._showAvail || this._showProblems || this._live.any) && !this._disposed;
     if (want === !!this._layerTimer) return;
     clearInterval(this._layerTimer);
     this._layerTimer = want ? setInterval(() => {
@@ -1583,6 +1597,7 @@ export class HouseCore {
       this._applyTempLabels(h, (e, unit, dec) => { const st = e && h.states[e]; const v = st ? parseFloat(st.state) : NaN; return Number.isFinite(v) ? fnum(v, dec, dec) + unit : null; });
       this._applyProblems(h);
       this._applyAvail(h);
+      this._live.apply(h);
       this._invalidate();
     }, 30000) : null;
   }
@@ -1594,6 +1609,7 @@ export class HouseCore {
 
   _setPower(on) {
     this._powerOn = on;
+    if (on) this._live.drop(TINT_LAYERS);
     this._powerBtn.classList.toggle('on', on);
     if (this._saveOverlays) this._saveOverlays(this._ready);
     if (this._events) this._emitLayers();
@@ -2430,7 +2446,7 @@ export class HouseCore {
     }
     this._applyCovers(hass, fresh, instant);
     for (const r of Object.values(this._rooms)) {
-      r.to = r.sensors.some(isOn) ? 1 : 0;
+      r.to = !this._live.colours && r.sensors.some(isOn) ? 1 : 0;      // (its glow would change what the live layer's colour says)
       if (instant) r.cur = r.to;
     }
     for (const l of this._leaks) l.on = isOn(l.entity);
@@ -2527,7 +2543,9 @@ export class HouseCore {
     this._applyTempLabels(hass, fmt);
     this._applyProblems(hass);
     this._robots.apply();
+    this._peopleLayer.apply();
     this._applyAvail(hass);
+    this._live.apply(hass);
     this._layerClock();
     const persons = this._persons();
     const people = persons.map((e) => hass.states[e]).filter(Boolean)
@@ -3805,6 +3823,7 @@ export class HouseCore {
         if (f.node.visible !== vis) { f.node.visible = vis; this._shadowDirty = true; }
       }
     }
+    this._live.frame();
     this._network.frame();                               // its lines follow the floors
     for (const m of this._clipped || []) if (m.clippingPlanes) this._clipPlanes(m);   // façade cuts follow their floor while it moves
     if (this._focus && this._focusTo && ['x', 'y', 'z', 'dist'].some((k) => this._focus[k] !== this._focusTo[k])) {
@@ -3970,6 +3989,7 @@ export class HouseCore {
     }
 
     if (this._robots.frame(dt)) moving = true;
+    if (this._peopleLayer.frame()) ambient = true;
     if (this._mower && !this._robots.drives(this._mower.node)) {   // drives back and forth over its zone while it mows
       const m = this._mower, z = m.mode === 'mow' && m.zones && m.zones[m.zone];
       if (z) {
@@ -4123,7 +4143,7 @@ export class HouseCore {
     const shownTags = [];
     for (const tg of this._tags) {
       // power labels show in any view (with the overlay); the others only on their own floor
-      const shown = !fp && tg.show && (!tg.bat || this._showBat) && (!tg.avail || this._showAvail) && (tg.any ? this._powerOn && (tg.seen ? tg.seen() : this._shows(tg.floor)) : tg.view ? !this._powerOn && this._shows(tg.floor) : !this._powerOn && this._floor === tg.floor) &&
+      const shown = !fp && tg.show && (!tg.bat || this._showBat) && (!tg.avail || this._showAvail) && (tg.any ? this._powerOn && (tg.seen ? tg.seen() : this._shows(tg.floor)) : tg.view ? (tg.over || !this._powerOn) && this._shows(tg.floor) : !this._powerOn && this._floor === tg.floor) &&
                     (!this._info || this._info.isoContains(tg.pos));
       if (!shown) { tg.el.style.display = 'none'; continue; }
       v.copy(tg.pos);
@@ -4986,6 +5006,7 @@ export class HouseCore {
     if (!this._saveOverlays) return;
     if (!!this._powerOn !== (name === 'power')) this._setPower(name === 'power');
     this._showTemps = name === 'temperature';
+    if (this._showTemps) this._live.drop(TINT_LAYERS);
     this._showBat = name === 'attention';
     this._showDev = name === 'devices';
     this._batKey = null;

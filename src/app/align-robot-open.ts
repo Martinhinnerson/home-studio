@@ -1,7 +1,7 @@
 // The way in to "Line up the robot's map" (#953): the tool itself (align-robot.ts) is fetched when somebody starts it,
 // so that opening a house stays quick.
 import { robotsOf } from '../core/robot-house.ts';
-import type { RobotDevice } from '../core/robot-track.ts';
+import type { RobotDevice, RobotDoubt } from '../core/robot-track.ts';
 import type { AlignRobot, AlignRobotDeps } from './align-robot.ts';
 import type { Editor } from './editor.ts';
 import { t } from './i18n.ts';
@@ -13,6 +13,20 @@ export function startAlignRobot(ed: Editor, id?: string): void { void ways.get(e
 export function followedRobots(ed: Editor): RobotDevice[] {
   try { return ed.house ? robotsOf(ed.house) : []; } catch { return []; }
 }
+
+/** What Live heard last of robots whose map is in doubt (#957), until the robot's track or place in the house file changes. */
+const heard = new WeakMap<Editor, Map<string, { doubt: RobotDoubt; of: string }>>();
+const robotOf = (ed: Editor, id: string) => followedRobots(ed).find((r) => r.id === id);
+const said = (r: RobotDevice) => JSON.stringify([r.track, r.at, r.floor]);
+export function keepDoubts(ed: Editor, doubts: readonly { id: string; doubt: RobotDoubt }[]): void {
+  heard.set(ed, new Map(doubts.flatMap(({ id, doubt }) => { const r = robotOf(ed, id); return r ? [[id, { doubt, of: said(r) }] as const] : []; })));
+}
+export function doubtHeard(ed: Editor, id: string): RobotDoubt | null {
+  const h = heard.get(ed)?.get(id), r = h && robotOf(ed, id);
+  return r && said(r) === h.of ? h.doubt : null;
+}
+/** The robot has a place in the house: its dock. */
+export const robotAt = (ed: Editor, id: string): boolean => !!robotOf(ed, id)?.at;
 
 export class AlignRobotOpener {
   private tool: Promise<AlignRobot> | null = null;

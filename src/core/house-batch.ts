@@ -418,6 +418,7 @@ function topOps(k: string, w: any, g: any, v: View): Op[][] {
     }
     case 'grid': case 'car': return single(setting(`${k}.set`, {}, a, b));
     case 'energy': return single(setting('energy.set', {}, a, b, { merge: ['grid'] }));
+    case 'people': return [[{ op: 'people.set', people: g ?? null }]];
     case 'twin': return leavesOf(a, b).map(([path, value]) => [{ op: 'twin.set', path, value }]);
     case 'foundation': return single(setting('foundation.set', {}, a, b));
     case 'views': return byId(w, g, 'view', 'view');

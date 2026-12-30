@@ -1,0 +1,247 @@
+{
+  "format": "home-studio-style/1",
+  "id": "light-grey-birch",
+  "name": "Light grey and birch",
+  "names": {
+    "sv": "Ljusgrått och björk"
+  },
+  "description": "Light grey and white rooms, pale birch furniture and floor, white kitchen with a light grey worktop, roller blinds and a few muted blue textiles. Calm and bright, as in the Finnish homes studied.",
+  "household": "A young family in a flat",
+  "rooms": {
+    "default": {
+      "walls": {
+        "color": "#e4e4e0",
+        "name": "Light grey",
+        "names": {
+          "sv": "Ljusgrå"
+        }
+      },
+      "ceiling": {
+        "color": "#f7f6f2",
+        "name": "Ceiling white",
+        "names": {
+          "sv": "Takvitt"
+        }
+      },
+      "trim": {
+        "color": "#f3f3f0",
+        "name": "White",
+        "names": {
+          "sv": "Vit"
+        }
+      },
+      "floor": {
+        "color": "#d8c4a2",
+        "name": "Birch boards",
+        "names": {
+          "sv": "Björkgolv"
+        },
+        "like": "wood_floor"
+      }
+    },
+    "kitchen": {
+      "walls": {
+        "color": "#f1f1ee",
+        "name": "White",
+        "names": {
+          "sv": "Vit"
+        }
+      }
+    },
+    "bathroom": {
+      "walls": {
+        "color": "#eeeeec",
+        "name": "Wall tiles",
+        "names": {
+          "sv": "Väggkakel"
+        },
+        "like": "wall_tiles"
+      },
+      "floor": {
+        "color": "#a7a8a5",
+        "name": "Floor tiles",
+        "names": {
+          "sv": "Golvklinker"
+        },
+        "like": "floor_tiles"
+      }
+    },
+    "hall": {
+      "floor": {
+        "color": "#8e8f8c",
+        "name": "Stone floor",
+        "names": {
+          "sv": "Stengolv"
+        },
+        "like": "stone_tiles"
+      }
+    }
+  },
+  "kitchen": {
+    "fronts": {
+      "color": "#f4f4f1",
+      "name": "White fronts",
+      "names": {
+        "sv": "Vita luckor"
+      },
+      "like": "cabinet"
+    },
+    "worktop": {
+      "color": "#c9c9c5",
+      "name": "Light grey laminate",
+      "names": {
+        "sv": "Ljusgrå laminat"
+      },
+      "like": "worktop"
+    },
+    "handles": "steel",
+    "splashback": {
+      "color": "#f1f1ee",
+      "name": "White tiles",
+      "names": {
+        "sv": "Vitt kakel"
+      },
+      "like": "wall_tiles"
+    }
+  },
+  "textiles": {
+    "sofa": {
+      "color": "#a9abaa",
+      "name": "Light grey weave",
+      "names": {
+        "sv": "Ljusgrå väv"
+      },
+      "like": "fabric"
+    },
+    "armchair": {
+      "color": "#6f8296",
+      "name": "Muted blue",
+      "names": {
+        "sv": "Dovt blå"
+      },
+      "like": "fabric"
+    },
+    "cushions": [
+      {
+        "color": "#e3e1da",
+        "name": "Off white",
+        "names": {
+          "sv": "Bruten vit"
+        },
+        "like": "cushion"
+      },
+      {
+        "color": "#7d8fa0",
+        "name": "Dusty blue",
+        "names": {
+          "sv": "Dammblå"
+        },
+        "like": "cushion"
+      },
+      {
+        "color": "#c9b48f",
+        "name": "Sand",
+        "names": {
+          "sv": "Sand"
+        },
+        "like": "cushion"
+      }
+    ],
+    "throw": {
+      "color": "#d5d3cc",
+      "name": "Pale grey",
+      "names": {
+        "sv": "Ljusgrå"
+      },
+      "like": "fabric_light"
+    },
+    "rug": {
+      "color": "#cfcdc6",
+      "name": "Grey wool",
+      "names": {
+        "sv": "Grå ull"
+      },
+      "like": "rug"
+    },
+    "curtains": {
+      "color": "#efefec",
+      "name": "Thin white",
+      "names": {
+        "sv": "Tunn vit"
+      },
+      "like": "fabric_light"
+    },
+    "blinds": {
+      "color": "#ebebe8",
+      "name": "White blind",
+      "names": {
+        "sv": "Vit rullgardin"
+      }
+    },
+    "bedding": [
+      {
+        "color": "#f2f2ef",
+        "name": "White",
+        "names": {
+          "sv": "Vitt"
+        },
+        "like": "bedding"
+      },
+      {
+        "color": "#a9b5c0",
+        "name": "Pale blue",
+        "names": {
+          "sv": "Ljusblå"
+        },
+        "like": "bedding"
+      }
+    ]
+  },
+  "metal": "steel",
+  "woods": [
+    {
+      "color": "#d8c4a2",
+      "name": "Birch",
+      "names": {
+        "sv": "Björk"
+      },
+      "like": "oak"
+    }
+  ],
+  "windows": {
+    "default": "roller",
+    "living": "curtain",
+    "bedroom": "curtain",
+    "bathroom": "pleated",
+    "utility": "none"
+  },
+  "lamps": {
+    "ceiling": "lamp-ceiling-round",
+    "pendant": "lamp-pendant-dome",
+    "dining": "lamp-pendant-dome",
+    "floor": "lamp-floor-arc",
+    "table": "lamp-mushroom",
+    "window": "lamp-window-dome"
+  },
+  "models": {
+    "sofa": "sofa-2-seat",
+    "armchair": "armchair-tub",
+    "coffee_table": "coffee-table-round",
+    "side_table": "side-table-square",
+    "tv_bench": "tv-bench",
+    "bookcase": "bookcase-narrow",
+    "dining_table": "dining-table-round",
+    "dining_chair": "chair-spindle",
+    "bed": "bed-120",
+    "bedside": "bedside-open",
+    "chest": "chest-3",
+    "wardrobe": "wardrobe-sliding",
+    "desk": "desk-standing",
+    "desk_chair": "office-chair",
+    "hall_bench": "hall-bench",
+    "coat_rack": "coat-hooks",
+    "mirror": "mirror-round",
+    "plant": "plant-snake",
+    "pictures": "picture-frames"
+  }
+}

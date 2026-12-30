@@ -2,7 +2,7 @@
 // offers and asks: everything goes through LiveSession.perform (control on, dry run, the one path to Home Assistant), and
 // control.ts decides. Nothing goes out while something is dragged, only when it is let go.
 
-import { hueToRgb, type Rgb } from '../core/light-colour.ts';
+import { hueSat, rgbOf } from '../core/light-colour.ts';
 import { slug } from '../core/element-ids.ts';
 import { CONTROL_SERVICES } from '../ha/client.ts';
 import { lightOffers, type LightOffers } from '../ha/light-control.ts';
@@ -11,16 +11,6 @@ import { actionAllowed, type Action, type ActionResult, type ActionSpec, type En
 import { mayFlash } from '../viewer/lamp-light.ts';
 import { h } from './panel.ts';
 import { t } from './i18n.ts';
-
-/** A hue (0 to 360) and a saturation (0 to 1) as the three whole numbers Home Assistant takes. */
-export const rgbOf = (hue: number, sat: number): Rgb => hueToRgb(hue, Math.min(1, Math.max(0, sat))).map((v) => Math.round(v * 255)) as Rgb;
-/** The hue and saturation of a colour. */
-export function hueSat([r, g, b]: readonly number[]): { hue: number; sat: number } {
-  const max = Math.max(r!, g!, b!), d = max - Math.min(r!, g!, b!);
-  if (!(d > 0)) return { hue: 0, sat: 0 };
-  const x = max === r ? (g! - b!) / d : max === g ? 2 + (b! - r!) / d : 4 + (r! - g!) / d;
-  return { hue: (x * 60 + 360) % 360, sat: d / max };
-}
 
 /** The scenes whose first run was confirmed in this page, by instance. */
 const asked = new Set<string>();

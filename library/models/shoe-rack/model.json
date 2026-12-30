@@ -1,0 +1,57 @@
+{
+  "id": "shoe-rack",
+  "name": "Shoe rack with shoes",
+  "category": "Hall",
+  "size": [
+    0.8,
+    0.315,
+    0.545
+  ],
+  "facing": "n",
+  "roles": {
+    "frame": "frame",
+    "dark": "dark",
+    "soft": "soft",
+    "fabric": "fabric"
+  },
+  "default_materials": {
+    "frame": "oak",
+    "dark": "#2b2b2b",
+    "soft": "#e6e2da",
+    "fabric": "#6b4a32"
+  },
+  "materials": {
+    "frame": {
+      "color": "#d2a878",
+      "rough": 0.6,
+      "role": "frame"
+    },
+    "dark": {
+      "color": "#2b2b2b",
+      "rough": 0.7,
+      "role": "dark"
+    },
+    "soft": {
+      "color": "#e6e2da",
+      "rough": 0.7,
+      "role": "soft"
+    },
+    "fabric": {
+      "color": "#6b4a32",
+      "rough": 0.7,
+      "role": "fabric"
+    }
+  },
+  "copy_of": "",
+  "measured": false,
+  "source": "drawn for home-studio from usual sizes; no particular product",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {},
+  "words": "shoes rack boots hallway trainers skohylla skor stövlar hall",
+  "type": "box",
+  "plan": "rack",
+  "main": "frame"
+}

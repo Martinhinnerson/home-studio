@@ -33,7 +33,8 @@ export function roundMm(v: unknown): any {
     return Object.is(r, -0) ? 0 : r;
   }
   if (Array.isArray(v)) return v.map(roundMm);
-  if (isObj(v)) return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, DEGREES.has(k) ? x : roundMm(x)]));
+  // a scale from millimetres or centimetres to metres (a robot's map, #957) is no length: 0.00102 is not 0.001
+  if (isObj(v)) return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, DEGREES.has(k) ? x : k === 'scale' && typeof x === 'number' && Math.abs(x) < 0.1 ? Number(x.toPrecision(6)) : roundMm(x)]));
   return v;
 }
 /** Keys whose numbers are degrees on the earth, not metres: millimetre rounding would move them by 100 m (#406). */

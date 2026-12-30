@@ -161,7 +161,7 @@ export function insertFloor(doc: HouseDocument, c: { above?: string; below?: str
 
 export interface FloorRef { at: string; ref: string; what: string; effect?: string }
 
-const HA_KEYS = new Set(['entity', 'entity_down', 'sensor', 'area', 'temperature', 'humidity', 'presence', 'soc', 'power', 'progress']);
+const HA_KEYS = new Set(['entity', 'entity_down', 'sensor', 'area', 'temperature', 'humidity', 'co2', 'pm25', 'voc', 'lock', 'presence', 'soc', 'power', 'progress']);
 const NOT_REFS = new Set(['building', 'id', 'name', 'type', 'kind', 'model', 'material', 'title', 'text', 'note', 'number']);
 const FLOOR_KEYS = new Set(['floor', 'level', 'on', 'from', 'to']);
 

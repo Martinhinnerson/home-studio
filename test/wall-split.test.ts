@@ -329,3 +329,20 @@ describe('rooms that share an open edge (#514)', () => {
     expect(moved).toBeGreaterThan(10);
   });
 });
+
+describe('slanted walls (#986)', () => {
+  test('two that cross are cut at one and the same corner', () => {
+    let crossings = 0;
+    for (let k = 0; k < 40; k++) {
+      const s = (n: number) => Math.round((((k * 37 + n * 53) % 97) / 97) * 1700) / 1000;      // corners in whole millimetres
+      const text = wrap([w(s(1), s(2), 6 + s(3), 4 + s(4)), w(s(5), 4 + s(6), 6 + s(7), s(8))]);
+      const { walls } = stage(text, { op: 'wall.split-joints', floor: 'main' });
+      if (walls.length !== 4) continue;
+      crossings++;
+      const ends = lines(walls).flatMap((l) => [`${l[0]},${l[1]}`, `${l[2]},${l[3]}`]);
+      expect(Math.max(...ends.map((e) => ends.filter((x) => x === e).length)), text).toBe(4);
+      expect(new Set(ends).size, text).toBe(5);                       // the four outer ends and the one corner
+    }
+    expect(crossings).toBeGreaterThan(30);
+  });
+});

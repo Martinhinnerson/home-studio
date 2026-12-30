@@ -1,0 +1,257 @@
+{
+  "format": "home-studio-style/1",
+  "id": "warm-grey-framed",
+  "name": "Warm grey with a framed kitchen",
+  "names": {
+    "sv": "Varmgrått med ramluckor"
+  },
+  "description": "Warm grey-beige on every wall of a room, white ceilings and trim, a mid oak floor and a kitchen with framed grey fronts, a dark worktop and black details.",
+  "household": "A family with two school children",
+  "rooms": {
+    "default": {
+      "walls": {
+        "color": "#cfc8bc",
+        "name": "Warm grey-beige",
+        "names": {
+          "sv": "Varmt gråbeige"
+        }
+      },
+      "ceiling": {
+        "color": "#f7f6f2",
+        "name": "Ceiling white",
+        "names": {
+          "sv": "Takvitt"
+        }
+      },
+      "trim": {
+        "color": "#f0eee9",
+        "name": "Off white",
+        "names": {
+          "sv": "Bruten vit"
+        }
+      },
+      "floor": {
+        "color": "#b08a5e",
+        "name": "Oak boards",
+        "names": {
+          "sv": "Ekparkett"
+        },
+        "like": "wood_floor"
+      }
+    },
+    "kitchen": {
+      "walls": {
+        "color": "#e6e1d8",
+        "name": "Light grey-beige",
+        "names": {
+          "sv": "Ljust gråbeige"
+        }
+      }
+    },
+    "bathroom": {
+      "walls": {
+        "color": "#d9d5ce",
+        "name": "Wall tiles",
+        "names": {
+          "sv": "Väggkakel"
+        },
+        "like": "wall_tiles"
+      },
+      "floor": {
+        "color": "#6f6c68",
+        "name": "Floor tiles",
+        "names": {
+          "sv": "Golvklinker"
+        },
+        "like": "floor_tiles"
+      }
+    },
+    "hall": {
+      "floor": {
+        "color": "#5f5d5a",
+        "name": "Stone floor",
+        "names": {
+          "sv": "Stengolv"
+        },
+        "like": "stone_tiles"
+      }
+    },
+    "utility": {
+      "walls": {
+        "color": "#efede8",
+        "name": "Off white",
+        "names": {
+          "sv": "Bruten vit"
+        }
+      }
+    }
+  },
+  "kitchen": {
+    "fronts": {
+      "color": "#8c8b84",
+      "name": "Framed grey fronts",
+      "names": {
+        "sv": "Grå ramluckor"
+      },
+      "like": "cabinet"
+    },
+    "worktop": {
+      "color": "#3a3a38",
+      "name": "Dark stone",
+      "names": {
+        "sv": "Mörk sten"
+      },
+      "like": "worktop"
+    },
+    "handles": "black",
+    "splashback": {
+      "color": "#e9e6e0",
+      "name": "Light tiles",
+      "names": {
+        "sv": "Ljust kakel"
+      },
+      "like": "wall_tiles"
+    }
+  },
+  "textiles": {
+    "sofa": {
+      "color": "#b7ab98",
+      "name": "Beige weave",
+      "names": {
+        "sv": "Beige väv"
+      },
+      "like": "fabric"
+    },
+    "armchair": {
+      "color": "#6e6a62",
+      "name": "Dark grey",
+      "names": {
+        "sv": "Mörkgrå"
+      },
+      "like": "fabric"
+    },
+    "cushions": [
+      {
+        "color": "#e4dccd",
+        "name": "Cream",
+        "names": {
+          "sv": "Gräddvit"
+        },
+        "like": "cushion"
+      },
+      {
+        "color": "#8f6f55",
+        "name": "Clay",
+        "names": {
+          "sv": "Lera"
+        },
+        "like": "cushion"
+      },
+      {
+        "color": "#59605c",
+        "name": "Slate green",
+        "names": {
+          "sv": "Skiffergrön"
+        },
+        "like": "cushion"
+      }
+    ],
+    "throw": {
+      "color": "#cdbfa9",
+      "name": "Sand",
+      "names": {
+        "sv": "Sand"
+      },
+      "like": "fabric_light"
+    },
+    "rug": {
+      "color": "#a79d8e",
+      "name": "Grey-beige wool",
+      "names": {
+        "sv": "Gråbeige ull"
+      },
+      "like": "rug"
+    },
+    "curtains": {
+      "color": "#e3ddd2",
+      "name": "Linen",
+      "names": {
+        "sv": "Linne"
+      },
+      "like": "fabric_light"
+    },
+    "blinds": {
+      "color": "#d8d2c7",
+      "name": "Sand blind",
+      "names": {
+        "sv": "Sandfärgad rullgardin"
+      }
+    },
+    "bedding": [
+      {
+        "color": "#ece8e1",
+        "name": "Off white",
+        "names": {
+          "sv": "Bruten vit"
+        },
+        "like": "bedding"
+      },
+      {
+        "color": "#8d877d",
+        "name": "Taupe",
+        "names": {
+          "sv": "Gråbrun"
+        },
+        "like": "bedding"
+      }
+    ]
+  },
+  "metal": "black",
+  "woods": [
+    {
+      "color": "#b08a5e",
+      "name": "Oak",
+      "names": {
+        "sv": "Ek"
+      },
+      "like": "oak"
+    }
+  ],
+  "windows": {
+    "default": "curtain",
+    "kitchen": "roller",
+    "bathroom": "pleated",
+    "child": "roller",
+    "utility": "none"
+  },
+  "lamps": {
+    "ceiling": "lamp-ceiling-round",
+    "pendant": "lamp-pendant-dome",
+    "dining": "lamp-pendant-globes",
+    "floor": "lamp-reading",
+    "table": "lamp-table-shade",
+    "window": "lamp-window-dome",
+    "wall": "lamp-wall-small"
+  },
+  "models": {
+    "sofa": "sofa-chaise",
+    "armchair": "armchair-recliner",
+    "coffee_table": "coffee-table",
+    "side_table": "nest-tables",
+    "tv_bench": "tv-storage",
+    "bookcase": "bookcase-glass",
+    "dining_table": "dining-table-oval",
+    "dining_chair": "chair-upholstered",
+    "bed": "bed-storage",
+    "bedside": "bedside-table",
+    "chest": "chest-6",
+    "wardrobe": "wardrobe-100",
+    "desk": "desk-corner",
+    "desk_chair": "office-chair",
+    "hall_bench": "hall-bench",
+    "coat_rack": "coat-stand",
+    "mirror": "mirror-floor",
+    "plant": "plant-tree",
+    "pictures": "picture-frames"
+  }
+}

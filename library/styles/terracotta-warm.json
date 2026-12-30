@@ -1,0 +1,272 @@
+{
+  "format": "home-studio-style/1",
+  "id": "terracotta-warm",
+  "name": "Warm terracotta",
+  "names": {
+    "sv": "Varm terrakotta"
+  },
+  "description": "A muted terracotta living room, warm white elsewhere, oak and rattan tones, olive and ochre textiles and brass. The bolder warm one, to set beside the calm styles.",
+  "household": "A couple who like colour and plants",
+  "rooms": {
+    "default": {
+      "walls": {
+        "color": "#efe9df",
+        "name": "Warm white",
+        "names": {
+          "sv": "Varmvit"
+        }
+      },
+      "ceiling": {
+        "color": "#f7f6f2",
+        "name": "Ceiling white",
+        "names": {
+          "sv": "Takvitt"
+        }
+      },
+      "trim": {
+        "color": "#efe9df",
+        "name": "Warm white",
+        "names": {
+          "sv": "Varmvit"
+        }
+      },
+      "floor": {
+        "color": "#bd9467",
+        "name": "Oak boards",
+        "names": {
+          "sv": "Ekparkett"
+        },
+        "like": "wood_floor"
+      }
+    },
+    "living": {
+      "walls": {
+        "color": "#b97a5e",
+        "name": "Muted terracotta",
+        "names": {
+          "sv": "Dov terrakotta"
+        }
+      },
+      "trim": {
+        "color": "#b97a5e",
+        "name": "Muted terracotta",
+        "names": {
+          "sv": "Dov terrakotta"
+        }
+      }
+    },
+    "bathroom": {
+      "walls": {
+        "color": "#e8ddd0",
+        "name": "Wall tiles",
+        "names": {
+          "sv": "Väggkakel"
+        },
+        "like": "wall_tiles"
+      },
+      "floor": {
+        "color": "#9a6a52",
+        "name": "Floor tiles",
+        "names": {
+          "sv": "Golvklinker"
+        },
+        "like": "floor_tiles"
+      }
+    },
+    "hall": {
+      "floor": {
+        "color": "#8f6b55",
+        "name": "Stone floor",
+        "names": {
+          "sv": "Stengolv"
+        },
+        "like": "stone_tiles"
+      }
+    },
+    "kitchen": {
+      "floor": {
+        "color": "#a66b4f",
+        "name": "Terracotta tiles",
+        "names": {
+          "sv": "Terrakottaklinker"
+        },
+        "like": "floor_tiles"
+      }
+    }
+  },
+  "kitchen": {
+    "fronts": {
+      "color": "#ece5d9",
+      "name": "Warm white fronts",
+      "names": {
+        "sv": "Varmvita luckor"
+      },
+      "like": "cabinet"
+    },
+    "worktop": {
+      "color": "#b88f5f",
+      "name": "Oak worktop",
+      "names": {
+        "sv": "Bänkskiva i ek"
+      },
+      "like": "oak"
+    },
+    "handles": "brass",
+    "splashback": {
+      "color": "#e2d6c4",
+      "name": "Sand tiles",
+      "names": {
+        "sv": "Sandfärgat kakel"
+      },
+      "like": "wall_tiles"
+    }
+  },
+  "textiles": {
+    "sofa": {
+      "color": "#cdbfa6",
+      "name": "Oat bouclé",
+      "names": {
+        "sv": "Havre bouclé"
+      },
+      "like": "fabric_light"
+    },
+    "armchair": {
+      "color": "#6e7051",
+      "name": "Olive",
+      "names": {
+        "sv": "Oliv"
+      },
+      "like": "fabric"
+    },
+    "cushions": [
+      {
+        "color": "#c69a52",
+        "name": "Ochre",
+        "names": {
+          "sv": "Ockra"
+        },
+        "like": "cushion"
+      },
+      {
+        "color": "#7a7c58",
+        "name": "Olive",
+        "names": {
+          "sv": "Oliv"
+        },
+        "like": "cushion"
+      },
+      {
+        "color": "#e7dccb",
+        "name": "Cream",
+        "names": {
+          "sv": "Gräddvit"
+        },
+        "like": "cushion"
+      }
+    ],
+    "throw": {
+      "color": "#a8754f",
+      "name": "Rust wool",
+      "names": {
+        "sv": "Rostfärgad ull"
+      },
+      "like": "fabric_warm"
+    },
+    "rug": {
+      "color": "#c9b597",
+      "name": "Jute",
+      "names": {
+        "sv": "Jute"
+      },
+      "like": "rug"
+    },
+    "curtains": {
+      "color": "#e9dfcf",
+      "name": "Linen, cream",
+      "names": {
+        "sv": "Linne, gräddvit"
+      },
+      "like": "fabric_light"
+    },
+    "blinds": {
+      "color": "#e2d6c2",
+      "name": "Linen blind",
+      "names": {
+        "sv": "Rullgardin i linne"
+      }
+    },
+    "bedding": [
+      {
+        "color": "#efe9df",
+        "name": "Warm white",
+        "names": {
+          "sv": "Varmvit"
+        },
+        "like": "bedding"
+      },
+      {
+        "color": "#b4846a",
+        "name": "Clay",
+        "names": {
+          "sv": "Lera"
+        },
+        "like": "bedding"
+      }
+    ]
+  },
+  "metal": "brass",
+  "woods": [
+    {
+      "color": "#bd9467",
+      "name": "Oak",
+      "names": {
+        "sv": "Ek"
+      },
+      "like": "oak"
+    },
+    {
+      "color": "#a77e4f",
+      "name": "Rattan",
+      "names": {
+        "sv": "Rotting"
+      },
+      "like": "walnut"
+    }
+  ],
+  "windows": {
+    "default": "curtain",
+    "kitchen": "roller",
+    "bathroom": "pleated",
+    "utility": "none"
+  },
+  "lamps": {
+    "ceiling": "lamp-ceiling-round",
+    "pendant": "lamp-pendant-dome",
+    "dining": "lamp-pendant-dining",
+    "floor": "lamp-floor-tripod",
+    "table": "lamp-table-shade",
+    "window": "lamp-candlestick",
+    "wall": "lamp-wall-small"
+  },
+  "models": {
+    "sofa": "sofa-module-seat",
+    "armchair": "armchair-bentwood",
+    "coffee_table": "coffee-table-round",
+    "side_table": "side-table-tray",
+    "tv_bench": "tv-bench",
+    "bookcase": "cube-shelf-2x2",
+    "dining_table": "dining-table-round",
+    "dining_chair": "chair-spindle",
+    "bed": "bed-120",
+    "bedside": "bedside-open",
+    "chest": "chest-3",
+    "wardrobe": "wardrobe-75",
+    "desk": "desk-standing",
+    "desk_chair": "office-chair",
+    "hall_bench": "hall-bench",
+    "coat_rack": "coat-hooks",
+    "mirror": "mirror-round",
+    "plant": "plant-tree",
+    "pictures": "picture-frames"
+  }
+}

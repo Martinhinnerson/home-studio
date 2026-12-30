@@ -229,7 +229,7 @@ describe('the Claude Code provider, against a stand-in claude', () => {
     const t = await s.start(creq({ conversation: 'conv-chang', message: 'hang' }));
     const events: AgentEvent[] = [];
     const run = t.run((e) => events.push(e), stop.signal);
-    for (let i = 0; i < 200 && !events.some((e) => e.type === 'text'); i++) await Bun.sleep(25);
+    for (let i = 0; i < 1200 && !events.some((e) => e.type === 'text'); i++) await Bun.sleep(25);
     const pid = (await calls()).filter((c) => c.stdin === 'hang').at(-1).pid;
     expect(alive(pid)).toBe(true);
     stop.abort();

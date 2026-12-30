@@ -9,7 +9,7 @@ import { groundAt, solveTerrain } from '../geom/terrain.ts';
 import { houseDoorFormIssues, type DoorFormIssue } from './door-form-checks.ts';
 import { lenRaw, showLength } from './display-units.ts';
 import { assess, type ApplianceConflict, type SeatConflict } from './feasibility-checks.ts';
-import { houseChecks, openingOverlaps, type HouseCheck } from './house-checks.ts';
+import { houseChecks, openingOverlaps, type HeardDoubt, type HouseCheck } from './house-checks.ts';
 import { missingMembers } from './house-parts.ts';
 import { inEveryState } from './part-states.ts';
 import { ruleOf } from './inspect/by-rule.ts';
@@ -67,10 +67,10 @@ const ORDER = new Map<string, number>(RULES.map((r, i) => [r.id, i]));
 const round = (p: P2, r = 0.4): [number, number, number, number] => [p[0] - r, p[1] - r, p[0] + r, p[1] + r];
 
 /** `doc`: the file the house was read from, for what only it tells (where a door or window is placed in the file, the
- *  constraints); without it those rules are not checked. */
-export function checkRules(house: House, ignore: readonly string[] = [], doc?: HouseDocument): RuleReport {
+ *  constraints); without it those rules are not checked. `heard`: what Live heard of the robots' maps (#957). */
+export function checkRules(house: House, ignore: readonly string[] = [], doc?: HouseDocument, heard?: HeardDoubt): RuleReport {
   // today's house and the planned one, each on its own (#935): two things that are never there at once do not clash
-  const all = inEveryState(house, (h) => stateViolations(h, doc), (v) => v.key);
+  const all = inEveryState(house, (h) => stateViolations(h, doc, heard), (v) => v.key);
   if (ruleLevel(house, 'part-member') !== 'off') for (const m of missingMembers(house)) {
     const key = `part-member:${m.part}:${m.in ? 'replaces:' : ''}${m.member}`;
     if (!all.some((v) => v.key === key)) all.push({ key, rule: 'part-member', level: ruleLevel(house, 'part-member') as Violation['level'], floor: 'site', ref: m.part, ids: [m.member],
@@ -86,7 +86,7 @@ export function checkRules(house: House, ignore: readonly string[] = [], doc?: H
 }
 
 /** What breaks the rules in one state of the house. */
-function stateViolations(house: House, doc?: HouseDocument): Violation[] {
+function stateViolations(house: House, doc?: HouseDocument, heard?: HeardDoubt): Violation[] {
   const all: Violation[] = [], seen = new Set<string>();
   const on = (rule: RuleId) => ruleLevel(house, rule) !== 'off';
   const add = (rule: RuleId, v: Omit<Violation, 'rule' | 'level'>) => {
@@ -123,7 +123,7 @@ function stateViolations(house: House, doc?: HouseDocument): Violation[] {
     const q = house.floors.find((f) => f.id === s.floor)?.stairs.find((x) => x.src === s.stair)?.rect.map(Number);
     add('stairs', { key: `stairwell:${s.stair}`, floor: s.floor, ref: s.stair, ids: [s.stair, s.upper], ...(q ? { box: [q[0], q[1], q[2], q[3]] } : {}), text: s.message, about: { kind: 'stairwell', problem: s } });
   }
-  for (const c of houseChecks(house)) {
+  for (const c of houseChecks(house, heard)) {
     if (c.code === 'floor-overlap') add('floor-overlap', { key: `floor-overlap:${c.lower}:${c.upper}`, floor: c.upper, ref: c.upper, ids: [c.lower, c.upper], text: c.message, about: { kind: 'house', check: c } });
     else if (c.code === 'robot-place') add('robot-place', { key: `robot-place:${c.id}`, floor: c.floor, ref: c.id, ids: [c.id], ...(c.at ? { box: round(c.at, 0.6) } : {}), text: c.message, about: { kind: 'house', check: c } });
     else add('far-off', { key: `far-off:${c.id}`, floor: c.floor, ref: c.id, place: c.src, ids: [c.id], text: c.message, about: { kind: 'house', check: c } });

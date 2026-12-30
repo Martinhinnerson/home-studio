@@ -4,7 +4,7 @@
 // tests import this file anywhere. See docs/viewer-contract.md for the rules.
 
 import type { EnergyPicture } from '../core/energy-picture.ts';
-import type { RobotTrack } from '../core/robot-track.ts';
+import type { RobotDoubt, RobotTrack } from '../core/robot-track.ts';
 
 /** The contract's major version. A host refuses a viewer whose apiVersion differs. */
 export const VIEWER_API = 1 as const;
@@ -209,6 +209,9 @@ export interface ViewerEvents {
   action: { action: Action; result: 'pending' | ActionResult };
   /** The layers on now, after setLayers() or the host's own menu changed them. (1.4) */
   layers: { layers: TwinLayer[] };
+  /** The robots that are not shown where they drive because their map is in doubt, at the start and each time
+   *  that changes (1.20, #957). */
+  robots: { doubts: { id: string; name?: string; doubt: RobotDoubt }[] };
   /** Dry run switched on or off, or at start. `pinned`: the switch must be disabled. (1.7) */
   dryrun: { on: boolean; pinned: boolean };
   /** The rendering profile changed by itself: a GPU without what it needs, or first frames over budget (1.9, #272). */
@@ -248,10 +251,15 @@ export interface ViewerFeatures {
  *  sensor, with unit and time; rooms without one show nothing), availability (unavailable, unknown and stale
  *  devices marked) and problems (1.13, #395: a mark at each device that is unavailable, silent or low on battery,
  *  those with one shared cause grouped), energy (1.20, #960: the power flow; see setEnergy), robots (1.20, #949: where
- *  mowers and vacuums are, have been and will go; listed only for a house that has one) and network (1.20, #968:
- *  which device talks through which, from the map the host gave with setNetwork; not listed without one). Several can be on at once, but
- *  not temperature and energy: the one asked for last is on. */
-export type TwinLayer = 'lighting' | 'temperature' | 'availability' | 'problems' | 'energy' | 'robots' | 'network';
+ *  mowers and vacuums are, have been and will go; listed only for a house that has one), network (1.20, #968:
+ *  which device talks through which, from the map the host gave with setNetwork; not listed without one), people (1.20,
+ *  #967: dots where a radar sees somebody and a badge in the room somebody is in; listed only for a house with such
+ *  sensors, off at the start for a guest), and four that only show and are listed only for a house that has such things
+ *  (1.20, #970): air_quality (rooms coloured by their own CO₂, PM2.5, VOC and humidity sensors), security (doors,
+ *  windows, locks and the alarm), water (leaks, taps, valves and flow) and occupancy (rooms where a sensor sees somebody
+ *  now). Several can be on at once, but only one of temperature, energy, air_quality and occupancy: the one asked for
+ *  last is on. */
+export type TwinLayer = 'lighting' | 'temperature' | 'availability' | 'problems' | 'energy' | 'robots' | 'network' | 'people' | 'air_quality' | 'security' | 'water' | 'occupancy';
 /** A radio device where it stands (1.20, #968). `at`: x, y in the floor's own metres, z as the floors' levels are. */
 export interface NetworkNode { id: string; name: string; role: 'coordinator' | 'router' | 'end_device'; floor: string; at: readonly [number, number, number]; /** its way in is poor */ weak?: boolean }
 /** `from` talks through `to`. */
@@ -308,12 +316,14 @@ export interface MountOptions {
   energy?: EnergyPicture;
   /** An element of the host's own for the energy layer's list (1.20). Absent: the card's own, or none. */
   energyBox?: HTMLElementLike;
+  /** An element of the host's own for the legend of the layers of 1.20 (#970). Absent: a box over the view, bottom right. */
+  liveBox?: HTMLElementLike;
   /** Metres from the plot's edge at which the neighbours have faded out (1.15, #691; default 150, 20..1000). */
   neighbourFade?: number;
   /** Metres from the plot's edge to which the land, the streets, the map and the neighbours all reach (1.17, #894;
    *  20..1000). Absent: each its usual distance. `map.radius` and `neighbourFade`, when given, win for theirs. */
   around?: number;
-  /** The layers on at start (1.4); absent: ['lighting'] plus whatever the host remembered. Unknown ids are ignored. */
+  /** The layers on at start (1.4); absent: ['lighting', 'robots', 'people'] (no people for a guest) plus whatever the host remembered. Unknown ids are ignored. */
   layers?: readonly TwinLayer[];
   states?: StateSource;            // absent: 'offline'
   actions?: ActionAdapter;         // absent: no actions at all, every tap only selects
@@ -376,6 +386,8 @@ export interface HouseViewer {
   setEnergy?(energy: EnergyPicture | null): void;
   /** The layers on now, in menu order. (1.4) */
   getLayers?(): TwinLayer[];
+  /** Of the layers that depend on what the house has (#970), those it has something for: the others need no button. (1.20) */
+  layersHere?(): TwinLayer[];
   /** Where the host says the robots are (1.20, #949): shown in place of what the viewer finds in the states for the same
    *  id; null: only those. The list is read at once and may be made anew each time: only what changed is drawn again. */
   setRobotTracks?(tracks: readonly RobotTrack[] | null): void;

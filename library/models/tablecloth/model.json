@@ -1,0 +1,37 @@
+{
+  "id": "tablecloth",
+  "name": "Tablecloth",
+  "category": "Dining",
+  "size": [
+    1.616,
+    0.916,
+    0.254
+  ],
+  "facing": "n",
+  "roles": {
+    "fabric": "fabric"
+  },
+  "default_materials": {
+    "fabric": "#ece6da"
+  },
+  "materials": {
+    "fabric": {
+      "color": "#ece6da",
+      "rough": 0.7,
+      "role": "fabric"
+    }
+  },
+  "copy_of": "",
+  "measured": false,
+  "source": "drawn for home-studio from usual sizes; no particular product",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {},
+  "words": "table cloth linen dining cover bordsduk duk linneduk matbord",
+  "type": "box",
+  "z": 0.495,
+  "plan": "flat",
+  "main": "fabric"
+}

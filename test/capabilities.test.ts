@@ -11,9 +11,12 @@ describe('kindOf', () => {
     expect(kindOf('cover.a')).toBe('cover');
     expect(kindOf('climate.a')).toBe('climate');
     for (const c of ['door', 'window', 'opening']) expect(kindOf('binary_sensor.a', { device_class: c })).toBe('contact');
-    expect(kindOf('binary_sensor.a', { device_class: 'motion' })).toBeNull();
+    expect(kindOf('binary_sensor.a', { device_class: 'motion' })).toBe('presence');
+    expect(kindOf('binary_sensor.a', { device_class: 'moisture' })).toBe('leak');
+    expect(kindOf('sensor.a', { device_class: 'carbon_dioxide' })).toBe('air');
+    expect(kindOf('sensor.a', { device_class: 'humidity' })).toBeNull();
     expect(kindOf('binary_sensor.a')).toBeNull();
-    expect(kindOf('lock.a')).toBeNull();
+    expect(kindOf('lock.a')).toBe('lock');
   });
 });
 
@@ -44,6 +47,13 @@ describe('normalise', () => {
   test('contact', () => {
     expect(normalise('contact', s('on'))).toMatchObject({ visual: 'open', level: 1 });
     expect(normalise('contact', s('off'))).toMatchObject({ visual: 'closed', level: 0 });
+  });
+  test('what is only shown (#970): lock, leak, presence, air, with no action of its own', () => {
+    expect(['locked', 'unlocked', 'open', 'locking', 'jammed', 'banana'].map((x) => normalise('lock', s(x)).visual)).toEqual(['locked', 'unlocked', 'unlocked', 'moving', 'jammed', 'unknown']);
+    expect([normalise('leak', s('on')).visual, normalise('presence', s('off')).visual]).toEqual(['wet', 'clear']);
+    const co2 = (v: string, unit?: string) => normalise('air', s(v, { device_class: 'carbon_dioxide', unit_of_measurement: unit })).visual;
+    expect([co2('700', 'ppm'), co2('1500', 'ppm'), co2('2600', 'ppm'), co2('700')]).toEqual(['good', 'raised', 'poor', 'unrated']);
+    for (const k of ['lock', 'leak', 'presence', 'air'] as const) expect(allowedActions(k)).toEqual([]);
   });
   test('cover', () => {
     expect(normalise('cover', s('closed', { current_position: 0 }))).toMatchObject({ visual: 'closed', level: 0 });

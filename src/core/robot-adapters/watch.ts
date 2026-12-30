@@ -3,11 +3,12 @@
 import type { RobotDevice, RobotTrack } from '../robot-track.ts';
 import { HISTORY_MS, StateTracker, type HeardHistory, type HeardStates } from './gps.ts';
 import { MammotionTracker } from './mammotion.ts';
+import type { ToldMap } from '../robot-map.ts';
 import type { Answers } from './position-watch.ts';
 import { vacuumTrackers } from './vacuum-watch.ts';
 
 type Geo = ConstructorParameters<typeof MammotionTracker>[1];
-interface Tracker { readonly places: string[]; hear(states: HeardStates, answers?: Answers): void; fill(h: HeardHistory): void; track(now: number): RobotTrack | null }
+interface Tracker { readonly places: string[]; readonly told?: ToldMap | null; hear(states: HeardStates, answers?: Answers): void; fill(h: HeardHistory): void; track(now: number): RobotTrack | null }
 
 function trackerOf(r: RobotDevice, geo: Geo | null | undefined): Tracker[] {
   switch (r.track.source) {

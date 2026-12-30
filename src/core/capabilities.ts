@@ -4,11 +4,13 @@
 // It imports CONTROL_SERVICES, the single source of registered actions (src/ha/client.ts): actions are linked to it,
 // never copied; and light-colour.ts, how a light's attributes give its colour.
 //
-// Kinds so far: light, contact, cover, climate, battery, charger, solar (#961). Still to come (tracked in task #241):
-// lock, garage door, appliance, vacuum, irrigation, leak, presence.
+// Kinds so far: light, contact, cover, climate, battery, charger, solar (#961), lock, leak, presence, air (#970, read only).
+// Still to come (tracked in task #241): garage door, appliance, vacuum, irrigation.
 
 import { CONTROL_SERVICES } from '../ha/client.ts';
+import { AIR, judge, QUANTITIES } from './air-limits.ts';
 import { lightColour } from './light-colour.ts';
+import { LOCK_LEVEL, lockSays } from './lock-state.ts';
 
 export { kelvinToRgb } from './light-colour.ts';
 
@@ -63,7 +65,7 @@ export interface Capability {
   read(state: string, attrs: Record<string, any>): Omit<VisualState, 'kind' | 'freshness'>;
 }
 
-export type DeviceKind = 'light' | 'contact' | 'cover' | 'climate' | 'battery' | 'charger' | 'solar';
+export type DeviceKind = 'light' | 'contact' | 'cover' | 'climate' | 'battery' | 'charger' | 'solar' | 'lock' | 'leak' | 'presence' | 'air';
 
 /** Below this many watts a battery, a charger or a panel counts as doing nothing. */
 export const IDLE_WATTS = 20;
@@ -144,6 +146,32 @@ export const CAPABILITIES: Record<DeviceKind, Capability> = {
     read(state, a) {
       const p = num(a.power) ?? num(state), peak = num(a.peak), on = p !== undefined && p >= IDLE_WATTS;
       return { visual: on ? 'producing' : 'idle', level: !on ? 0 : peak ? clamp01(p! / peak) : 1 };
+    },
+  },
+  // What the live layers show (#970). None of them wants an action: a lock is looked at, never turned.
+  lock: {
+    kind: 'lock', domains: ['lock'], visuals: ['locked', 'unlocked', 'moving', 'jammed'], unknownLevel: 0, wantedActions: [],
+    fallback: { icon: 'mdi:lock', badge: 'state-text', hint: 'Show locked/unlocked as text; read-only' },
+    read: (state) => ({ visual: lockSays(state), level: LOCK_LEVEL[lockSays(state)] }),
+  },
+  leak: {
+    kind: 'leak', domains: ['binary_sensor'], deviceClasses: { binary_sensor: ['moisture'] }, visuals: ['wet', 'dry'], unknownLevel: 0, wantedActions: [],
+    fallback: { icon: 'mdi:water-alert', badge: 'state-text', hint: 'Show wet/dry as text' },
+    read: (state) => (state === 'on' ? { visual: 'wet', level: 1 } : { visual: 'dry', level: 0 }),
+  },
+  presence: {
+    kind: 'presence', domains: ['binary_sensor'], deviceClasses: { binary_sensor: ['motion', 'occupancy', 'presence'] }, visuals: ['occupied', 'clear'], unknownLevel: 0, wantedActions: [],
+    fallback: { icon: 'mdi:motion-sensor', badge: 'state-text', hint: 'Show somebody/nobody as text, with the time' },
+    read: (state) => (state === 'on' ? { visual: 'occupied', level: 1 } : { visual: 'clear', level: 0 }),
+  },
+  air: {
+    kind: 'air', domains: ['sensor'], deviceClasses: { sensor: QUANTITIES.filter((q) => q !== 'humidity').flatMap((q) => AIR[q].classes) }, visuals: ['good', 'raised', 'poor', 'unrated'], unknownLevel: 0, wantedActions: [],
+    fallback: { icon: 'mdi:air-filter', badge: 'state-text', hint: 'Show the value with its unit as text' },
+    // by the published limits of air-limits.ts; a unit without any is shown and not rated
+    read(state, a) {
+      const v = num(state), q = QUANTITIES.find((x) => AIR[x].classes.includes(String(a.device_class ?? '')));
+      const band = v === undefined || !q ? null : judge(q, v, String(a.unit_of_measurement ?? ''));
+      return { visual: band ?? 'unrated', level: band === 'poor' ? 1 : band === 'raised' ? 0.5 : 0 };
     },
   },
 };

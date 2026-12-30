@@ -1,5 +1,5 @@
 // Saved views and walkthrough paths (#258, G3), project scope: `views:` and `paths:` in the house file. Pure.
-//   views: [{id, name, camera: {position: [x,y,z], target: [x,y,z], fov?, ortho?}, floor?, cutaway?, layers?: [lighting|temperature|availability|problems|energy|robots|network], building?: whole|through|cut|off, travel?: seconds, hold?: seconds}]
+//   views: [{id, name, camera: {position: [x,y,z], target: [x,y,z], fov?, ortho?}, floor?, cutaway?, layers?: [lighting|temperature|availability|problems|energy|robots|network|air_quality|security|water|occupancy], building?: whole|through|cut|off, travel?: seconds, hold?: seconds}]
 //   paths: [{id, name, duration?: seconds, views?: [view id ...] | keyframes?: [{at: seconds, camera, floor?, cutaway?, layers?, building?}]}]
 //   A view may also name a reference photo, `photo` (view-photo.ts, #934).
 // Device scope (this browser only) lives in src/viewer/view-store.ts and has the same shape.
@@ -13,7 +13,7 @@ export interface WalkPath { id: string; name: string; duration: number; views?: 
 /** Seconds per leg when a path names no duration. */
 export const DEFAULT_LEG_SECONDS = 3;
 /** The card's layers (viewer/layers.ts TWIN_LAYERS). */
-export const LAYER_IDS: readonly string[] = ['lighting', 'temperature', 'availability', 'problems', 'energy', 'robots', 'network'];
+export const LAYER_IDS: readonly string[] = ['lighting', 'temperature', 'availability', 'problems', 'energy', 'robots', 'network', 'air_quality', 'security', 'water', 'occupancy'];
 /** The longest travel or pause a view can ask of the editor's tour (#404). */
 const MAX_VIEW_SECONDS = 60;
 

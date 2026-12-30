@@ -1,0 +1,50 @@
+{
+  "id": "rug-oriental-faded",
+  "name": "Rug, faded oriental",
+  "category": "Decor",
+  "size": [
+    1.7,
+    2.4,
+    0.015
+  ],
+  "facing": "n",
+  "roles": {
+    "fabric": "fabric",
+    "soft": "soft",
+    "dark": "dark"
+  },
+  "default_materials": {
+    "fabric": "#a56f62",
+    "soft": "#e2d3bd",
+    "dark": "#4f5a6b"
+  },
+  "materials": {
+    "fabric": {
+      "color": "#a56f62",
+      "rough": 0.7,
+      "role": "fabric"
+    },
+    "soft": {
+      "color": "#e2d3bd",
+      "rough": 0.7,
+      "role": "soft"
+    },
+    "dark": {
+      "color": "#4f5a6b",
+      "rough": 0.7,
+      "role": "dark"
+    }
+  },
+  "copy_of": "",
+  "measured": false,
+  "source": "drawn for home-studio from usual sizes; no particular product",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {},
+  "words": "carpet persian oriental vintage faded medallion matta orientalisk persisk vintage blekt",
+  "type": "rug",
+  "plan": "rug",
+  "main": "fabric"
+}

@@ -14,6 +14,7 @@ import type { Item } from '../core/spec.ts';
 import { Mesh, type V2, type V3 } from './mesh.ts';
 import type { Material } from './materials.ts';
 import { bend, tube } from './sweep.ts';
+import { worktopSlab } from './kitchen-counter.ts';
 
 export const KITCHEN_GRID = { depth: 0.62, wallDepth: 0.39, plinth: 0.08, body: 0.8, worktop: 0.03, counter: 0.91, wallZ: 1.48, lip: 0.015, front: 0.02, step: 0.2 } as const;
 /** The widths such cabinets are sold in, metres. */
@@ -35,6 +36,28 @@ export const UNIT_SIZES: Record<KitchenUnitName, V3> = {
 /** How high each kind hangs or lies above the floor. */
 export const unitZ = (unit: string): number => (unit === 'wall_hood' ? 1.68 : unit.startsWith('wall_') ? G.wallZ : unit === 'worktop' ? 0.88 : 0);
 
+/** How a corner cabinet meets the room (#944): two fronts at a right angle, one across the corner, or a blind one, which
+ *  stands along one wall and whose hidden end the other wall's cabinets hide (base only). A blind one's size is what it
+ *  takes along each wall: 1.28 × 0.68 stands along the left wall seen from the front, 0.68 × 1.28 along the right. */
+export const CORNER_KINDS = ['square', 'diagonal', 'blind'] as const;
+export type CornerKind = (typeof CORNER_KINDS)[number];
+/** What corner cabinets are sold as, metres along each wall, the first the one a new cabinet gets. */
+export const CORNER_SIZES: Record<'base' | 'wall', Partial<Record<CornerKind, readonly (readonly [number, number])[]>>> = {
+  base: { square: [[0.88, 0.88], [0.9, 0.9]], diagonal: [[0.9, 0.9], [0.88, 0.88]], blind: [[1.28, 0.68]] },
+  wall: { square: [[0.65, 0.65], [0.6, 0.6], [0.68, 0.68]], diagonal: [[0.6, 0.6], [0.65, 0.65], [0.68, 0.68]] },
+};
+export const isCorner = (unit: unknown): boolean => unit === 'base_corner' || unit === 'wall_corner';
+export const cornerKind = (it: Record<string, unknown>): CornerKind => ((CORNER_KINDS as readonly unknown[]).includes(it.corner) && !(it.corner === 'blind' && it.unit === 'wall_corner') ? it.corner as CornerKind : 'square');
+/** A corner cabinet's kind, how deep the rows are that it joins, and how far its fronts stand behind that. */
+export function cornerFront(it: Record<string, unknown>, w: number, d: number): { kind: CornerKind; leg: number; lip: number } {
+  const base = it.unit !== 'wall_corner', kind = cornerKind(it);
+  return { kind, lip: base ? G.lip : 0, leg: Math.min(base ? G.depth : G.wallDepth, (kind === 'blind' ? 1 : 0.8) * Math.min(w, d)) };
+}
+/** What a joined worktop leaves in the drawing (src/geom/kitchen-counter.ts), never in the file: `shared` on a cabinet
+ *  under one, and the slab itself. */
+export interface RunTop { outline: V2[]; cuts: { kind: 'sink' | 'hob'; ring: V2[] }[]; over: string[] }
+const topOf = (it: Record<string, unknown>): RunTop | null => (it.run_top && typeof it.run_top === 'object' ? it.run_top as RunTop : null);
+
 export const FRONT_STYLES = ['flat', 'framed'] as const;
 export const unitOf = (it: Record<string, unknown>): KitchenUnitName => ((KITCHEN_UNITS as readonly unknown[]).includes(it.unit) ? it.unit as KitchenUnitName : 'base_door');
 const isBase = (u: string): boolean => u.startsWith('base_');
@@ -45,7 +68,8 @@ const count = (it: Record<string, unknown>): number => { const n = Math.round(Nu
 export function kitchenUnitProblem(it: Record<string, unknown>): string | null {
   const bad = (k: string, list: readonly string[]) => (it[k] !== undefined && it[k] !== null && !list.includes(String(it[k])) ? `${k} is ${list.join(', ')}, not ${JSON.stringify(it[k])}` : null);
   const d = it.drawers, p = it.plinth;
-  return bad('unit', KITCHEN_UNITS) ?? bad('front_style', FRONT_STYLES) ?? bad('handle', ['bar', 'knob', 'none']) ?? bad('hinge', ['left', 'right'])
+  return bad('unit', KITCHEN_UNITS) ?? bad('front_style', FRONT_STYLES) ?? bad('handle', ['bar', 'knob', 'none']) ?? bad('hinge', ['left', 'right']) ?? bad('corner', CORNER_KINDS)
+    ?? (it.corner === 'blind' && it.unit === 'wall_corner' ? 'corner blind is for a base cabinet: a wall one is square or diagonal' : null)
     ?? (d !== undefined && d !== null && !(Number.isInteger(d) && (d as number) >= 1 && (d as number) <= 6) ? 'drawers is how many drawers it has, 1 to 6' : null)
     ?? (p !== undefined && p !== null && !(typeof p === 'number' && p >= 0 && p <= 0.3) ? 'plinth is the toe kick height, 0 to 0.3 m' : null);
 }
@@ -124,13 +148,26 @@ export function sinkBowl(w: number, d: number): [number, number, number, number]
   return [-bw / 2, cy - bd / 2, bw / 2, cy + bd / 2];
 }
 
-/** A worktop with a hole for the bowl, the bowl and its tap. */
-function sinkTop(m: Mesh, L: Look, w: number, d: number, z0: number, z1: number): void {
+/** Half the size of the hob's plate on a cabinet w wide and d deep. */
+const hobHalf = (w: number, d: number): V2 => [Math.min(0.58, w - 0.06) / 2, Math.min(0.5, d * 0.8) / 2];
+const hasSink = (it: Record<string, unknown>, w: number) => isBase(unitOf(it)) && !isCorner(it.unit) && on(it.sink) && w > 0.3;
+/** The hole a cabinet's sink or hob needs in its worktop, in its own axes: x0, y0, x1, y1. A hob's plate covers its hole by 1 cm. */
+export function cutOut(it: Record<string, unknown>, w: number, d: number): { kind: 'sink' | 'hob'; box: [number, number, number, number] } | null {
+  if (hasSink(it, w)) return { kind: 'sink', box: sinkBowl(w, d) };
+  if (!isBase(unitOf(it)) || isCorner(it.unit) || !on(it.hob)) return null;
+  const [hw, hd] = hobHalf(w, d);
+  return hw > 0.02 ? { kind: 'hob', box: [-hw + 0.01, -hd + 0.01, hw - 0.01, hd - 0.01] } : null;
+}
+
+/** The bowl and its tap; `slab`: with its own piece of worktop round it. */
+function sinkTop(m: Mesh, L: Look, w: number, d: number, z0: number, z1: number, slab: boolean): void {
   const [x0, y0, x1, y1] = sinkBowl(w, d), top = L.top!, s = L.metal, zb = z1 - SINK_DEEP;
-  m.box(-w / 2, -d / 2, w / 2, y0, z0, z1, top);
-  m.box(-w / 2, y1, w / 2, d / 2, z0, z1, top);
-  m.box(-w / 2, y0, x0, y1, z0, z1, top);
-  m.box(x1, y0, w / 2, y1, z0, z1, top);
+  if (slab) {
+    m.box(-w / 2, -d / 2, w / 2, y0, z0, z1, top);
+    m.box(-w / 2, y1, w / 2, d / 2, z0, z1, top);
+    m.box(-w / 2, y0, x0, y1, z0, z1, top);
+    m.box(x1, y0, w / 2, y1, z0, z1, top);
+  }
   const r = 0.014, zr = z1 + 0.002;                                            // the rim, 2 mm up, and the bowl's inside
   m.box(x0 - r, y0 - r, x1 + r, y0, z1, zr, s); m.box(x0 - r, y1, x1 + r, y1 + r, z1, zr, s);
   m.box(x0 - r, y0, x0, y1, z1, zr, s); m.box(x1, y0, x1 + r, y1, z1, zr, s);
@@ -144,9 +181,35 @@ function sinkTop(m: Mesh, L: Look, w: number, d: number, z0: number, z1: number)
 }
 
 function hobOn(m: Mesh, L: Look, w: number, d: number, z: number): void {
-  const hw = Math.min(0.58, w - 0.06) / 2, hd = Math.min(0.5, d * 0.8) / 2;
+  const [hw, hd] = hobHalf(w, d);
   m.box(-hw, -hd, hw, hd, z, z + 0.006, L.black);
   for (const [x, y, r] of [[-0.5, -0.42, 0.075], [0.5, -0.42, 0.09], [-0.5, 0.42, 0.09], [0.5, 0.42, 0.075]] as const) m.cyl(x * hw, y * hd, Math.min(r, hw * 0.36), z + 0.006, z + 0.0072, L.grey, 16);
+}
+
+/** A corner cabinet: its back corner at (-x, -y), the rows it joins going to +x and to +y. */
+function cornerUnit(m: Mesh, L: Look, it: Item, w: number, d: number, h: number, plinth: number, shared: boolean): void {
+  const X = w / 2, Y = d / 2, base = it.unit !== 'wall_corner', { kind, leg, lip } = cornerFront(it, w, d), low = base ? '' : 'low-';
+  const xf = -X + leg - lip, yf = -Y + leg - lip, z0 = base ? plinth : 0, z1 = base ? h - G.worktop : h, k = G.front;
+  const shape = (x: number, y: number): V2[] => (kind === 'diagonal' ? [[-X, -Y], [X, -Y], [X, y], [x, Y], [-X, Y]] : [[-X, -Y], [X, -Y], [X, y], [x, y], [x, Y], [-X, Y]]);
+  // across the corner, `in` behind the front plane is further along both sides
+  const behind = (v: number) => (kind === 'diagonal' ? v * Math.SQRT2 : v);
+  m.slab(shape(xf - behind(k), yf - behind(k)), z0, z1, L.body);
+  if (base && plinth > 0) m.slab(shape(xf - 0.05, yf - 0.05), 0, plinth, L.black);
+  if (base && L.top && !shared) m.slab(shape(-X + leg, -Y + leg), z1, h, L.top);
+  if (kind === 'diagonal') {
+    const face = new Mesh(), long = Math.hypot(X - xf, Y - yf) / 2;
+    front(face, L, -long, long, z0, z1, 0, `${low}${it.hinge === 'right' ? 'left' : 'right'}` as Pull);
+    return m.add(face, [(X + xf) / 2, (Y + yf) / 2, 0], (Math.atan2(yf - Y, X - xf) * 180) / Math.PI);
+  }
+  // a blind one has its door past what the other row hides, and a filler on each side of the inner corner
+  const alongX = kind !== 'blind' || w >= d, alongY = kind !== 'blind' || w < d, hidden = Math.min(w, d);
+  const xDoor = kind === 'blind' && alongX ? -X + hidden : xf, yDoor = kind === 'blind' && alongY ? -Y + hidden : yf;
+  if (kind === 'blind') m.box(xf + 0.0015, yf - k, alongX ? xDoor : X, yf, z0 + 0.0015, z1 - 0.0015, L.door);
+  if (alongX && X - xDoor > 0.01) front(m, L, xDoor, X, z0, z1, yf, `${low}left` as Pull);
+  const side = new Mesh(), half = (Y - yDoor) / 2;
+  if (alongY && half > 0.005) front(side, L, -half, half, z0, z1, 0, `${low}right` as Pull);
+  m.add(side, [xf, yDoor + half, 0], -90);
+  if (kind === 'blind') m.box(xf - k, yf + 0.0015, xf, alongY ? yDoor : Y, z0 + 0.0015, z1 - 0.0015, L.door);
 }
 
 export function kitchenUnit(b: B, it: Item): void {
@@ -158,23 +221,13 @@ export function kitchenUnit(b: B, it: Item): void {
     black: b.M.get('black'), grey: b.M.get('grey'), glass: b.M.get('glass'), framed: it.front_style === 'framed', handle: String(it.handle ?? 'bar') };
   const X = w / 2, Y = d / 2, plinth = Math.min(it.plinth == null ? G.plinth : Math.max(0, Number(it.plinth) || 0), h / 2);
 
+  const joined = topOf(it), shared = it.run_top === 'shared';      // under a worktop it shares with its neighbours (#944)
+  if (joined) return worktopSlab(m, joined, 0, h, L.top ?? b.M.get('worktop'));
   if (unit === 'worktop') return m.box(-X, -Y, X, Y, 0, h, L.top ?? b.M.get('worktop'));
   if (unit === 'plinth') return m.box(-X, -Y, X, Y, 0, h, it.material ? door : L.black);
   if (unit === 'panel') return m.box(-X, -Y, X, Y - (d > 0.45 ? G.lip : 0), 0, h, door);
 
-  if (unit === 'base_corner' || unit === 'wall_corner') {
-    const base = unit === 'base_corner', lip = base ? G.lip : 0, leg = Math.min(base ? G.depth : G.wallDepth, 0.8 * Math.min(w, d));
-    const xf = -X + leg - lip, yf = -Y + leg - lip, z0 = base ? plinth : 0, z1 = base ? h - G.worktop : h, k = G.front;
-    const ell = (x: number, y: number): V2[] => [[-X, -Y], [X, -Y], [X, y], [x, y], [x, Y], [-X, Y]];
-    m.slab(ell(xf - k, yf - k), z0, z1, L.body);
-    if (base && plinth > 0) m.slab(ell(xf - 0.05, yf - 0.05), 0, plinth, L.black);
-    if (base && L.top) m.slab(ell(-X + leg, -Y + leg), z1, h, L.top);
-    front(m, L, xf, X, z0, z1, yf, base ? 'left' : 'low-left');
-    const side = new Mesh(), half = (Y - yf) / 2;
-    front(side, L, -half, half, z0, z1, 0, base ? 'right' : 'low-right');
-    m.add(side, [xf, yf + half, 0], -90);
-    return;
-  }
+  if (isCorner(unit)) return cornerUnit(m, L, it, w, d, h, plinth, shared);
 
   if (unit.startsWith('wall_')) {
     const back = Y - G.front, shelves = Math.max(1, Math.round(h / 0.36) - 1);
@@ -224,8 +277,13 @@ export function kitchenUnit(b: B, it: Item): void {
     front(m, L, -X, X, plinth, plinth + (z1 - plinth) / 4, yf, 'top');
     ovenFront(m, L, -X, X, plinth + (z1 - plinth) / 4, z1, yf);
   }
-  if (sink) sinkTop(m, L, w, d, z1, h); else if (L.top) m.box(-X, -Y, X, Y, z1, h, L.top);
+  if (sink) sinkTop(m, L, w, d, z1, h, !shared); else if (L.top && !shared) m.box(-X, -Y, X, Y, z1, h, L.top);
   if (hob) hobOn(m, L, w, d, h);
+}
+
+/** A joined worktop's outline in the plan (#944), in its first cabinet's axes: over the cabinets, which draw the rest. */
+export function worktopPlan(top: RunTop): string {
+  return `<path d="M${top.outline.map((p) => p.map((v) => Number(v.toFixed(4))).join(' ')).join('L')}Z" fill="none"/>`;
 }
 
 /** Its plan symbol in local metres ((0, 0) its back left, the front at y = d). What hangs over the cut is dashed. */
@@ -234,15 +292,20 @@ export function kitchenUnitPlan(w: number, d: number, it: Partial<Item> | undefi
   const rect = (x: number, y: number, a: number, c: number, fill = 'none', r = 0) => `<rect x="${n(x)}" y="${n(y)}" width="${n(a)}" height="${n(c)}" rx="${r}" fill="${fill}"/>`;
   const line = (p: string, dashed = false) => `<path d="${p}" fill="none"${dashed ? dash : ''}/>`;
   const wall = unit.startsWith('wall_');
-  if (unit === 'base_corner' || unit === 'wall_corner') {
-    const leg = Math.min(wall ? G.wallDepth : G.depth, 0.8 * Math.min(w, d));
-    return `<path d="M0 0H${n(w)}V${n(leg)}H${n(leg)}V${n(d)}H0Z" fill="${paper}"${wall ? ` fill-opacity=".35"${dash}` : ''}/>` + line(`M0 0L${n(leg)} ${n(leg)}`, wall);
+  const shared = it?.run_top === 'shared', bare = shared ? ' stroke="none"' : '';     // one outline is drawn round the whole worktop (#944)
+  if (isCorner(unit)) {
+    const { kind, leg } = cornerFront(it ?? {}, w, d), diagonal = kind === 'diagonal', f = leg - 0.035;
+    const body = `<path d="M0 0H${n(w)}V${n(leg)}${diagonal ? '' : `H${n(leg)}`}L${n(leg)} ${n(d)}H0Z" fill="${paper}"${wall ? ` fill-opacity=".35"${dash}` : bare}/>`;
+    let marks = `M0 0L${n(diagonal ? (leg + w) / 2 : leg)} ${n(diagonal ? (leg + d) / 2 : leg)}`;
+    if (shared) marks += `M${n(w)} ${n(f)}${diagonal ? '' : `H${n(f)}`}L${n(f)} ${n(d)}M${n(f)} ${n(d)}H${n(leg)}`;
+    if (kind === 'blind') marks += w >= d ? `M${n(d)} ${n(f)}V${n(leg)}` : `M${n(f)} ${n(w)}H${n(leg)}`;
+    return body + line(marks, wall);
   }
   const crossed = `M0 0L${n(w)} ${n(d)}M0 ${n(d)}L${n(w)} 0`;
   if (wall) return `<rect x="0" y="0" width="${n(w)}" height="${n(d)}" fill="${paper}" fill-opacity=".35"${dash}/>` + line(unit === 'wall_hood' ? crossed : `M0 ${n(d)}L${n(w)} 0`, true);
   if (unit.startsWith('tall_')) return rect(0, 0, w, d, '#ece6da') + line(crossed);
   if (!isBase(unit)) return rect(0, 0, w, d, paper);
-  let out = rect(0, 0, w, d, paper) + line(`M0 ${n(d - 0.035)}H${n(w)}`);
+  let out = (shared ? `<rect x="0" y="0" width="${n(w)}" height="${n(d)}" fill="${paper}" stroke="none"/>` : rect(0, 0, w, d, paper)) + line(`M0 ${n(d - 0.035)}H${n(w)}${shared ? `M0 ${n(d - 0.035)}V${n(d)}` : ''}`);
   const top = it?.worktop !== 'none', sink = on(it?.sink) && top && w > 0.3, hob = on(it?.hob) && top && !sink;
   if (sink) {
     const [x0, y0, x1, y1] = sinkBowl(w, d);

@@ -6,6 +6,7 @@ import type { House, Item } from '../core/spec.ts';
 import { SIM_PREFIX } from '../core/sim-ids.ts';
 import { roomAt } from '../ha/match.ts';
 import { t } from './i18n.ts';
+import { withSimPerson } from './sim-walker.ts';
 
 const names = new Map<string, string>();
 /** What a made-up entity is called in the panel; undefined for a real one. */
@@ -54,5 +55,5 @@ export function withSimThings(house: House): House {
     });
     return { ...floor, lamps, furniture: things(floor.furniture), devices: things(floor.devices) };
   });
-  return changed ? { ...house, floors } : house;
+  return withSimPerson(changed ? { ...house, floors } : house);      // somebody to see, also without a radar (#967)
 }

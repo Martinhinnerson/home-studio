@@ -534,7 +534,8 @@ export class Panel {
         this.row(slides ? t('Slides towards') : t('Hinge'), this.text([...p, 'door', 'hinge'], door?.hinge, 'start')),
         form !== 'pocket' && this.row(slides ? t('Side|door') : t('Opens to'), this.text([...p, 'door', 'opens'], door?.opens, 'side')),
         this.flipRow(form));
-      if (v.type === 'door') add(t('Home Assistant'), this.row(t('Sensor'), this.ha([...p, 'door', 'entity'], door?.entity, 'entity', 'binary_sensor')));
+      if (v.type === 'door') add(t('Home Assistant'), this.row(t('Sensor'), this.ha([...p, 'door', 'entity'], door?.entity, 'entity', 'binary_sensor')),
+        this.row(t('Lock|door'), this.ha([...p, 'door', 'lock'], door?.lock, 'entity', 'lock')));
       windowWellSection(this.pieceUi(add), s, v);   // #890
       if ((v.type ?? 'window') === 'window') this.covering(p, v, add);
       return true;
@@ -558,7 +559,10 @@ export class Panel {
       add(t('Home Assistant'),
         this.row(t('Area|ha'), this.ha([...p, 'area'], v.area, 'area')),
         this.row(t('Temperature'), this.ha([...p, 'temperature'], v.temperature, 'entity', 'sensor')),
-        this.row(t('Humidity'), this.ha([...p, 'humidity'], v.humidity, 'entity', 'sensor')));
+        this.row(t('Humidity'), this.ha([...p, 'humidity'], v.humidity, 'entity', 'sensor')),
+        this.row(t('CO₂'), this.ha([...p, 'co2'], v.co2, 'entity', 'sensor')),
+        this.row(t('PM2.5'), this.ha([...p, 'pm25'], v.pm25, 'entity', 'sensor')),
+        this.row(t('VOC'), this.ha([...p, 'voc'], v.voc, 'entity', 'sensor')));
       const bu = typeof p[1] === 'number' && typeof p[3] === 'number' ? buildupSection(ed, p[1], p[3]) : null;   // #37
       if (bu) this.el.append(inGroup(bu, 'appearance'));
       return true;
@@ -624,7 +628,7 @@ export class Panel {
         linkPiece(ed, p, v, linked, linked.onchange as ((e: Event) => unknown) | null);
         add(t('Home Assistant'), this.row(t('Entity'), linked), ...(v.entity ? techRows(this.techUi(p), v) : []));
       }
-      const robot = robotSection(ed, s);   // #953
+      const robot = !(isDeviceSelection(s) && p[2] === 'devices') && robotSection(ed, s);   // #953; a device's is above
       if (robot) this.el.append(inGroup(robot, 'relationships'));
       return true;
     }

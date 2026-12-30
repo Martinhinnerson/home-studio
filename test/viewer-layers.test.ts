@@ -1,7 +1,7 @@
 // Twin layers (#242): the layer data mapping in src/viewer/layers.ts. Values are only a sensor's own reading in its
 // own room, with unit and time; rooms without a sensor get nothing; unavailable, unknown and stale are kept apart.
 import { describe, expect, test } from 'bun:test';
-import { age, availabilityMarks, DEFAULT_LAYERS, groupByIncident, problemMarks, freshness, lampReading, layerList, PLANNED_LAYERS, roomTemperatures,
+import { age, availabilityMarks, DEFAULT_LAYERS, groupByIncident, problemMarks, freshness, lampReading, layerList, oneTint, PLANNED_LAYERS, roomTemperatures,
   STALE_AFTER_MS, TWIN_LAYERS, updatedAt } from '../src/viewer/layers.ts';
 
 const NOW = Date.parse('2026-12-23T12:00:00Z');
@@ -13,12 +13,22 @@ describe('layer ids', () => {
     expect(layerList(['availability', 'lighting', 'bogus', 'lighting'])).toEqual(['lighting', 'availability']);
     expect(layerList('temperature')).toEqual([]);
     expect(layerList(undefined)).toEqual([]);
-    expect(TWIN_LAYERS).toEqual(['lighting', 'temperature', 'availability', 'problems', 'energy', 'robots', 'network']);
-    expect(DEFAULT_LAYERS).toEqual(['lighting', 'robots']);
+    expect(TWIN_LAYERS).toEqual(['lighting', 'temperature', 'availability', 'problems', 'energy', 'robots', 'network', 'people', 'air_quality', 'security', 'water', 'occupancy']);
+    expect(DEFAULT_LAYERS).toEqual(['lighting', 'robots', 'people']);
   });
   test('the planned layers are tracked, none switchable yet', () => {
-    expect([...PLANNED_LAYERS]).toEqual(['air_quality', 'security', 'occupancy', 'water', 'maintenance']);
+    expect([...PLANNED_LAYERS]).toEqual(['maintenance']);
     expect(layerList([...PLANNED_LAYERS])).toEqual([]);
+  });
+});
+
+describe('one layer colours the floors at a time', () => {
+  test('the newest asked for stays; asked for together, the last in the menu; the others are left alone', () => {
+    expect(oneTint(['lighting', 'temperature', 'availability', 'air_quality'], ['lighting', 'temperature', 'availability'])).toEqual(['lighting', 'availability', 'air_quality']);
+    expect(oneTint(['temperature', 'air_quality'], ['air_quality'])).toEqual(['temperature']);
+    expect(oneTint(['temperature', 'energy'], ['energy'])).toEqual(['temperature']);
+    expect(oneTint(['temperature', 'energy'])).toEqual(['energy']);
+    expect(oneTint(['lighting', 'problems'])).toEqual(['lighting', 'problems']);
   });
 });
 

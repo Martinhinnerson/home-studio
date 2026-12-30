@@ -331,6 +331,7 @@
        "drawers": {"type": "integer", "minimum": 1, "maximum": 6, "description": "how many drawers a kitchen_unit of base_drawers has (3)"},
        "hinge": {"enum": ["left", "right"], "description": "the side a kitchen_unit's single door hangs on, seen from the front (left)"},
        "run": {"type": "string", "description": "the kitchen run a kitchen_unit is part of (#939): its cabinets stand side by side, laid out by the kitchen.* commands"},
+       "corner": {"enum": ["square", "diagonal", "blind"], "description": "the fronts of a kitchen_unit that is a corner cabinet (#944): two at a right angle (square), one across the corner, or a blind one along one wall whose size is what it takes along each wall ([1.28, 0.68] the left one, [0.68, 1.28] the right one)"},
        "keep_materials": {
         "type": "boolean",
         "description": "for a .glb or library model: true draws the file's own colours, false paints its parts with the thing's materials"
@@ -950,6 +951,7 @@
                 "type": "string",
                 "pattern": "^[a-z_]+\\.[a-z0-9_]+$"
                },
+               "lock": {"type": "string", "pattern": "^lock\\.[a-z0-9_]+$", "description": "(viewer) the lock in the door, for the Security layer; it is only shown (#970)"},
                "outer": {
                 "description": "an outer door (default: whether the wall is outer)"
                },
@@ -1193,6 +1195,9 @@
          "type": "string",
          "pattern": "^[a-z_]+\\.[a-z0-9_]+$"
         },
+        "co2": {"type": "string", "pattern": "^[a-z_]+\\.[a-z0-9_]+$", "description": "(viewer) the room's carbon dioxide sensor (#970)"},
+        "pm25": {"type": "string", "pattern": "^[a-z_]+\\.[a-z0-9_]+$", "description": "(viewer) the room's fine dust sensor, PM2.5 (#970)"},
+        "voc": {"type": "string", "pattern": "^[a-z_]+\\.[a-z0-9_]+$", "description": "(viewer) the room's sensor of volatile organic compounds (#970)"},
         "points": {
          "type": "array",
          "items": {
@@ -1609,6 +1614,7 @@
        "drawers": {"type": "integer", "minimum": 1, "maximum": 6, "description": "how many drawers a kitchen_unit of base_drawers has (3)"},
        "hinge": {"enum": ["left", "right"], "description": "the side a kitchen_unit's single door hangs on, seen from the front (left)"},
        "run": {"type": "string", "description": "the kitchen run a kitchen_unit is part of (#939): its cabinets stand side by side, laid out by the kitchen.* commands"},
+       "corner": {"enum": ["square", "diagonal", "blind"], "description": "the fronts of a kitchen_unit that is a corner cabinet (#944): two at a right angle (square), one across the corner, or a blind one along one wall whose size is what it takes along each wall ([1.28, 0.68] the left one, [0.68, 1.28] the right one)"},
         "keep_materials": {
          "type": "boolean",
          "description": "for a .glb or library model: true draws the file's own colours, false paints its parts with the thing's materials"
@@ -2005,6 +2011,7 @@
        "drawers": {"type": "integer", "minimum": 1, "maximum": 6, "description": "how many drawers a kitchen_unit of base_drawers has (3)"},
        "hinge": {"enum": ["left", "right"], "description": "the side a kitchen_unit's single door hangs on, seen from the front (left)"},
        "run": {"type": "string", "description": "the kitchen run a kitchen_unit is part of (#939): its cabinets stand side by side, laid out by the kitchen.* commands"},
+       "corner": {"enum": ["square", "diagonal", "blind"], "description": "the fronts of a kitchen_unit that is a corner cabinet (#944): two at a right angle (square), one across the corner, or a blind one along one wall whose size is what it takes along each wall ([1.28, 0.68] the left one, [0.68, 1.28] the right one)"},
         "keep_materials": {
          "type": "boolean",
          "description": "for a .glb or library model: true draws the file's own colours, false paints its parts with the thing's materials"
@@ -2459,7 +2466,9 @@
         "facing": {
          "description": "direction it points, degrees counter-clockwise from east; default: the middle of its room",
          "type": "number"
-        }
+        },
+        "targets": {"type": "array", "description": "a radar's targets (#967), at most 10: the two sensors with where each is, y straight out from the sensor and x to its right (minus: to its left); the unit is each sensor's own. Needs at and facing. Live shows each as a dot on the floor; no position is ever saved", "items": {"type": "object", "properties": {"x": {"type": "string", "pattern": "^[a-z_]+\\.[a-z0-9_]+$"}, "y": {"type": "string", "pattern": "^[a-z_]+\\.[a-z0-9_]+$"}}}},
+        "zones": {"type": "array", "description": "the radar's zones (#967), at most 10: rect [x1, y1, x2, y2] in metres from the sensor, x to its right and y straight out; entity is on, or counts, while somebody is there", "items": {"type": "object", "properties": {"rect": {"type": "array", "items": {"type": "number"}}, "entity": {"type": "string", "pattern": "^[a-z_]+\\.[a-z0-9_]+$"}}}}
        }
       }
      },
@@ -3199,6 +3208,11 @@
     }}}
    }
   },
+  "people": {
+   "type": "array",
+   "description": "who is followed to a room by Bluetooth (#967), at most 20: where is a sensor whose state is a room's or a Home Assistant area's name (Bermuda, ESPresense); entity is the person. Live shows a badge in the middle of that room; where anybody is is never saved",
+   "items": {"type": "object", "properties": {"entity": {"type": "string", "pattern": "^[a-z_]+\\.[a-z0-9_]+$"}, "where": {"type": "string", "pattern": "^[a-z_]+\\.[a-z0-9_]+$"}}}
+  },
   "circuits": {
    "type": "array",
    "description": "the fuse box's circuits (B9, #232): which points and lamps each feeds and which switch works which lamps. Independent of Home Assistant bindings",
@@ -3241,7 +3255,7 @@
   "views": {
    "type": "array",
    "description": "saved views, project scope (#258): camera, floor, cutaway, layers and building to recall",
-   "items": {"type": "object", "required": ["id", "camera"], "additionalProperties": false, "properties": {"id": {"type": "string", "minLength": 1}, "name": {"type": "string"}, "camera": {"type": "object", "required": ["position", "target"], "additionalProperties": false, "properties": {"position": {"$ref": "#/$defs/xyz"}, "target": {"$ref": "#/$defs/xyz"}, "fov": {"type": "number", "description": "vertical field of view, degrees"}, "ortho": {"type": "number", "description": "orthographic view: visible height, m"}}}, "floor": {"type": "string", "description": "a floor id, outdoor or all"}, "cutaway": {"type": "boolean", "description": "true: walls near the camera cut away"}, "layers": {"type": "array", "items": {"enum": ["lighting", "temperature", "availability", "problems", "energy", "robots", "network"]}, "description": "exactly these twin layers on"}, "building": {"enum": ["whole", "through", "cut", "off"], "description": "how the building the home is in (site.within) is shown; absent: as it is"}, "travel": {"type": "number", "minimum": 0, "maximum": 60, "description": "seconds the editor's tour flies here from the view before; 0 cuts (default 3)"}, "hold": {"type": "number", "minimum": 0, "maximum": 60, "description": "seconds the editor's tour pauses here (default 1)"},
+   "items": {"type": "object", "required": ["id", "camera"], "additionalProperties": false, "properties": {"id": {"type": "string", "minLength": 1}, "name": {"type": "string"}, "camera": {"type": "object", "required": ["position", "target"], "additionalProperties": false, "properties": {"position": {"$ref": "#/$defs/xyz"}, "target": {"$ref": "#/$defs/xyz"}, "fov": {"type": "number", "description": "vertical field of view, degrees"}, "ortho": {"type": "number", "description": "orthographic view: visible height, m"}}}, "floor": {"type": "string", "description": "a floor id, outdoor or all"}, "cutaway": {"type": "boolean", "description": "true: walls near the camera cut away"}, "layers": {"type": "array", "items": {"enum": ["lighting", "temperature", "availability", "problems", "energy", "robots", "network", "air_quality", "security", "water", "occupancy"]}, "description": "exactly these twin layers on"}, "building": {"enum": ["whole", "through", "cut", "off"], "description": "how the building the home is in (site.within) is shown; absent: as it is"}, "travel": {"type": "number", "minimum": 0, "maximum": 60, "description": "seconds the editor's tour flies here from the view before; 0 cuts (default 3)"}, "hold": {"type": "number", "minimum": 0, "maximum": 60, "description": "seconds the editor's tour pauses here (default 1)"},
     "photo": {"type": "string", "description": "a JPEG, PNG or WebP in the house's folder, taken from this view, to compare the model with; never shared, published or sent"}}}
   },
   "collections": {
@@ -3288,7 +3302,7 @@
    "items": {"type": "object", "required": ["id"], "additionalProperties": false, "properties": {
     "id": {"type": "string", "minLength": 1}, "name": {"type": "string"}, "duration": {"type": "number", "exclusiveMinimum": 0},
     "views": {"type": "array", "items": {"type": "string"}},
-    "keyframes": {"type": "array", "items": {"type": "object", "required": ["at", "camera"], "additionalProperties": false, "properties": {"at": {"type": "number", "minimum": 0}, "camera": {"type": "object", "required": ["position", "target"], "additionalProperties": false, "properties": {"position": {"$ref": "#/$defs/xyz"}, "target": {"$ref": "#/$defs/xyz"}, "fov": {"type": "number", "description": "vertical field of view, degrees"}, "ortho": {"type": "number", "description": "orthographic view: visible height, m"}}}, "floor": {"type": "string"}, "cutaway": {"type": "boolean"}, "layers": {"type": "array", "items": {"enum": ["lighting", "temperature", "availability", "problems", "energy", "robots", "network"]}}, "building": {"enum": ["whole", "through", "cut", "off"], "description": "how the building the home is in (site.within) is shown; absent: as it is"}}}}
+    "keyframes": {"type": "array", "items": {"type": "object", "required": ["at", "camera"], "additionalProperties": false, "properties": {"at": {"type": "number", "minimum": 0}, "camera": {"type": "object", "required": ["position", "target"], "additionalProperties": false, "properties": {"position": {"$ref": "#/$defs/xyz"}, "target": {"$ref": "#/$defs/xyz"}, "fov": {"type": "number", "description": "vertical field of view, degrees"}, "ortho": {"type": "number", "description": "orthographic view: visible height, m"}}}, "floor": {"type": "string"}, "cutaway": {"type": "boolean"}, "layers": {"type": "array", "items": {"enum": ["lighting", "temperature", "availability", "problems", "energy", "robots", "network", "air_quality", "security", "water", "occupancy"]}}, "building": {"enum": ["whole", "through", "cut", "off"], "description": "how the building the home is in (site.within) is shown; absent: as it is"}}}}
    }}
   },
   "sections": {
@@ -3436,6 +3450,14 @@
  },
  "additionalProperties": false,
  "$defs": {
+  "robotMap": {"type": "object", "additionalProperties": false, "description": "from the robot's own map to the house: mirror, scale, turn, then move; with gps a small correction in metres", "properties": {
+    "offset": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2, "description": "where the robot's [0, 0] is, metres"},
+    "rotate": {"type": "number", "description": "degrees counter-clockwise"},
+    "scale": {"type": "number", "exclusiveMinimum": 0, "description": "metres for one of the robot's own units (0.001 for millimetres)"},
+    "mirror": {"type": "boolean", "description": "the robot's y grows the other way"},
+    "signature": {"type": "string", "description": "written when the map is lined up (#957): its rooms and its size, to notice when the robot has made a new one"},
+    "dock": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2, "description": "where the robot's dock was on its own map when it was lined up, in its own units (#957)"},
+    "outside": {"type": "boolean", "description": "true: the robot also drives where no room is drawn, so that says nothing about its map (#957)"}}},
   "track": {"description": "a mower or vacuum is followed as it drives (#948): where its position comes from", "type": "object", "required": ["source"], "additionalProperties": false, "properties": {
    "source": {"enum": ["gps", "sensors", "mammotion", "roborock", "ecovacs", "dreame", "xiaomi-map", "valetudo", "roomba"], "description": "gps: latitude and longitude, from a device_tracker (entity) or two sensors (position), through site.geo; sensors: x and y from two sensors, through map; mammotion: the mower's own map, planned way and progress, with position its device_tracker; roborock, ecovacs, roomba: the vacuum only tells where it is, through map; dreame, xiaomi-map: the vacuum's own map in the attributes of a camera (entity), through map; valetudo: the same in those of a sensor"},
    "entity": {"type": "string", "pattern": "^[a-z_]+\\.[a-z0-9_]+$", "description": "the entity with the position, when it is not the device's own: a device_tracker"},
@@ -3443,11 +3465,9 @@
     {"type": "string", "pattern": "^device_tracker\\.[a-z0-9_]+$"},
     {"type": "object", "required": ["lat", "lon"], "additionalProperties": false, "properties": {"lat": {"type": "string", "pattern": "^[a-z_]+\\.[a-z0-9_]+$"}, "lon": {"type": "string", "pattern": "^[a-z_]+\\.[a-z0-9_]+$"}}},
     {"type": "object", "required": ["x", "y"], "additionalProperties": false, "properties": {"x": {"type": "string", "pattern": "^[a-z_]+\\.[a-z0-9_]+$"}, "y": {"type": "string", "pattern": "^[a-z_]+\\.[a-z0-9_]+$"}}}]},
-   "map": {"type": "object", "additionalProperties": false, "description": "from the robot's own map to the house: mirror, scale, turn, then move; with gps a small correction in metres", "properties": {
-    "offset": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2, "description": "where the robot's [0, 0] is, metres"},
-    "rotate": {"type": "number", "description": "degrees counter-clockwise"},
-    "scale": {"type": "number", "exclusiveMinimum": 0, "description": "metres for one of the robot's own units (0.001 for millimetres)"},
-    "mirror": {"type": "boolean", "description": "the robot's y grows the other way"}}},
+   "map": {"$ref": "#/$defs/robotMap"},
+   "maps": {"type": "object", "additionalProperties": {"$ref": "#/$defs/robotMap"}, "description": "the same for further maps of a vacuum, by the robot's own name or id of each (#957); map is then the one of the names in floors that is not here"},
+   "selected": {"type": "string", "pattern": "^[a-z_]+\\.[a-z0-9_]+$", "description": "the entity whose state is the name of the map the robot uses now, for a source that does not say (#957), like Roborock's select.robot_selected_map"},
    "floors": {"type": "object", "additionalProperties": {"type": "string"}, "description": "the robot's own map names, each with the floor it is of"}}},
   "cornerBoards": {
    "description": "boards over the corners of a panelled facade (#885): on the house, a floor over it, a wall over that; true is white and 0.12 m wide, false none",

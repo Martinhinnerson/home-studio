@@ -7,6 +7,7 @@ import type { Editor, Selection } from './editor.ts';
 import { t } from './i18n.ts';
 import { detectList, detectValue } from '../core/camera-view.ts';
 import { mountEntityPicker } from './ha-picker.ts';
+import { radarSection } from './panel-people.ts';
 
 export function sensorViewSection(ed: Editor, s: Selection, v: any, update: (fields: Record<string, unknown>) => void): HTMLElement | null {
   if (!isCoverageSensor(ed, s)) return null;
@@ -54,7 +55,10 @@ export function sensorViewSection(ed: Editor, s: Selection, v: any, update: (fie
   const hint = document.createElement('small');
   hint.textContent = t('Direction: 0° is east, 90° north. Empty fields use the usual values shown.') + (camera ? ` ${t('Sees: the sensor that is on while the camera sees something. Live then fills what it sees on the ground, with the text.')}` : '');
   sec.append(hint, coverageView(ed).toggle(t('Show coverage on the plan')));
-  return sec;
+  if (kind !== 'mmwave' && !v.targets && !v.zones) return sec;
+  const both = document.createElement('div');              // a presence radar: whom it sees (#967)
+  both.append(sec, radarSection(ed, s, v, update));
+  return both;
 }
 
 /** A camera's `detect`: a row for each sensor with the text it says, and an empty one to add the next. */

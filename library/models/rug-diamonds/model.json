@@ -1,0 +1,43 @@
+{
+  "id": "rug-diamonds",
+  "name": "Rug, thin diamonds",
+  "category": "Decor",
+  "size": [
+    1.7,
+    2.48,
+    0.015
+  ],
+  "facing": "n",
+  "roles": {
+    "fabric": "fabric",
+    "dark": "dark"
+  },
+  "default_materials": {
+    "fabric": "#e8e1d4",
+    "dark": "#4a4540"
+  },
+  "materials": {
+    "fabric": {
+      "color": "#e8e1d4",
+      "rough": 0.7,
+      "role": "fabric"
+    },
+    "dark": {
+      "color": "#4a4540",
+      "rough": 0.7,
+      "role": "dark"
+    }
+  },
+  "copy_of": "",
+  "measured": false,
+  "source": "drawn for home-studio from usual sizes; no particular product",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {},
+  "words": "carpet diamond lattice pattern berber matta romber rutmönster mönstrad",
+  "type": "rug",
+  "plan": "rug",
+  "main": "fabric"
+}

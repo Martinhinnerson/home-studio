@@ -1262,6 +1262,12 @@
    "bytes": 8020,
    "hash": "a73033c08301c435"
   },
+  "lib:bedding-made": {
+   "file": "models/bedding-made.webp",
+   "size": 256,
+   "bytes": 8142,
+   "hash": "1bf4715c942d1406"
+  },
   "lib:bedside-open": {
    "file": "models/bedside-open.webp",
    "size": 256,
@@ -1309,6 +1315,12 @@
    "size": 256,
    "bytes": 3680,
    "hash": "a0683a90e1a0d250"
+  },
+  "lib:books-candles": {
+   "file": "models/books-candles.webp",
+   "size": 256,
+   "bytes": 8662,
+   "hash": "f71225616a24a195"
   },
   "lib:bunk-bed": {
    "file": "models/bunk-bed.webp",
@@ -1418,6 +1430,12 @@
    "bytes": 4646,
    "hash": "3cadb0dfa4b72522"
   },
+  "lib:coats-hat-shelf": {
+   "file": "models/coats-hat-shelf.webp",
+   "size": 256,
+   "bytes": 8640,
+   "hash": "d76ab2f4ff2c6052"
+  },
   "lib:coffee-table": {
    "file": "models/coffee-table.webp",
    "size": 256,
@@ -1484,11 +1502,35 @@
    "bytes": 5592,
    "hash": "745f08c135617d57"
   },
+  "lib:curtains-floor": {
+   "file": "models/curtains-floor.webp",
+   "size": 256,
+   "bytes": 6436,
+   "hash": "a33f0c2ecc2e6cb3"
+  },
+  "lib:curtains-floor-wide": {
+   "file": "models/curtains-floor-wide.webp",
+   "size": 256,
+   "bytes": 8078,
+   "hash": "bb3289558a0c1c78"
+  },
+  "lib:curtains-sill": {
+   "file": "models/curtains-sill.webp",
+   "size": 256,
+   "bytes": 8308,
+   "hash": "b65054bc93015c58"
+  },
   "lib:cushion-box": {
    "file": "models/cushion-box.webp",
    "size": 256,
    "bytes": 7236,
    "hash": "c7cc773498eac4c5"
+  },
+  "lib:cushions-mixed": {
+   "file": "models/cushions-mixed.webp",
+   "size": 256,
+   "bytes": 7692,
+   "hash": "525f68b16faf8ad3"
   },
   "lib:daybed": {
    "file": "models/daybed.webp",
@@ -1657,6 +1699,12 @@
    "size": 256,
    "bytes": 4382,
    "hash": "c84aad6159038bd0"
+  },
+  "lib:fruit-bowl": {
+   "file": "models/fruit-bowl.webp",
+   "size": 256,
+   "bytes": 8632,
+   "hash": "34892a535af707f7"
   },
   "lib:garden-chair": {
    "file": "models/garden-chair.webp",
@@ -1856,6 +1904,12 @@
    "bytes": 3864,
    "hash": "6ddd4b176123f16d"
   },
+  "lib:lamp-table-ceramic": {
+   "file": "models/lamp-table-ceramic.webp",
+   "size": 256,
+   "bytes": 6496,
+   "hash": "441613b13a7817a5"
+  },
   "lib:lamp-table-shade": {
    "file": "models/lamp-table-shade.webp",
    "size": 256,
@@ -1891,6 +1945,12 @@
    "size": 256,
    "bytes": 13266,
    "hash": "d365c92aff32e7a7"
+  },
+  "lib:log-basket": {
+   "file": "models/log-basket.webp",
+   "size": 256,
+   "bytes": 8914,
+   "hash": "3a84c182a5944617"
   },
   "lib:mattress": {
    "file": "models/mattress.webp",
@@ -2120,6 +2180,24 @@
    "bytes": 12014,
    "hash": "5d8080d78ff77378"
   },
+  "lib:rug-diamonds": {
+   "file": "models/rug-diamonds.webp",
+   "size": 256,
+   "bytes": 11210,
+   "hash": "47d14e4185b4b7ea"
+  },
+  "lib:rug-jute": {
+   "file": "models/rug-jute.webp",
+   "size": 256,
+   "bytes": 9870,
+   "hash": "ca863f1f2a9dfc50"
+  },
+  "lib:rug-oriental-faded": {
+   "file": "models/rug-oriental-faded.webp",
+   "size": 256,
+   "bytes": 10626,
+   "hash": "fcd8f14009acc696"
+  },
   "lib:rug-round": {
    "file": "models/rug-round.webp",
    "size": 256,
@@ -2131,6 +2209,18 @@
    "size": 256,
    "bytes": 7954,
    "hash": "ef718aec4b4cabf7"
+  },
+  "lib:rug-stripes": {
+   "file": "models/rug-stripes.webp",
+   "size": 256,
+   "bytes": 11108,
+   "hash": "c3638389419479f3"
+  },
+  "lib:rug-wool": {
+   "file": "models/rug-wool.webp",
+   "size": 256,
+   "bytes": 8560,
+   "hash": "40a36f49e31ab2cb"
   },
   "lib:sandpit": {
    "file": "models/sandpit.webp",
@@ -2168,6 +2258,12 @@
    "bytes": 4424,
    "hash": "f49b6ec0acb4895b"
   },
+  "lib:shoe-rack": {
+   "file": "models/shoe-rack.webp",
+   "size": 256,
+   "bytes": 15800,
+   "hash": "358f6da41c9181bd"
+  },
   "lib:shower-corner": {
    "file": "models/shower-corner.webp",
    "size": 256,
@@ -2191,6 +2287,12 @@
    "size": 256,
    "bytes": 7540,
    "hash": "3e6b25c6e8d841d6"
+  },
+  "lib:sill-pots-lamp": {
+   "file": "models/sill-pots-lamp.webp",
+   "size": 256,
+   "bytes": 10192,
+   "hash": "3ae527a85030dbe7"
   },
   "lib:sofa-2-seat": {
    "file": "models/sofa-2-seat.webp",
@@ -2263,6 +2365,18 @@
    "size": 256,
    "bytes": 10124,
    "hash": "9489b72f8608b847"
+  },
+  "lib:tablecloth": {
+   "file": "models/tablecloth.webp",
+   "size": 256,
+   "bytes": 5518,
+   "hash": "946e174aae7deab2"
+  },
+  "lib:throw-draped": {
+   "file": "models/throw-draped.webp",
+   "size": 256,
+   "bytes": 6578,
+   "hash": "a2dd77b91a5c0328"
   },
   "lib:toilet-wall": {
    "file": "models/toilet-wall.webp",
@@ -2407,6 +2521,12 @@
    "size": 256,
    "bytes": 7478,
    "hash": "acfa0ea53af15087"
+  },
+  "lib:worktop-things": {
+   "file": "models/worktop-things.webp",
+   "size": 256,
+   "bytes": 8468,
+   "hash": "e22e91ee85bbdb80"
   }
  }
 }

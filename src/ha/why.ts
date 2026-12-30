@@ -1,5 +1,5 @@
 // Reads what Home Assistant recorded around one moment for one entity and answers "why did this change?" (K7, #284) with
-// src/core/investigate.ts. Dev server only. It sends nothing but reads (READ_ONLY in client.ts): the state history, the
+// src/core/investigate.ts: on the dev server, and in the page inside Home Assistant's panel (#988). It sends nothing but reads (READ_ONLY in client.ts): the state history, the
 // logbook and the automation traces. It never calls a service and keeps nothing: names of people and automations go into
 // the one answer and are not stored, cached or logged. Reads are bounded in time and number.
 //
@@ -13,9 +13,9 @@ import { buildGraph, fromHaSnapshotV1, type GraphModel } from '../core/home-grap
 import { modelFromHouse } from '../core/home-graph-model.ts';
 import { DEFAULT_WINDOW_MS, historyEvents, investigate, type Ctx, type HistoryEvent, type LoggedCause, type LoggedRun } from '../core/investigate.ts';
 import { answerChange, type AnswerNames, type SourceState, type WhyAnswer, type WhyChange } from '../core/why-answer.ts';
-import { HaError, type HaConnection } from './client.ts';
+import { HaError } from './client.ts';
 import type { HaSnapshotV1 } from './snapshot.ts';
-import { MAX_HISTORY_ENTITIES, readHistory } from './snapshot-source.ts';
+import { MAX_HISTORY_ENTITIES, readHistory, type HaReader } from './history-read.ts';
 
 const HOUR = 3600_000, DAY = 24 * HOUR;
 /** The changes explained in one answer. */
@@ -49,7 +49,7 @@ const row = (x: any): LogRow => ({
 
 export interface WhyInput { entity: string; at: number; snapshot: HaSnapshotV1; house: unknown | null; timeoutMs?: number }
 
-export async function readWhy(c: HaConnection, o: WhyInput): Promise<WhyAnswer> {
+export async function readWhy(c: HaReader, o: WhyInput): Promise<WhyAnswer> {
   const { entity, at, snapshot, timeoutMs } = o;
   const sources: WhyAnswer['sources'] = { history: 'read', logbook: 'not-read', traces: 'not-read', rooms: 'not-read' };
   /** One read; a refusal is noted for its source and gives undefined. A lost connection ends the whole answer. */

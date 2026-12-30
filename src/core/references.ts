@@ -148,7 +148,7 @@ export function referenceImpact(raw: any, target: ImpactTarget, action: ImpactAc
     if (action === 'rename') return out;              // the display name only: key, area and sensors stay
     const room = f.rooms[ri], at = `${target.floor}.rooms[${ri}]`;
     if (text(room.area)) out.push({ kind: 'room', ref: String(room.area), at: at + '.area', effect: lose, blocking: true });
-    for (const k of ['temperature', 'humidity']) if (text(room[k])) out.push({ kind: 'sensor', ref: String(room[k]), at: `${at}.${k}`, effect: lose, blocking: true });
+    for (const k of ['temperature', 'humidity', 'co2', 'pm25', 'voc']) if (text(room[k])) out.push({ kind: 'sensor', ref: String(room[k]), at: `${at}.${k}`, effect: lose, blocking: true });
     (f.motion ?? []).forEach((m: any, k: number) => {
       if (String(m?.room) === target.key && text(m?.entity)) out.push({ kind: 'sensor', ref: String(m.entity), at: `${target.floor}.motion[${k}]`, effect: lose, blocking: true });
     });
@@ -182,6 +182,7 @@ export function referenceImpact(raw: any, target: ImpactTarget, action: ImpactAc
   for (const [o, j] of picked) {
     const e = doorEntity(o);
     if (e) out.push({ kind: 'door', ref: e, at: `${target.floor}.walls[${wi}].openings[${j}]`, effect: lose, blocking: true });
+    if (text(o?.door?.lock)) out.push({ kind: 'door', ref: o.door.lock, at: `${target.floor}.walls[${wi}].openings[${j}].door.lock`, effect: lose, blocking: true });
   }
   if (action === 'delete') out.push(...shiftedDoors(target.floor, walls, target.kind === 'wall' ? { wall: wi } : { wall: wi, opening: target.index }));
   return out;

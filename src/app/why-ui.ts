@@ -1,14 +1,18 @@
 // "Why did this change?" in Render's inspector (#284): a button on the chosen thing, then its last few changes up to the
-// moment shown, each with what was recorded, what is only probable or what is not known (why-words.ts). It asks the dev
-// server once per press (GET /api/ha/why, reads only) and keeps the answer in the page only. The online editor has no
+// moment shown, each with what was recorded, what is only probable or what is not known (why-words.ts). It asks once
+// per press (the dev server's GET /api/ha/why, or Home Assistant's panel: ha-panel-why.ts; reads only) and keeps the
+// answer in the page only. The online editor has no
 // server and no Live, so this is never made there.
 import type { WhyAnswer } from '../core/why-answer.ts';
 import { h } from './panel.ts';
 import { t } from './i18n.ts';
 import { whyNote, whyRows, type Sentence } from './why-words.ts';
 
+/** Reads why an entity's last changes up to `at` came about; throws a message. */
+export type WhyRead = (entity: string, at: number, signal: AbortSignal) => Promise<WhyAnswer>;
+
 export interface WhyHost {
-  house: string;
+  read: WhyRead;
   /** The moment shown: playback's position, or now. */
   moment(): number;
   /** Can this thing be chosen here (the page follows it)? */
@@ -54,12 +58,8 @@ export class WhyBox {
     const mine = this.request = new AbortController();
     this.out.replaceChildren(h('p', { class: 'muted', role: 'status', 'data-why': 'busy' }, t('Looking through what was recorded…')));
     try {
-      const q = new URLSearchParams({ house: this.host.house, entity, at: new Date(Math.floor(this.host.moment())).toISOString() });
-      const r = await fetch(`/api/ha/why?${q}`, { cache: 'no-store', signal: mine.signal });
-      const d: any = await r.json();
-      if (this.request !== mine) return;
-      if (!r.ok) throw new Error(String(d.error ?? r.status));
-      this.draw(d as WhyAnswer);
+      const a = await this.host.read(entity, Math.floor(this.host.moment()), mine.signal);
+      if (this.request === mine) this.draw(a);
     } catch (e) {
       if (this.request === mine) this.out.replaceChildren(h('p', { class: 'render-live-notice', role: 'status', 'data-why': 'error' }, t('Could not be read: {error}', { error: (e as Error).message })));
     }

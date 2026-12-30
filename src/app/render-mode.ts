@@ -23,12 +23,16 @@ import { PairBuilder, withLibrary, type Pair } from './render-build.ts';
 import { SimulatedStates } from './render-sim.ts';
 import { simAdapter, simSelect } from './render-sim-tap.ts';
 import { withSimThings } from './sim-things.ts';
+import { RobotNotice } from './robot-notice.ts';
 import { SimRobots } from './sim-robots.ts';
+import { hasRealPeople, SimPeople } from './sim-people.ts';
 import { isSimId } from '../core/sim-ids.ts';
 import { EnergyFeed, showsEnergy } from './render-energy.ts';
 import { simEnergy, simPrices } from './sim-energy.ts';
 import { meshView, networkOf, onMesh } from './mesh-data.ts';
 import { ageText, meshLegend } from './study-mesh.ts';
+import { liveLayerButtons } from './live-layer-words.ts';
+import { simLayers, simSomebody } from './sim-layers.ts';
 import { simPanel, syncBoxes } from './render-panel.ts';
 import { AutomationTry } from './render-automation.ts';
 import { sunPlace, sunSection, type SunSection } from './render-sun.ts';
@@ -40,7 +44,8 @@ import type { WalkAt } from '../viewer/walk.ts';
 import { solarLine } from './solar-live.ts';
 import { haAvailability, type HaAvailability } from './ha-availability.ts';
 import { LiveSession, houseKey, panelBackend } from './render-live.ts';
-import { inPanel } from '../ha/panel-channel.ts';
+import { inPanel, onPush, request } from '../ha/panel-channel.ts';
+import { panelEnergy } from './ha-panel-live.ts';
 import { houseEntities } from './ha-live.ts';
 import { initialState } from './live-state.ts';
 import { StatusElement } from './render-state.ts';
@@ -142,16 +147,20 @@ export class RenderMode {
   readonly energy = new EnergyFeed(() => {
     const ed = this.host.ed, live = this.source === 'live' ? this.live : null, sim = this.sim, at = live?.history?.position;
     const base = { raw: ed.raw, viewer: this.shown ? this.viewer : null };
-    if (live) return { ...base, states: live.viewStates, kind: at != null ? 'history' as const : 'live' as const, house: inPanel() ? null : this.houseKey(), now: at ?? Date.now(), timeZone: live.zone };
+    if (live) return { ...base, states: live.viewStates, kind: at != null ? 'history' as const : 'live' as const, house: this.houseKey(), now: at ?? Date.now(), timeZone: live.zone };
     const timeZone = sim?.place.timeZone;
     return { ...base, states: sim, kind: 'simulated' as const, house: null, now: sim?.now().getTime() ?? Date.now(), timeZone,
       prices: sim ? simPrices(zonedTime(sim.settings.date, 0, timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone)) : null };
-  }, () => this.active && this.layers.includes('energy'), () => this.drawEnergy());
+  }, () => this.active && this.layers.includes('energy'), () => this.drawEnergy(), inPanel() ? panelEnergy(request, onPush) : {});
 
   /** Mowers and vacuums as they drive (#949): their layer is there only for a house that has one, and on until it is
    *  switched off. The made-up ones of Simulated. */
   private robotsOn = true;
   robots: SimRobots | null = null;
+  private readonly robotNotice: RobotNotice;
+  /** The people layer, as the person last had it (#967). */
+  private peopleOn = true;
+  people: SimPeople | null = null;
   /** The simulated season (#455); kept across rebuilds while Render is open. */
   season: SeasonChoice = 'off';
   private seasonUi: SeasonSection | null = null;
@@ -161,6 +170,7 @@ export class RenderMode {
   private automationHouse = '';
 
   constructor(private host: RenderHost) {
+    this.robotNotice = new RobotNotice(host.ed);
     onMesh(() => { if (this.active && this.viewer) this.drawNetwork(); });
     onWithinMode(() => this.viewer?.setBuilding?.(withinMode()));       // the building round the home, at once (#917)
     document.addEventListener('visibilitychange', () => this.live?.rescope(undefined, this.reads()));      // a page nobody sees asks nothing
@@ -171,6 +181,8 @@ export class RenderMode {
   edited(what: 'doc' | 'selection' | 'model' | 'status'): void {
     // another alternative shown, or back to the house (#820): build what is shown now
     if (what === 'status' && this.active && this.drawnAlt !== this.host.ed.alternative) { this.drawAlternative(); void this.rebuild(); return; }
+    // Live may be open before the model is there (inside Home Assistant it starts by itself): only now are the robots known (#988)
+    if (what === 'model' && this.active) this.live?.rescope(undefined, this.reads());
     if (what !== 'doc' || !this.active) return;
     // another house opened: Live (its stream and any control) ends; the person chooses Live again
     if (this.live && this.houseKey() !== this.liveHouse) {
@@ -361,7 +373,7 @@ export class RenderMode {
     this.session++;
     this.drawnAlt = undefined;
     this.walking.leave();
-    this.robotsOn = true;
+    this.robotsOn = true; this.peopleOn = true;
     this.wanted = null;
     this.wantedAutomation = null;
     this.fromEditor = false;
@@ -376,6 +388,8 @@ export class RenderMode {
     this.simEl = null;
     this.robots?.stop();
     this.robots = null;
+    this.people?.stop();
+    this.people = null;
     this.builder?.dispose();
     this.builder = null;
     if (this.url) URL.revokeObjectURL(this.url);
@@ -425,6 +439,7 @@ export class RenderMode {
         h('header', {}, h('h4', {}, t('Live')), walk, back),
         h('div', { class: 'render-alt', hidden: '' }),
         h('div', { class: 'render-problems' }),          // the viewer's problems box (#395), clear of the view
+        this.robotNotice.el,
         h('div', { class: 'render-view show-rows', role: 'group', 'aria-label': t('Show') }),   // the Show list's own rows
         h('div', { class: 'seg render-source', role: 'group', 'aria-label': t('State source') }, sim, live),
         h('p', { class: 'render-live-why muted', hidden: '' }, ''),
@@ -434,6 +449,7 @@ export class RenderMode {
         this.layerButtons(),
         h('div', { class: 'render-energy', role: 'group', 'aria-label': t('The home\'s energy now'), hidden: '' }, h('div', { class: 'energy-list' }), h('p', { class: 'muted', hidden: '' })),
         h('div', { class: 'render-network', hidden: '' }),
+        h('div', { class: 'render-live-layers' }),       // the viewer writes what their colours mean (#970)
         h('div', { class: 'render-surroundings' }),
         h('div', { class: 'render-controls' })),
       h('div', { class: 'render-msg', role: 'status' }, t('Building the draft…')));
@@ -484,7 +500,8 @@ export class RenderMode {
       ['problems', t('Problems'), t('Marks devices with a problem and groups those with one shared cause')],
       ['energy', t('Energy'), t('Where the electricity goes now: solar panels, battery, the grid and what uses it')],
       ['robots', t('Robots'), t('Where mowers and vacuums are, where they have driven and where they will drive')],
-      ['network', t('Zigbee links|layer'), t('Which device talks through which, from the radio map brought in under Studies')]];
+      ['network', t('Zigbee links|layer'), t('Which device talks through which, from the radio map brought in under Studies')],
+      ['people', t('People|layer'), t('A dot where a presence radar sees somebody, and who is in which room. Shown only while it happens, never saved')], ...liveLayerButtons()];
     const box = h('div', { class: 'seg render-layers', role: 'group', 'aria-label': t('Layers') },
       ...names.map(([id, text, title]) => {
         const b = h('button', { type: 'button', 'data-layer': id, title, 'aria-pressed': String(this.layers.includes(id)), class: this.layers.includes(id) ? 'on' : '' }, text);
@@ -497,6 +514,8 @@ export class RenderMode {
   /** Switch Render's twin layers (and the viewer's). */
   setLayers(layers: TwinLayer[]): void {
     if (this.hasRobots) { this.robotsOn = layers.includes('robots'); this.live?.rescope(undefined, this.reads()); }
+    if (this.hasPeople) { this.peopleOn = layers.includes('people'); if (this.source === 'simulated') this.people?.start(); }
+    if (this.source === 'simulated' && this.sim && this.shownPair && layers.includes('occupancy') && !this.layers.includes('occupancy')) { simSomebody(this.sim, this.shownPair.twin); this.simChanged(); }
     this.viewer?.setLayers?.(layers);
     this.layers = this.viewer?.getLayers?.() ?? layers;
     this.drawLayers();
@@ -514,6 +533,8 @@ export class RenderMode {
   }
 
   private get hasRobots(): boolean { return !!(this.twin?.robots as unknown[] | undefined)?.length || !!this.robots?.rounds.length; }
+
+  private get hasPeople(): boolean { return this.source === 'live' ? hasRealPeople(this.twin) : !!this.twin?.people; }
 
   /** The robots' layer comes and goes with the robots: what the viewer lists is what is on. */
   private syncLayers(): void {
@@ -534,8 +555,12 @@ export class RenderMode {
   }
 
   private drawLayers(): void {
+    const here = this.shown ? this.viewer?.layersHere?.() ?? [] : [];
+    for (const [id] of liveLayerButtons()) { const b = this.stage?.querySelector<HTMLElement>(`.render-layers [data-layer=${id}]`); if (b) b.hidden = !here.includes(id); }
     const robots = this.stage?.querySelector<HTMLElement>('.render-layers [data-layer=robots]');
     if (robots) robots.hidden = !this.hasRobots;
+    const people = this.stage?.querySelector<HTMLElement>('.render-layers [data-layer=people]');
+    if (people) people.hidden = !this.hasPeople;
     const network = this.stage?.querySelector<HTMLElement>('.render-layers [data-layer=network]');
     if (network) { network.hidden = !this.hasNetwork; this.q('.render-network').hidden = !this.hasNetwork || !this.layers.includes('network'); }
     for (const b of this.stage?.querySelectorAll<HTMLButtonElement>('.render-layers button') ?? []) {
@@ -666,11 +691,14 @@ export class RenderMode {
     }
     this.sim = sim;
     simEnergy(sim, this.host.ed.raw);
-    sim.onSky = () => void simEnergy(sim, this.host.ed.raw);
+    simLayers(sim, pair.twin);
+    sim.onSky = () => { simEnergy(sim, this.host.ed.raw); simLayers(sim, pair.twin); };
     this.simEl = null;
     this.twin = pair.twin;
     this.robots?.stop();
     this.robots = new SimRobots(this.drawn, () => sim.now(), (tracks) => { if (this.source === 'simulated') { this.viewer?.setRobotTracks?.(tracks); this.syncLayers(); } }, this.robots);
+    this.people?.stop();
+    this.people = new SimPeople(sim, pair.twin, () => this.peopleOn, this.people);
     const live = this.source === 'live' ? this.live : null;
     const canvas = this.q('.render-canvas');
     canvas.replaceChildren();
@@ -681,8 +709,8 @@ export class RenderMode {
       model: { glbUrl: this.url, twin: pair.twin, buildId: expect },
       states: live ? live.viewStates : sim, actions: live ? (live.controlOn ? live.adapter : undefined) : this.simActions,
       pictures: { still: async (id, signal) => this.live?.still(id, signal) ?? null },
-      strict: true, place, now: () => (this.source === 'live' ? new Date() : sim.now()), layers: [...this.layers.filter((l) => l !== 'robots'), ...(this.robotsOn ? ['robots' as const] : [])],
-      problemsBox: this.q('.render-problems'), energyBox: this.q('.energy-list'), ...(this.energy.picture ? { energy: this.energy.picture } : {}),
+      strict: true, place, now: () => (this.source === 'live' ? new Date() : sim.now()), layers: [...this.layers.filter((l) => l !== 'robots' && l !== 'people'), ...(this.robotsOn ? ['robots' as const] : []), ...(this.peopleOn ? ['people' as const] : [])],
+      problemsBox: this.q('.render-problems'), energyBox: this.q('.energy-list'), liveBox: this.q('.render-live-layers'), ...(this.energy.picture ? { energy: this.energy.picture } : {}),
       walls: this.host.view.walls(), lens: this.host.view.lens(),
       camera: this.camera ? { ...this.camera, floor: this.floor } : this.floor !== 'all' ? { floor: this.floor } : undefined,
     });
@@ -693,8 +721,10 @@ export class RenderMode {
     v.on('select', (e) => { if (this.viewer === v) this.tapped(v, e); });
     // walking, "use" on a TV asks for its details: simulated, it switches it (#836)
     v.on('request', (r) => { if (this.viewer === v && r.type === 'more-info' && this.walking.active) this.tapped(v, { entityId: r.entityId, elementId: null }); });
+    this.robotNotice.show([], false);
+    v.on('robots', (e) => { if (this.viewer === v) this.robotNotice.show(e.doubts, this.source === 'live' && this.robotsOn); });   // #957
     v.on('profile', () => { if (this.viewer === v) this.drawQuality(); });
-    if (!live) this.robots.start();
+    if (!live) { this.robots.start(); this.people.start(); }
     live?.attach(v);
     try {
       await v.ready;
@@ -813,6 +843,7 @@ export class RenderMode {
     this.viewer?.setStates(this.live ? this.live.viewStates : this.sim);
     this.viewer?.setActions(this.live ? null : this.simActions);
     if (this.live) { this.robots?.stop(); this.viewer?.setRobotTracks?.(null); } else this.robots?.start();
+    if (this.live) this.people?.stop(); else this.people?.start();
     this.energy.reset();
     this.drawLayers();
     this.energy.update();
@@ -903,6 +934,7 @@ export class RenderMode {
     const auto = this.host.ed.alternative ? h('p', { class: 'muted render-alt-auto' }, t('Automation drafts are tried on the house itself. Go back to the house to try one.')) : this.automation.el;
     const panel = simPanel(sim, this.sun.el, this.seasonUi.el, auto);
     if (this.robots?.el) panel.querySelector('.render-states')!.append(this.robots.el);
+    if (this.people?.el) panel.querySelector('.render-states')!.append(this.people.el);
     return panel;
   }
 

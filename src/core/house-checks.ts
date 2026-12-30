@@ -9,6 +9,7 @@ import { boxOnSite, rectRing, ringToSite, toSite } from './frame.ts';
 import { showLength } from './display-units.ts';
 import { normalize } from './normalize.ts';
 import { followProblem, robotsOf } from './robot-house.ts';
+import type { RobotDoubt } from './robot-track.ts';
 
 export interface FarOff {
   code: 'far-off';
@@ -34,9 +35,11 @@ export interface FloorOverlap {
   message: string;
 }
 
+/** What Live last heard of a robot's map, when that says that it is in doubt (#957); only the editor knows it. */
+export type HeardDoubt = (id: string) => RobotDoubt | null | undefined;
 /** A followed robot that cannot be shown. `geo`: it says where it is on the globe, and the house does not (#950); `map`: its
- *  own map is not lined up with the drawing (#953). */
-export interface RobotPlace { code: 'robot-place'; why: 'geo' | 'map'; id: string; name: string; floor: string; at?: P2; message: string }
+ *  own map is not lined up with the drawing (#953); `doubt`: it was, and what the robot tells no longer agrees (#957). */
+export interface RobotPlace { code: 'robot-place'; why: 'geo' | 'map' | 'doubt'; doubt?: RobotDoubt; id: string; name: string; floor: string; at?: P2; message: string }
 
 export type HouseCheck = FarOff | FloorOverlap | RobotPlace;
 
@@ -160,18 +163,19 @@ function floorOverlaps(house: House): FloorOverlap[] {
 }
 
 /** Followed robots that cannot be shown: with GPS in a house without site.geo (#950), or with a map not lined up (#953). */
-function robotPlaces(house: House): RobotPlace[] {
+function robotPlaces(house: House, heard?: HeardDoubt): RobotPlace[] {
   return robotsOf(house).flatMap((r) => {
-    const why = followProblem(house, r), name = r.name ?? r.id;
-    return why ? [{ code: 'robot-place' as const, why, id: r.id, name, floor: r.floor, ...(r.at && { at: r.at }),
+    const doubt = heard?.(r.id) ?? undefined, why = followProblem(house, r) ?? (doubt ? 'doubt' as const : null), name = r.name ?? r.id;
+    return why ? [{ code: 'robot-place' as const, why, ...(why === 'doubt' && { doubt }), id: r.id, name, floor: r.floor, ...(r.at && { at: r.at }),
       message: why === 'geo' ? `${name} says where it is by GPS, but the house has no place on the map (site.geo), so it is not shown where it drives`
+        : why === 'doubt' ? `${name} tells of its map something else than when it was lined up (${doubt}), so it is not shown where it drives`
         : `${name} has a map of its own that is not lined up with the drawing (track.map), so it is not shown where it drives` }] : [];
   });
 }
 
 /** Every check, the floors first. */
-export function houseChecks(house: House): HouseCheck[] {
-  return [...floorOverlaps(house), ...farOff(house), ...robotPlaces(house)];
+export function houseChecks(house: House, heard?: HeardDoubt): HouseCheck[] {
+  return [...floorOverlaps(house), ...farOff(house), ...robotPlaces(house, heard)];
 }
 
 /** The messages a change brought: what the house after it says that the house before it did not (both as raw house data).

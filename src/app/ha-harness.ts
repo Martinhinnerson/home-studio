@@ -7,7 +7,7 @@ import { haStatus } from './ha-data.ts';
 import { mountHaField } from './ha-picker.ts';
 import { openHaSettings } from './ha-settings.ts';
 
-const HA_KEYS = new Set(['entity', 'sensor', 'area', 'temperature', 'humidity', 'presence', 'lock', 'remaining', 'status', 'charger_mode', 'soc', 'power', 'progress']);
+const HA_KEYS = new Set(['entity', 'sensor', 'area', 'temperature', 'humidity', 'co2', 'pm25', 'voc', 'presence', 'lock', 'remaining', 'status', 'charger_mode', 'soc', 'power', 'progress']);
 
 /** The paths of the house's HA fields that are set, plus an empty `area` for rooms without one. */
 export function haPaths(raw: any): Path[] {

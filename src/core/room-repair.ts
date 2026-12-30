@@ -30,7 +30,7 @@ export interface SplitPart {
   name: string;
 }
 /** What the part that keeps the room takes; the other parts get a new key and name, and a copy of `copied`. */
-export const KEEPS = ['key', 'name', 'id', 'area', 'temperature', 'humidity', 'motion'] as const;
+export const KEEPS = ['key', 'name', 'id', 'area', 'temperature', 'humidity', 'co2', 'pm25', 'voc', 'motion'] as const;
 export const COPIED = ['floor', 'ceiling', 'buildup', 'counts_as'] as const;
 export interface RoomSplit {
   floor: string;
@@ -42,7 +42,7 @@ export interface RoomSplit {
   choices: number[];
   why: string;          // why that part keeps it, or why it is unclear
 }
-export type MergeField = 'area' | 'temperature' | 'humidity' | 'floor' | 'ceiling' | 'buildup' | 'counts_as';
+export type MergeField = 'area' | 'temperature' | 'humidity' | 'co2' | 'pm25' | 'voc' | 'floor' | 'ceiling' | 'buildup' | 'counts_as';
 /** What a room counts as in the area totals (#882): what the file says, else worked out ('both': partly each). */
 export type CountsNow = Counts | RoomCount['auto'];
 /** Rooms of a merge that counted otherwise than the merged room does: it keeps `kept`; `dropped` by room key. */
@@ -273,7 +273,7 @@ function boundOf(raw: any, fi: number, key: string, ring: P2[]): Bound[] {
   placed('power', 'power', (x) => x.sensor);
   return out;
 }
-const hasBindings = (room: any) => ['area', 'temperature', 'humidity'].some((k) => text(room?.[k]));
+const hasBindings = (room: any) => ['area', 'temperature', 'humidity', 'co2', 'pm25', 'voc'].some((k) => text(room?.[k]));
 
 function newKey(raw: any, fi: number, base: string, taken: Set<string>): string {
   const keys = new Set([...(raw.floors[fi].rooms ?? []).map((r: any) => String(r?.key)), ...taken]);
@@ -320,13 +320,13 @@ function planMerge(doc: HouseDocument, fi: number, rooms: { room: any; ring: P2[
   const bound = order.filter((r) => hasBindings(r.room));
   const winner = (bound.length === 1 ? bound[0] : order[0]).room;
   const conflicts: MergeConflict[] = [];
-  for (const field of ['area', 'temperature', 'humidity', 'floor', 'ceiling', 'buildup'] as const) {
+  for (const field of ['area', 'temperature', 'humidity', 'co2', 'pm25', 'voc', 'floor', 'ceiling', 'buildup'] as const) {
     const values = order.filter((r) => r.room[field] !== undefined && r.room[field] !== null).map((r) => ({ key: String(r.room.key), value: r.room[field] }));
     if (new Set(values.map((v) => JSON.stringify(v.value))).size > 1) conflicts.push({ field, values });
   }
   const counts = countsOf(doc, fi, order.map((r) => r.room));   // a room that says nothing differs only where the worked-out value does
   if (counts && new Set(counts.map((v) => v.value)).size > 1) conflicts.push({ field: 'counts_as', values: counts });
-  const ambiguous = conflicts.some((c) => c.field === 'area' || c.field === 'temperature' || c.field === 'humidity');
+  const ambiguous = conflicts.some((c) => ['area', 'temperature', 'humidity', 'co2', 'pm25', 'voc'].includes(c.field));
   return {
     floor: String(raw.floors[fi].id), keys: order.map((r) => String(r.room.key)), outline, area: areaOf(outline),
     keep: String(winner.key), name: String(winner.name ?? winner.key), ambiguous, conflicts,
@@ -511,7 +511,7 @@ export function mergeRooms(doc: HouseDocument, fi: number, keys: string[], outli
   const rooms = keys.map((k) => raw.floors[fi].rooms[roomIndex(raw, fi, k)]);
   const ri = roomIndex(raw, fi, keep), path: Path = ['floors', fi, 'rooms', ri], winner = raw.floors[fi].rooms[ri];
   const counts = countsOf(doc, fi, rooms);   // before anything is written
-  for (const field of ['area', 'temperature', 'humidity', 'floor', 'ceiling', 'buildup', 'counts_as'] as const) {
+  for (const field of ['area', 'temperature', 'humidity', 'co2', 'pm25', 'voc', 'floor', 'ceiling', 'buildup', 'counts_as'] as const) {
     const from = o.take?.[field];
     if (from !== undefined && !keys.includes(from)) throw new OpError(`take.${field} is one of ${keys.join(', ')}`, 'take');
     // unlike the others, a kept room that says nothing takes another's counts_as only when they all count the same

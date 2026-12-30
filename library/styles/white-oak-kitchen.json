@@ -1,0 +1,237 @@
+{
+  "format": "home-studio-style/1",
+  "id": "white-oak-kitchen",
+  "name": "White with an oak kitchen",
+  "names": {
+    "sv": "Vitt med ekkök"
+  },
+  "description": "Bright white rooms, wide pale oak boards, an oak kitchen with a light stone worktop, steel and mostly bare windows.",
+  "household": "Two adults who work from home",
+  "rooms": {
+    "default": {
+      "walls": {
+        "color": "#f4f3ef",
+        "name": "Pure white",
+        "names": {
+          "sv": "Ren vit"
+        }
+      },
+      "ceiling": {
+        "color": "#f8f8f5",
+        "name": "Ceiling white",
+        "names": {
+          "sv": "Takvitt"
+        }
+      },
+      "trim": {
+        "color": "#f4f3ef",
+        "name": "Pure white",
+        "names": {
+          "sv": "Ren vit"
+        }
+      },
+      "floor": {
+        "color": "#d2b88f",
+        "name": "Wide pale oak",
+        "names": {
+          "sv": "Bred ljus ek"
+        },
+        "like": "wood_floor"
+      }
+    },
+    "bathroom": {
+      "walls": {
+        "color": "#e9e8e4",
+        "name": "Wall tiles",
+        "names": {
+          "sv": "Väggkakel"
+        },
+        "like": "wall_tiles"
+      },
+      "floor": {
+        "color": "#b7b3ab",
+        "name": "Floor tiles",
+        "names": {
+          "sv": "Golvklinker"
+        },
+        "like": "floor_tiles"
+      }
+    },
+    "hall": {
+      "floor": {
+        "color": "#a29d94",
+        "name": "Stone floor",
+        "names": {
+          "sv": "Stengolv"
+        },
+        "like": "stone_tiles"
+      }
+    }
+  },
+  "kitchen": {
+    "fronts": {
+      "color": "#c49a68",
+      "name": "Oak fronts",
+      "names": {
+        "sv": "Luckor i ek"
+      },
+      "like": "oak"
+    },
+    "worktop": {
+      "color": "#e3e1dc",
+      "name": "Light stone",
+      "names": {
+        "sv": "Ljus sten"
+      },
+      "like": "worktop"
+    },
+    "handles": "steel",
+    "splashback": {
+      "color": "#e3e1dc",
+      "name": "Light stone",
+      "names": {
+        "sv": "Ljus sten"
+      },
+      "like": "stone_tiles"
+    }
+  },
+  "textiles": {
+    "sofa": {
+      "color": "#c3c1bb",
+      "name": "Light grey",
+      "names": {
+        "sv": "Ljusgrå"
+      },
+      "like": "fabric_light"
+    },
+    "armchair": {
+      "color": "#5d5f5c",
+      "name": "Charcoal",
+      "names": {
+        "sv": "Kolgrå"
+      },
+      "like": "fabric"
+    },
+    "cushions": [
+      {
+        "color": "#e7e2d8",
+        "name": "Off white",
+        "names": {
+          "sv": "Bruten vit"
+        },
+        "like": "cushion"
+      },
+      {
+        "color": "#9b8466",
+        "name": "Tobacco",
+        "names": {
+          "sv": "Tobak"
+        },
+        "like": "cushion"
+      },
+      {
+        "color": "#6f7c85",
+        "name": "Dusty blue",
+        "names": {
+          "sv": "Dammblå"
+        },
+        "like": "cushion"
+      }
+    ],
+    "throw": {
+      "color": "#d7cfc2",
+      "name": "Oatmeal",
+      "names": {
+        "sv": "Havre"
+      },
+      "like": "fabric_light"
+    },
+    "rug": {
+      "color": "#d6d0c4",
+      "name": "Jute",
+      "names": {
+        "sv": "Jute"
+      },
+      "like": "rug"
+    },
+    "curtains": {
+      "color": "#f0ede7",
+      "name": "Thin white",
+      "names": {
+        "sv": "Tunn vit"
+      },
+      "like": "fabric_light"
+    },
+    "blinds": {
+      "color": "#ecebe7",
+      "name": "White blind",
+      "names": {
+        "sv": "Vit rullgardin"
+      }
+    },
+    "bedding": [
+      {
+        "color": "#f2f0ec",
+        "name": "White",
+        "names": {
+          "sv": "Vitt"
+        },
+        "like": "bedding"
+      },
+      {
+        "color": "#c8c0b2",
+        "name": "Sand",
+        "names": {
+          "sv": "Sand"
+        },
+        "like": "bedding"
+      }
+    ]
+  },
+  "metal": "steel",
+  "woods": [
+    {
+      "color": "#c49a68",
+      "name": "Oak",
+      "names": {
+        "sv": "Ek"
+      },
+      "like": "oak"
+    }
+  ],
+  "windows": {
+    "default": "none",
+    "bedroom": "curtain",
+    "child": "roller",
+    "bathroom": "pleated"
+  },
+  "lamps": {
+    "ceiling": "lamp-ceiling-round",
+    "pendant": "lamp-pendant-globes",
+    "dining": "lamp-pendant-globes",
+    "floor": "lamp-floor-arc",
+    "table": "lamp-mushroom",
+    "wall": "lamp-wall-small"
+  },
+  "models": {
+    "sofa": "sofa-3-seat",
+    "armchair": "armchair-oak",
+    "coffee_table": "coffee-table-round",
+    "side_table": "side-table-square",
+    "tv_bench": "tv-bench",
+    "bookcase": "bookcase-narrow",
+    "dining_table": "dining-table-8",
+    "dining_chair": "chair-spindle",
+    "bed": "bed-120",
+    "bedside": "bedside-open",
+    "chest": "chest-tall",
+    "wardrobe": "wardrobe-sliding",
+    "desk": "desk-standing",
+    "desk_chair": "office-chair",
+    "hall_bench": "hall-bench",
+    "coat_rack": "coat-stand",
+    "mirror": "mirror-floor",
+    "plant": "plant-palm",
+    "pictures": "picture-frames"
+  }
+}

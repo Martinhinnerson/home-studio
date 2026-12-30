@@ -76,8 +76,10 @@ test('every file is listed once with its own hash: the shell at once, library an
   // 9.4 to 9.6: it stood at 9.32, and the names, sizes and search words of 98 pieces of furniture, #937, with the rest of
   // that round add 0.1. The pieces themselves are fetched when they are used;
   // 9.6 to 9.9: it stood at 9.45, and robots, the home's energy, coloured lamps, the kitchen builder and the tech pieces
-  // (#939, #948 to #971) add 0.28: the viewer is in it three times, for the editor, shared views and view.html)
-  expect(Object.values(shell).reduce((n, l) => n + l[1], 0)).toBeLessThan(9.9 * 1048576);
+  // (#939, #948 to #971) add 0.28: the viewer is in it three times, for the editor, shared views and view.html;
+  // 9.9 to 10.1: it stood at 9.82, and people in Live, #967, the air, security, water and occupancy layers, #970, the
+  // vacuum's maps, #957, kitchen corners, #944, and the names of 20 pieces, #979, add 0.16, no part of it large)
+  expect(Object.values(shell).reduce((n, l) => n + l[1], 0)).toBeLessThan(10.1 * 1048576);
 });
 
 /** The scripts a page asks for before it can draw anything: its own and those it names ahead, and whatever those import. */

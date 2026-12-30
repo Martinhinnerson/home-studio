@@ -11,14 +11,15 @@
 import { toOwn, toSite } from '../core/frame.ts';
 import { displayUnits, lenText, showLength } from '../core/display-units.ts';
 import { closed } from '../viewer/robot-lines.ts';
-import { about, alignedTrack, firstBase, fitPairs, guessFit, mapMiddle, mapNumbers, mapPoints, moved, MOST_PAIRS, nearest, offText, ownDock, rectsMiddle, rigidMap, TOO_FAR, undoFit } from '../core/robot-align.ts';
+import { about, alignedTrack, cleanFit, firstBase, fitPairs, guessFit, mapMiddle, mapNumbers, mapPoints, moved, MOST_PAIRS, nearest, nextBase, offText, ownDock, rectsMiddle, rigidMap, TOO_FAR, undoFit } from '../core/robot-align.ts';
 import { VACUUM_MAPS } from '../core/robot-adapters/vacuum-watch.ts';
 import { RobotWatch } from '../core/robot-adapters/watch.ts';
 import type { HeardHistory } from '../core/robot-adapters/gps.ts';
 import { robotReads } from '../core/response-services.ts';
-import { applyFit, middleOf, NO_FIT, type FitResult, type PointPair, type RobotDevice, type RobotMapFit, type RobotTrack } from '../core/robot-track.ts';
+import { mapDoubt, mapOn, placedTrack, type MapOn, type ToldMap } from '../core/robot-map.ts';
+import { applyFit, composeFits, MAP_SOURCES, middleOf, NO_FIT, type FitResult, type PointPair, type RobotDevice, type RobotDoubt, type RobotMapFit, type RobotTrack } from '../core/robot-track.ts';
 import type { P2 } from '../core/spec.ts';
-import { followedRobots } from './align-robot-open.ts';
+import { doubtHeard, followedRobots } from './align-robot-open.ts';
 import { askConfirm } from './ask-dialog.ts';
 import { applyCommands, type EditCommand } from './commands.ts';
 import { editRefusal, numberField, type Field } from './controls.ts';
@@ -29,6 +30,7 @@ import { inPanel } from '../ha/panel-channel.ts';
 import { t } from './i18n.ts';
 import { h } from './panel.ts';
 import { sheetLower } from './phone-sheet.ts';
+import { doubtWords } from './robot-doubt-words.ts';
 import { haAvailability } from './ha-availability.ts';
 import { devServerBackend, houseKey, panelBackend, type LiveBackend } from './render-live.ts';
 import { shortcutFor } from './shortcuts.ts';
@@ -53,6 +55,8 @@ interface Running {
   backend: LiveBackend;
   offs: (() => void)[];
   watch: RobotWatch | null;
+  /** Home Assistant's panel asks only what the published house names (#988), and that is not this robot. */
+  unpublished?: boolean;
   /** The robot's map to the site as it is drawn before anything is moved here. */
   base: RobotMapFit;
   track: RobotTrack | null;
@@ -66,7 +70,14 @@ interface Running {
   fit: FitResult | null;
   z: number;
   key: string;
-  elsewhere?: boolean;
+  /** The floor this map is put on. */
+  floor: string;
+  /** A vacuum with maps of its own (#957): what it tells of the one it uses now, which that is in the house file, and what
+   *  is wrong with it there. */
+  told: ToldMap | null;
+  on: MapOn | null;
+  mapId: string;
+  doubt: RobotDoubt | null;
 }
 type Drag = { how: 'move' | 'turn'; raw: RobotMapFit; from: P2; grab: number; at: P2 | null } | { how: 'tap'; at: P2 } | { how: 'two'; raw: RobotMapFit; angle: number; span: number; mid: P2; does: 'turn' | 'view' | null };
 
@@ -78,6 +89,7 @@ export class AlignRobot {
   private card: HTMLElement | null = null;
   private body!: HTMLElement;
   private said!: HTMLElement;
+  private why!: HTMLElement;
   private error!: HTMLElement;
   private fields: { east: Field; north: Field; turn: Field; size?: Field } | null = null;
   private written = new WeakMap<Element, string>();
@@ -92,14 +104,14 @@ export class AlignRobot {
     this.svg.setAttribute('class', 'align-marks align-robot-marks');
     ed.vp.renderer.domElement.after(this.svg);
     const before = ed.vp.onRender;
-    ed.vp.onRender = () => { before?.(); if (this.now && this.viewKey() !== this.now.key) this.stop(this.changed() ? ENDED() : ''); this.draw(); };
+    ed.vp.onRender = () => { before?.(); if (this.now?.key && this.viewKey() !== this.now.key) this.stop(this.changed() ? ENDED() : ''); this.draw(); };
     ed.on((what) => { if (this.now && (what === 'doc' || ed.alternative !== null || ed.designs)) this.stop(ENDED()); });
   }
 
   /** For tests. */
-  get state(): { id: string; d: RobotMapFit; base: RobotMapFit; pairs: number; error: number | null; heard: boolean; picking: boolean } | null {
+  get state(): { id: string; floor: string; doubt: RobotDoubt | null; d: RobotMapFit; base: RobotMapFit; pairs: number; error: number | null; heard: boolean; picking: boolean } | null {
     const n = this.now;
-    return n && { id: n.robot.id, d: n.d, base: n.base, pairs: n.pairs.length, error: n.fit?.error ?? null, heard: !!n.track, picking: n.picking };
+    return n && { id: n.robot.id, floor: n.floor, doubt: n.doubt, d: n.d, base: n.base, pairs: n.pairs.length, error: n.fit?.error ?? null, heard: !!n.track, picking: n.picking };
   }
 
   // --- starting -------------------------------------------------------------------------------------------------------
@@ -137,7 +149,8 @@ export class AlignRobot {
   private begin(robot: RobotDevice, all: RobotDevice[]): void {
     const { ed } = this.deps, { vp } = ed, backend = this.backend(), { track } = robot, pos = track.position;
     ed.select(null);
-    const n: Running = this.now = { robot, rigid: rigidMap(robot), backend, offs: [], watch: null, base: track.map ?? NO_FIT, track: null, d: NO_FIT, middle: null, picking: false, pairs: [], open: null, fit: null,
+    const maps = MAP_SOURCES.includes(track.source), bare = ({ offset, rotate, scale, mirror }: RobotMapFit): RobotMapFit => ({ offset, rotate, scale, ...(mirror && { mirror }) });
+    const n: Running = this.now = { robot, floor: robot.floor, told: null, on: null, mapId: '', doubt: null, rigid: rigidMap(robot), backend, offs: [], watch: null, base: track.map ? bare(track.map) : NO_FIT, track: null, d: NO_FIT, middle: null, picking: false, pairs: [], open: null, fit: null,
       z: vp.site ? ed.house!.site.grade ?? 0 : vp.floors[vp.floor]?.z ?? 0, key: '' };
     vp.el.classList.add('aligning', 'aligning-robot');
     vp.el.append(this.card = this.makeCard(all));
@@ -148,32 +161,52 @@ export class AlignRobot {
     this.card.focus({ preventScroll: true });
 
     const places = typeof pos === 'string' ? [pos] : pos ? ('lat' in pos ? [pos.lat, pos.lon] : [pos.x, pos.y]) : track.source === 'gps' && track.entity ? [track.entity] : [];
-    const entities = [...new Set([...places, robot.entity, robot.activity, track.entity].filter((e): e is string => !!e))];
+    const entities = [...new Set([...places, robot.entity, robot.activity, track.entity, track.selected].filter((e): e is string => !!e))];
     let past: HeardHistory | null = null;
+    const { at: _, ...told } = robot, { maps: _maps, floors: _floors, ...source } = track;
+    // the dock it tells of, never the one that is drawn; and its map as it lies on `base`, whichever one it is
+    const listen = () => { n.watch = new RobotWatch([{ ...told, track: { ...source, map: n.base } }], ed.house!.site.geo); if (past) for (const k of n.watch.trackers) k.fill(past); };
     const hear = () => {
       if (this.now !== n) return;
-      const states = backend.states.snapshot();
+      const states = backend.states.snapshot(), read = VACUUM_MAPS[track.source] as (typeof VACUUM_MAPS)[string] | undefined, attrs = states[track.entity ?? '']?.attributes ?? {};
+      const numbersOf = () => { const own = read?.(attrs); return own ? mapNumbers(own) : []; };
       if (!n.watch) {                                     // the size of a map nobody has placed is read from its numbers
-        const read = VACUUM_MAPS[track.source] as (typeof VACUUM_MAPS)[string] | undefined, attrs = states[track.entity ?? '']?.attributes ?? {}, own = read?.(attrs);
-        const numbers = read ? (own ? mapNumbers(own) : []) : places.flatMap((id) => [Number(states[id]?.state), ...(past?.[id] ?? []).map((r) => Number(r.state))]);
+        const numbers = read ? numbersOf() : places.flatMap((id) => [Number(states[id]?.state), ...(past?.[id] ?? []).map((r) => Number(r.state))]);
         if (!n.rigid && !track.map && (read || track.source === 'sensors') && !numbers.some(Number.isFinite)) return;
-        n.base = firstBase(robot, numbers, attrs.calibration_points);
-        const { at: _, ...told } = robot;                 // the dock it tells of, never the one that is drawn
-        n.watch = new RobotWatch([{ ...told, track: { ...track, map: n.base } }], ed.house!.site.geo);
-        if (past) for (const k of n.watch.trackers) k.fill(past);
+        n.base = track.map ? bare(track.map) : maps ? nextBase(robot, numbers, attrs.calibration_points) : firstBase(robot, numbers, attrs.calibration_points);
+        listen();
       }
-      n.watch.hear(states, backend.states.answers?.());
-      const got = n.watch.tracks(Date.now())[0] ?? null, k = got?.frame === robot.floor ? got : null;
-      n.elsewhere = !!got && !k;                          // it is on another floor's map just now
-      if (k && !n.track && !n.rigid && !track.map) {      // never placed: begin in the middle of what is drawn
-        const from = mapMiddle(k), to = this.drawnMiddle();
-        if (from && to) n.d = moved(NO_FIT, [to[0] - from[0], to[1] - from[1]]);
+      const answers = backend.states.answers?.();
+      n.watch!.hear(states, answers);
+      const tells = maps ? n.watch!.trackers[0]?.told : null;
+      if (tells) {
+        n.told = tells;
+        n.on = mapOn(track, robot.floor, tells);
+        n.doubt = (n.on && mapDoubt(robot, n.on, tells)) ?? (n.on?.fit && doubtHeard(ed, robot.id) === 'outside' ? 'outside' : null);
+        const id = JSON.stringify([tells.names, n.on?.key, !!n.on?.fit]);
+        if (id !== n.mapId) {                             // it says which map it uses, or has changed to another
+          const base = n.on?.fit ? bare(n.on.fit) : tells.names.length || tells.signature ? nextBase(robot, numbersOf(), attrs.calibration_points) : n.base, floor = n.on?.fit ? n.on.floor : n.floor, first = !n.mapId;
+          const anew = !first || JSON.stringify(base) !== JSON.stringify(n.base);
+          n.mapId = id;
+          if (anew) {
+            Object.assign(n, { base, d: NO_FIT, track: null, middle: null, pairs: [], open: null, fit: null });
+            listen();
+            n.watch!.hear(states, answers);
+          }
+          if (floor !== n.floor) this.toFloor(floor); else if (anew) this.fill();
+        }
+      }
+      const k = n.watch!.tracks(Date.now())[0] ?? null;
+      if (k && !n.track && !n.rigid && (!(maps ? n.on?.fit : track.map) || n.doubt === 'changed')) {      // never placed: begin in the middle of what is drawn
+        const from = mapMiddle(k), to = this.drawnMiddle(), box = this.drawnBox();
+        // a new map of the home stays where the old one lay while that is over the drawing: it may lie right after all
+        if (from && to && !(n.on?.fit && box && from[0] > box[0] && from[1] > box[1] && from[0] < box[2] && from[1] < box[3])) n.d = moved(NO_FIT, [to[0] - from[0], to[1] - from[1]]);
       }
       n.track = k;
       if (k && !n.middle) n.middle = mapMiddle(k);
       this.refresh();
     };
-    n.offs.push(backend.states.subscribe(hear), () => backend.states.close());
+    n.offs.push(backend.states.subscribe(hear), backend.states.onData((r) => { if (r.code === 'not_published' && this.now === n) { n.unpublished = true; this.refresh(); } }), () => backend.states.close());
     const reads = robotReads(ed.raw).filter((r) => r.entity === (track.entity ?? robot.entity));
     const go = () => { if (this.now === n) { backend.states.setScope(houseKey(ed.source?.label, ed.source?.name), entities, reads); hear(); } };
     const end = new Date(), start = new Date(end.getTime() - 3 * 3600e3);
@@ -181,18 +214,31 @@ export class AlignRobot {
     else go();
   }
 
+  /** Another floor under the robot's map. */
+  private toFloor(id: string): void {
+    const n = this.now!, { ed } = this.deps;
+    if (!ed.house!.floors.some((f) => f.id === id)) return this.fill();
+    n.floor = id; n.key = '';
+    this.deps.goTo(id);
+    this.deps.showPlan();
+    n.z = ed.vp.floors[ed.vp.floor]?.z ?? 0;
+    n.key = this.viewKey();
+    this.fill();
+    this.refresh();
+  }
+
   // --- the drawing under it ---------------------------------------------------------------------------------------------
   /** Corners a point catches on in the drawing: the walls' ends, the plot's corners, things that stand on it. */
   private drawnPoints(): P2[] {
     const n = this.now!, house = this.deps.ed.house!, out: P2[] = [];
     for (const f of house.floors) {
-      if (n.robot.floor !== 'site' ? f.id !== n.robot.floor : f !== house.floors[0] && (f.z ?? 0) !== 0) continue;
+      if (n.floor !== 'site' ? f.id !== n.floor : f !== house.floors[0] && (f.z ?? 0) !== 0) continue;
       const corners = ([x0, y0, x1, y1]: readonly number[]) => ([[x0!, y0!], [x1!, y0!], [x1!, y1!], [x0!, y1!]] as P2[]).map((p) => toSite(f.frame, p));
       for (const w of f.walls) if (w.angle === undefined) out.push(...corners(w.rect)); else if (w.line) out.push(toSite(f.frame, w.line[0]), toSite(f.frame, w.line[1]));
       for (const r of f.rooms) out.push(...(r.points ? r.points.map((p) => toSite(f.frame, p)) : r.rects.flatMap(corners)));
-      if (n.robot.floor !== 'site') for (const it of f.devices) if (it.at) out.push(toSite(f.frame, it.at));
+      if (n.floor !== 'site') for (const it of f.devices) if (it.at) out.push(toSite(f.frame, it.at));
     }
-    if (n.robot.floor === 'site') {
+    if (n.floor === 'site') {
       const [x0, y0, x1, y1] = house.site.plot, ring = house.site.parcel?.outline;
       out.push(...(ring && ring.length > 2 ? ring : [[x0, y0], [x1, y0], [x1, y1], [x0, y1]] as P2[]));
       for (const it of house.site.outdoor ?? []) if (it.at) out.push([it.at[0]!, it.at[1]!]);
@@ -200,15 +246,14 @@ export class AlignRobot {
     }
     return out;
   }
-  private drawnMiddle(): P2 | null {
-    const ps = this.drawnPoints();
-    if (!ps.length) return null;
-    const xs = ps.map((p) => p[0]), ys = ps.map((p) => p[1]);
-    return [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
+  private drawnBox(): [number, number, number, number] | null {
+    const ps = this.drawnPoints(), xs = ps.map((p) => p[0]), ys = ps.map((p) => p[1]);
+    return ps.length ? [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] : null;
   }
+  private drawnMiddle(): P2 | null { const b = this.drawnBox(); return b && [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]; }
   private guess(): ReturnType<typeof guessFit> {
-    const n = this.now!, f = this.deps.ed.house!.floors.find((x) => x.id === n.robot.floor);
-    return n.track && guessFit(n.track, { ...(n.robot.at && { dock: n.robot.at }), rooms: (f?.rooms ?? []).flatMap((r) => { const m = !r.name ? null : r.points ? middleOf(r.points) : rectsMiddle(r.rects); return m ? [{ name: r.name!, middle: toSite(f!.frame, m) }] : []; }) }, n.rigid);
+    const n = this.now!, f = this.deps.ed.house!.floors.find((x) => x.id === n.floor);
+    return n.track && guessFit(n.track, { ...(n.robot.at && n.floor === n.robot.floor && { dock: n.robot.at }), rooms: (f?.rooms ?? []).flatMap((r) => { const m = !r.name ? null : r.points ? middleOf(r.points) : rectsMiddle(r.rects); return m ? [{ name: r.name!, middle: toSite(f!.frame, m) }] : []; }) }, n.rigid);
   }
 
   // --- the card -------------------------------------------------------------------------------------------------------
@@ -233,13 +278,20 @@ export class AlignRobot {
       };
       which.push(h('div', { class: 'al-source' }, h('label', { for: 'align-robot' }, t('Robot')), pick));
     }
+    const { house } = this.deps.ed;
+    if (MAP_SOURCES.includes(n.robot.track.source) && house!.floors.length > 1) {      // which floor its map is of (#957)
+      const pick = h('select', { id: 'align-floor', 'data-align': 'floor' }, ...house!.floors.map((f) => h('option', { value: f.id }, f.name ?? f.id))) as HTMLSelectElement;
+      pick.onchange = () => { if (this.now === n) this.toFloor(pick.value); };
+      which.push(h('div', { class: 'al-source', hidden: '' }, h('label', { for: 'align-floor' }, t('The map is of')), pick));
+    }
+    this.why = h('p', { class: 'al-doubt', 'data-align': 'doubt', hidden: '' });
     const ways = h('div', { class: 'al-ways', role: 'group', 'aria-label': t('How to line it up') },
       this.button(t('Drag and turn'), 'way-drag', () => this.way(false)), this.button(t('Pick points'), 'way-points', () => this.way(true)));
     this.fill();
     return h('section', { class: 'align-card', 'data-holds-pointer': '', role: 'region', tabindex: '-1', 'aria-label': title },
       h('header', {}, h('h4', {}, title), h('div', { class: 'al-acts' }, this.button(t('Cancel'), 'cancel', () => this.stop()), this.button(t('Done'), 'done', () => void this.done(), { class: 'primary' }))),
       h('div', { class: 'al-body' }, h('p', { class: 'al-what' }, t('This moves the robot\'s map over the drawing. The house and its place on the map stay.')),
-        ...which, ways, this.said, this.error, this.body));
+        ...which, this.why, ways, this.said, this.error, this.body));
   }
   /** What the way chosen has: small steps and numbers, or the points. */
   private fill(): void {
@@ -288,7 +340,20 @@ export class AlignRobot {
   // --- moving ---------------------------------------------------------------------------------------------------------
   /** Where the middle of the robot's map is now. */
   private centre(): P2 { const n = this.now!; return applyFit(n.d, n.middle ?? [0, 0]); }
-  private changed(): boolean { const n = this.now; return !!n && !!n.track && !!alignedTrack(n.robot.track, n.d, n.base); }
+  private changed(): boolean {
+    const n = this.now;
+    if (!n?.track) return false;
+    if (!n.told) return !!alignedTrack(n.robot.track, n.d, n.base);
+    return !n.on?.fit || n.floor !== n.on.floor || !!alignedTrack({ ...n.robot.track, map: n.base }, n.d, n.base);
+  }
+  /** The robot's `track` as Done writes it; null: as it is. A vacuum's map is written with what it can be known by (#957). */
+  private result(): Record<string, unknown> | null {
+    const n = this.now!, raw = (this.deps.ed.doc!.findItem(n.robot.id)?.item as { track?: Record<string, unknown> } | undefined)?.track ?? { ...n.robot.track };
+    if (!n.told) return alignedTrack(n.robot.track, n.d, n.base);
+    // it was heard outside every room, and this is where its map lies all the same: some rooms are not drawn
+    const same = n.doubt !== 'new' && n.doubt !== 'changed', outside = same && (!!n.on?.fit?.outside || (n.doubt === 'outside' && !this.changed()));
+    return placedTrack(raw, n.robot.floor, n.told, n.floor, cleanFit(composeFits(n.base, n.d)), outside);
+  }
   private set(d: RobotMapFit): void { this.now!.d = d; this.refresh(); }
   private nudge(right: number, up: number): void {
     const { vp } = this.deps.ed, a = vp.groundAxes(), o = toSite(vp.placedAs, [0, 0]), v = toSite(vp.placedAs, [a.right[0] * right + a.up[0] * up, a.right[1] * right + a.up[1] * up]);
@@ -331,6 +396,11 @@ export class AlignRobot {
       show(this.fields.east, e); show(this.fields.north, u); show(this.fields.turn, -n.d.rotate);
       if (this.fields.size) show(this.fields.size, n.d.scale * 100);
     } else if (this.fields) for (const [f, v] of [[this.fields.east, e], [this.fields.north, u], [this.fields.turn, -n.d.rotate], [this.fields.size, n.d.scale * 100]] as const) if (f && (f.input !== document.activeElement || this.written.get(f.input) === f.input.value)) show(f, v);
+    const floor = this.card.querySelector<HTMLSelectElement>('[data-align=floor]');
+    if (floor) { floor.closest<HTMLElement>('.al-source')!.hidden = !n.told?.names.length && !n.told?.signature; floor.value = n.floor; }
+    const why = n.doubt ? doubtWords(n.doubt, n.robot.name ?? t('Vacuum')) : '';
+    if (this.why.textContent !== why) this.why.textContent = why;
+    this.why.hidden = !why;
     const words = this.words(e, u);
     if (this.said.textContent !== words) this.said.textContent = words;
     this.card.querySelectorAll('[data-align^=way-]').forEach((b) => b.setAttribute('aria-pressed', String((b.getAttribute('data-align') === 'way-points') === n.picking)));
@@ -349,7 +419,8 @@ export class AlignRobot {
   }
   private words(e: number, u: number): string {
     const n = this.now!;
-    if (n.elsewhere) return t('The robot has the map of another floor just now.');
+    const unpublished = n.unpublished ? t('The robot is asked for its map once the house is published with it.') : '';
+    if (!n.track && unpublished) return unpublished;
     if (!n.track && (n.robot.track.source === 'roborock' || n.robot.track.source === 'ecovacs')) return t('This robot only says where it is while it drives, about twice a minute. Start it and wait a little.');
     if (!n.track) return t('Waiting for the robot to say where it is…');
     if (n.picking) {
@@ -359,7 +430,7 @@ export class AlignRobot {
       if (n.pairs.length === 2 && !n.rigid) return t('Two points always meet. A third shows how well it fits.');
       return t('The points are about {distance} off.', { distance: off(n.fit.error) });
     }
-    if (!this.changed()) return t('Not moved yet.');
+    if (!this.changed()) return unpublished || (n.doubt ? t('Not moved yet. If it lies right as it is, press Done.') : t('Not moved yet.'));
     return t('Moved {distance}, turned {angle}°.', { distance: lenText(Math.hypot(e, u), 1), angle: Math.abs(n.d.rotate).toFixed(1) });
   }
 
@@ -533,7 +604,7 @@ export class AlignRobot {
   private async done(): Promise<void> {
     const n = this.now!, { ed } = this.deps;
     if (!n.track) return;
-    const track = alignedTrack(n.robot.track, n.d, n.base);
+    const track = this.result();
     if (!track) return this.stop();
     if (n.fit && n.fit.error > TOO_FAR && !await askConfirm(t('The points do not meet'),
       t('They are about {distance} off. One of them is probably at another place than you meant. Use it anyway?', { distance: off(n.fit.error) }), t('Use it anyway'))) return;

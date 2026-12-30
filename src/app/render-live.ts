@@ -10,7 +10,7 @@ import { ENTRY_COVERS } from '../core/capabilities.ts';
 // reload, and nothing is ever queued or replayed (ha-actions.ts, src/ha/control.ts). Which state is shown
 // is decided in live-state.ts; playback replays HA's recorded history read-only (viewer/history-source.ts).
 // Inside Home Assistant's panel (#658) there is no dev server: the panel's watch, hass.callService (admins only), its
-// history and config do the same (panelBackend, ha-panel-live.ts), with the same rules.
+// history, logbook and config do the same (panelBackend, ha-panel-live.ts), with the same rules.
 
 import { DRY_RUN_KEY, dryRunState, type DryRunState } from '../viewer/dry-run.ts';
 import { readStored } from '../viewer/stored.ts';
@@ -27,12 +27,12 @@ import { HistoryStateSource, playbackActions } from '../viewer/history-source.ts
 import { Playback, type History } from '../core/playback.ts';
 import { h } from './panel.ts';
 import { lang, t } from './i18n.ts';
-import { WhyBox } from './why-ui.ts';
+import { WhyBox, type WhyRead } from './why-ui.ts';
 import { inPanel, onPush, request } from '../ha/panel-channel.ts';
 import { LampExtras } from './render-live-lamp.ts';
 import type { RoomScene } from '../ha/scenes.ts';
 import { actionDetail } from '../viewer/dry-run.ts';
-import { createPanelActions, createPanelLive, panelHistory, panelInstance, panelPlaces, panelScenes } from './ha-panel-live.ts';
+import { createPanelActions, createPanelLive, panelAdmin, panelFeatures, panelHistory, panelInstance, panelPlaces, panelScenes } from './ha-panel-live.ts';
 import { devServerPictures } from './camera-pictures.ts';
 import { hassPictures } from '../viewer/camera-picture.ts';
 
@@ -86,8 +86,8 @@ export interface LiveBackend {
   places(ids: string[], start: string, end: string): Promise<Places>;
   /** stills of a house's cameras, one at a time and only when asked (#969) */
   pictures(house: string): CameraPictures;
-  /** is "Why did this change?" there (the dev server's /api/ha/why)? */
-  why: boolean;
+  /** reads "Why did this change?" for a house; null: not for this user (inside Home Assistant: administrators) */
+  why(house: string): Promise<WhyRead | null>;
   /** can it send on and off to switches, fans, players and helpers (#836)? */
   switching(): Promise<boolean>;
   /** may it send a lamp's colour, warmth and effect, and run scenes (#965)? */
@@ -99,7 +99,13 @@ export interface LiveBackend {
 /** The dev server's /api/ha/live, /control, /history and /instance. */
 export function devServerBackend(): LiveBackend {
   return {
-    states: createHaLive(), actions: createHaActions(), why: true, switching: async () => true, extras: async () => ({ colour: true, scenes: true }), pictures: (house) => devServerPictures(house),
+    states: createHaLive(), actions: createHaActions(), switching: async () => true, extras: async () => ({ colour: true, scenes: true }), pictures: (house) => devServerPictures(house),
+    why: async (house) => async (entity, at, signal) => {
+      const r = await fetch(`/api/ha/why?${new URLSearchParams({ house, entity, at: new Date(at).toISOString() })}`, { cache: 'no-store', signal });
+      const d: any = await r.json();
+      if (!r.ok) throw new Error(String(d.error ?? r.status));
+      return d;
+    },
     async scenes(house) {
       const r = await fetch(`/api/ha/scenes?${new URLSearchParams({ house })}`, { cache: 'no-store' });
       if (!r.ok) throw new Error(String(r.status));
@@ -130,13 +136,14 @@ export function devServerBackend(): LiveBackend {
 /** Home Assistant's panel (#658): its watch of the house's states, hass.callService for control (admins only), its
  *  history and config. `raw`: the house as it is open, whose bindings say what may be controlled. */
 export function panelBackend(raw: () => unknown): LiveBackend {
-  const states = createPanelLive({ request, onPush });
+  const has = panelFeatures(request), states = createPanelLive({ request, onPush, reads: () => has('reads') });
   return {
-    states, actions: createPanelActions({ request, states, raw, instance: location.origin }), why: false,
+    states, actions: createPanelActions({ request, states, raw, instance: location.origin }),
+    why: async () => (await panelAdmin(request) ? async (entity, at) => (await import('./ha-panel-why.ts')).panelWhy(request, raw(), entity, at) : null),
     pictures: () => hassPictures(() => ({ states: states.snapshot() })),
     // the panel's own check of services (ha-home-studio) says when it takes these; an older one refuses them
-    switching: () => request<{ features?: string[] }>('features', {}, 10_000).then((f) => !!f?.features?.includes('switching'), () => false),
-    extras: () => request<{ features?: string[] }>('features', {}, 10_000).then((f) => ({ colour: !!f?.features?.includes('lamp-colour'), scenes: !!f?.features?.includes('scenes') })),
+    switching: () => has('switching'),
+    extras: async () => ({ colour: await has('lamp-colour'), scenes: await has('scenes') }),
     scenes: () => panelScenes(request, raw()),
     instance: () => panelInstance(request, location.origin),
     history: (ids, start, end) => panelHistory(request, ids, start, end),
@@ -176,6 +183,7 @@ export class LiveSession {
   closed = false;
   private pop: HTMLElement;
   private why: WhyBox;
+  private whyRead: WhyRead | null = null;
   private popEntity: string | null = null;
   private popElement: string | null = null;
   private lastAt: string | null = null;
@@ -213,7 +221,7 @@ export class LiveSession {
       perform: (a) => this.adapter.perform(a), dry: () => this.dry.on, redraw: () => { this.draw(); this.drawPop(); },
     }, this.pop);
     this.why = new WhyBox({                                    // "Why did this change?" (#284)
-      house, moment: () => this.history?.position ?? Date.now(),
+      read: (entity, at, signal) => this.whyRead!(entity, at, signal), moment: () => this.history?.position ?? Date.now(),
       known: (id) => id in this.viewStates.snapshot(), select: (id) => { this.inspect(id, null); this.why.focus(); },
       reachable: (ms) => { const e = this.history?.engine; return e ? ms >= e.start && ms <= e.end : ms > Date.now() - HISTORY_HOURS * 3600_000; },
       goTo: (ms) => void (async () => { if (!this.history) await this.openHistory(); this.history?.seek(ms); })(),
@@ -224,6 +232,7 @@ export class LiveSession {
     this.dryBox.onchange = () => { this.viewer?.setDryRun?.(this.dryBox.checked); this.draw(); this.drawPop(); };
     this.states.setScope(house, entities, reads);
     void this.actions.refresh(house);
+    void this.backend.why(house).then((read) => { this.whyRead = read; this.drawPop(); });
     void this.backend.switching().then((yes) => { this.switching = yes; this.drawPop(); });
     this.draw();
   }
@@ -546,7 +555,7 @@ export class LiveSession {
       if (s) {
         kids.push(h('p', { class: 'state' }, t('State '), h('b', { 'data-live': 'inspect-state' }, String(s.state)),
           h('small', { class: 'muted' }, t(' · changed {time}', { time: ago(s.last_changed) }))));
-        if (this.backend.why) kids.push(this.why.for(id));
+        if (this.whyRead) kids.push(this.why.for(id));
         const rows = Object.entries(s.attributes ?? {}).filter(([k]) => k !== 'friendly_name' && k !== 'effect_list' && !(id.startsWith('camera.') && k === 'entity_picture'));   // (it carries the camera's token)
         if (rows.length) {
           kids.push(h('table', { 'data-live': 'inspect-attrs' }, ...rows.map(([k, v]) =>

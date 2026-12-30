@@ -16,10 +16,10 @@ export const MAX_READS = 12;
 /** A longer answer than this is not passed on to the page. */
 export const MAX_ANSWER = 4 * 1024 * 1024;
 
-export interface ReadResult { key: string; at: string; response?: unknown; error?: string }
+export interface ReadResult { key: string; at: string; response?: unknown; error?: string; /** why it was refused, when the panel says so (panel-reads.ts) */ code?: string }
 export interface PollerOptions {
   /** The house file as it is now; null: no such house. */
-  house(name: string): unknown | null;
+  house(name: string): unknown | null | Promise<unknown | null>;
   /** Is the live connection for this house up, and to the configured Home Assistant? */
   live(name: string): boolean;
   state(entity: string): string | undefined;
@@ -27,9 +27,13 @@ export interface PollerOptions {
   entry(entity: string): Promise<PriceEntry | null>;
   send(domain: string, service: string, data: Record<string, string>): Promise<unknown>;
   now?: () => number;
+  /** What outlives this poller, for the services with `dockedMs` (#983): a dashboard is loaded many times a day, in several
+   *  tabs, and the robot must not be woken for each. */
+  memory?: { get(key: string): Kept | null; set(key: string, v: Kept): void };
   later?: (f: () => void, ms: number) => unknown;
   cancel?: (t: any) => void;
 }
+export interface Kept { /** when it was last asked, ms */ asked: number; last?: ReadResult }
 /** `opened`: what this page may still ask once of a docked robot. */
 interface Page { house: string; reads: Map<string, ReadRequest>; opened: Set<string>; send(r: ReadResult): void }
 interface Seen { next: number; failures: number; last?: ReadResult; /** when it was last sent */ asked?: number }
@@ -59,7 +63,8 @@ export function createResponsePoller(o: PollerOptions) {
     const state = spec.of === 'price' ? null : o.state(r.entity);
     return state === null || robotBusy(state) || (state === 'docked' && page.opened.has(key) && rested(key, spec.dockedMs));
   };
-  const rested = (key: string, ms: number | undefined) => ms !== undefined && (seen.get(key)?.asked ?? -Infinity) + ms <= now();
+  const kept = (key: string, ms: number | undefined) => (ms === undefined ? null : o.memory?.get(key) ?? null);
+  const rested = (key: string, ms: number | undefined) => ms !== undefined && Math.max(seen.get(key)?.asked ?? -Infinity, kept(key, ms)?.asked ?? -Infinity) + ms <= now();
   function due(): { page: Page; key: string; r: ReadRequest; at: number } | null {
     let best: { page: Page; key: string; r: ReadRequest; at: number } | null = null;
     for (const page of pages) for (const [key, r] of page.reads) {
@@ -83,14 +88,15 @@ export function createResponsePoller(o: PollerOptions) {
     let result: ReadResult;
     try {
       const entry = spec.of === 'price' ? await o.entry(d.r.entity) : null;
+      let house: unknown = null;
+      try { const h = o.house(d.page.house); house = h instanceof Promise ? await h : h; } catch { /* unreadable: names nothing */ }
       if (me !== run) return;
       // everything is looked at again here, after the wait: the page may have gone, the robot docked, the house changed
       if (!pages.has(d.page) || !wanted(d.page, d.key, d.r)) return;
-      let house: unknown = null;
-      try { house = o.house(d.page.house); } catch { /* unreadable: names nothing */ }
       const m = planRead(house, d.r, entry);
       if ('refused' in m) throw new Error(m.refused);
       s.asked = now();
+      if (spec.dockedMs !== undefined) o.memory?.set(d.key, { asked: s.asked, ...(s.last ? { last: s.last } : {}) });
       for (const p of pages) p.opened.delete(d.key);
       s.next = now() + spec.everyMs; seen.set(d.key, s);          // counted from the asking, whatever comes of it
       const response = await o.send(m.domain, m.service, m.service_data);
@@ -98,6 +104,7 @@ export function createResponsePoller(o: PollerOptions) {
       if ((JSON.stringify(response) ?? '').length > MAX_ANSWER) throw new Error('the answer is too long');
       s.failures = 0;
       result = s.last = { key: d.key, at: new Date(now()).toISOString(), response };
+      if (spec.dockedMs !== undefined) o.memory?.set(d.key, { asked: s.asked, last: result });
     } catch (e) {
       if (me !== run) return;
       const wait = BACKOFF_MS[Math.min(s.failures++, BACKOFF_MS.length - 1)];
@@ -114,7 +121,13 @@ export function createResponsePoller(o: PollerOptions) {
       for (const [k, r] of page.reads) if (rested(k, responseService(r.service)?.dockedMs)) page.opened.add(k);
       pages.add(page);
       if (seen.size > 200) for (const [k, s] of seen) if (s.next < now() - 86_400_000) seen.delete(k);      // days of prices gone by
-      for (const k of page.reads.keys()) { const last = seen.get(k)?.last; if (last) send(last); }
+      for (const [k, r] of page.reads) {
+        const ms = responseService(r.service)?.dockedMs, was = seen.get(k), old = was?.last ? null : kept(k, ms);
+        // asked by an earlier page: counted as if this one had
+        if (old && old.asked <= now()) seen.set(k, { ...(was ?? { failures: 0 }), next: Math.max(was?.next ?? 0, old.asked + responseService(r.service)!.everyMs), asked: Math.max(was?.asked ?? 0, old.asked), ...(old.last ? { last: old.last } : {}) });
+        const last = seen.get(k)?.last;
+        if (last) send(last);
+      }
       plan();
       return () => { pages.delete(page); plan(); };
     },

@@ -1,0 +1,121 @@
+# Home styles (#975)
+
+A home style is a ready-made set of colours, materials and furniture for a whole house, made to be applied to a house
+(#976) and later chosen in the editor (#978). It is data, not code: one JSON file per style in `library/styles/`,
+read only when a style is asked for, so nothing of it is part of the editor's first visit.
+
+The starting styles were worked out from a study of pictures of about 45 ordinary lived-in homes in Sweden, Norway,
+Denmark and Finland (December 2026; see the skill `furnish-and-style-rooms`). No picture, address or listing is kept.
+They are mostly calm, with a few bolder ones to compare with:
+
+| id | name | what it is |
+| --- | --- | --- |
+| `white-oak` | White and oak | white throughout, light oak floor, white kitchen with an oak worktop, thin curtains |
+| `warm-grey-framed` | Warm grey with a framed kitchen | warm grey-beige whole rooms, framed grey kitchen, dark worktop, black details |
+| `sage-sixties` | Sage green sixties | sage living room and bedroom, herringbone, walnut and brass, a rust sofa |
+| `white-oak-kitchen` | White with an oak kitchen | bright white, wide pale oak, oak kitchen, light stone, mostly bare windows |
+| `deep-green-cognac` | Deep green and cognac | one deep green room, smoked oak herringbone, cognac sofa, walnut and brass |
+| `family-blue-kitchen` | Family home with a blue kitchen | white, hard-wearing oak, muted blue kitchen, big corner sofa, warm children's rooms |
+| `light-grey-birch` | Light grey and birch | light grey and white, birch, white kitchen, roller blinds, muted blue textiles |
+| `greige-linen` | Greige and linen | greige whole rooms, linen to the floor, light oak, greige kitchen, brass |
+| `country-pine` | Country pine | cream walls, pine floor, grey-green framed kitchen, black iron, checked cotton |
+| `blue-grey-calm` | Calm blue-grey | blue-grey living room and bedroom, mid oak, a dark blue armchair, steel |
+| `terracotta-warm` | Warm terracotta | one muted terracotta room, oak and rattan, olive and ochre, brass |
+| `black-white-oak` | Black, white and oak | white walls, black kitchen with an oak worktop, black details, grey sofa |
+
+## The file
+
+```json
+{
+  "format": "home-studio-style/1",
+  "id": "white-oak",
+  "name": "White and oak",
+  "names": {"sv": "Vitt och ek"},
+  "description": "…",
+  "household": "A couple, sometimes with a small child",
+  "rooms": {
+    "default": {"walls": {"color": "#f2f0eb", "name": "Warm white"}, "ceiling": …, "trim": …, "floor": {"color": "#c8a97e", "name": "Light oak boards", "like": "wood_floor"}},
+    "bathroom": {"walls": {"color": "#f4f3ef", "like": "wall_tiles"}, "floor": …}
+  },
+  "kitchen": {"fronts": …, "worktop": …, "handles": "steel", "splashback": …},
+  "textiles": {"sofa": …, "armchair": …, "cushions": [… two or three …], "throw": …, "rug": …, "curtains": …, "blinds": …, "bedding": [ … ]},
+  "metal": "steel",
+  "woods": [{"color": "#c8a97e", "name": "Light oak", "like": "oak"}],
+  "windows": {"default": "curtain", "kitchen": "roller", "bathroom": "pleated", "utility": "none"},
+  "lamps": {"ceiling": "lamp-ceiling-round", "pendant": "lamp-pendant-dome", "dining": "lamp-pendant-dining", "floor": "lamp-floor-tripod", "table": "lamp-table-shade", "window": "lamp-window-dome"},
+  "models": {"sofa": "sofa-corner", "armchair": "armchair-wing", "dining_table": "dining-table-6", "dining_chair": "chair-spindle", …}
+}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `format` | `home-studio-style/1`. |
+| `id` | Lowercase letters, digits and single hyphens; the file is `<id>.json`. |
+| `name`, `names` | The name, and names by language (`{"sv": …}`). |
+| `description`, `household` | What it is, and who it was worked out for, in one line. |
+| `rooms` | Surfaces by room kind: `walls`, `ceiling`, `trim`, `floor`. `default` is required and gives all four; a kind gives only what differs. Kinds: `living`, `kitchen`, `dining`, `bedroom`, `child`, `bathroom`, `hall`, `office`, `utility`. There is no accent wall: a room's walls are one colour. |
+| `kitchen` | `fronts` and `worktop` (required), `handles`, `splashback`. |
+| `textiles` | `sofa`, `armchair`, `throw`, `rug`, `curtains`, `blinds`, and lists `cushions` (two or three colours; others are a warning) and `bedding`. |
+| `metal` | The one metal for handles, rods and lamps. |
+| `woods` | One or two wood tones for furniture. |
+| `windows` | The covering by room kind (`default` for the rest): `curtain`, `roller`, `pleated`, `venetian`, `shutter` or `none`. |
+| `lamps` | Library model ids for `ceiling`, `pendant`, `dining`, `floor`, `table`, `window`, `wall`. |
+| `models` | Library model ids for `sofa`, `armchair`, `coffee_table`, `side_table`, `tv_bench`, `bookcase`, `dining_table`, `dining_chair`, `bed`, `bedside`, `chest`, `wardrobe`, `desk`, `desk_chair`, `hall_bench`, `coat_rack`, `mirror`, `rug`, `plant`, `pictures`. Every id must be in `library/models`. |
+
+A **material** is either a builder library id (`oak`, `herringbone`, `steel` …, as `home-studio library` lists them) or
+a swatch `{color, name?, names?, like?, paint?, rough?, metal?}`: `color` is `#rrggbb` and is what renders, `like` a
+library material whose pattern it takes (`wood_floor`, `wall_tiles` …), and `paint` an optional
+`{vendor, code, name?, ncs?}` label as in a house's materials (docs/paint-palettes.md). The starting styles carry no
+paint codes: a maker's code is added only when it has been read from the maker's own page, a few at a time.
+
+## Applying a style (#976)
+
+```
+home-studio style list | show <style>
+home-studio style apply <house.yaml> <style> [--rooms KEY,KEY] [--keep ID,ID] [--write --expect REV | --alt "Name"] [--json]
+```
+
+`apply` recolours what the house has and nothing else: nothing moves, nothing is added but window coverings and the
+style's materials, nothing is removed. It is a dry run unless `--write --expect REV`; the changes are one edit batch, so
+one undo step. `--alt "Name"` saves them as a look alternative (`alt create --look`) and leaves the house's look as it is
+until the alternative is adopted.
+
+- **Rooms:** each room's floor and ceiling, and the walls looking into it, take its kind's surfaces. A face that looks
+  into one room gets one colour; a face that looks into rooms of different colours is painted room by room, segment by
+  segment between wall junctions, as `wall.paint` does it. Bands such as tiles behind a worktop stay, with the style's
+  colour under them. There is never an accent wall.
+- **Trim** (skirting, casings, linings) is one material of the whole house, `trim`: set from `rooms.default.trim`, and
+  left alone with `--rooms`.
+- **Kitchen:** a run of `kitchen_unit`s gets `kitchen.style` (fronts, worktop, handles); a `type: kitchen` its fronts
+  and worktop.
+- **Furniture:** sofas and armchairs their textiles, rugs the rug, beds the bedding and the first wood, tables, chairs,
+  desks, sideboards and bookcases the first wood and the metal, loose cushions the cushion colours in turn. Screens,
+  appliances, sanitary ware, radiators, plants, door mats, devices and lamps are left as they are, as are components
+  (their colours are the component's).
+- **Windows:** a window gets the covering of the room it looks into, in the curtain or blind material. `none` leaves
+  bare windows bare and keeps a covering that is there (nothing is removed).
+- **Kept, and named in the reply:** furniture marked `confirmed:`, coverings linked to Home Assistant, outdoor shades and
+  shutters (`side: out`, or a shutter with no side), and every id in `--keep` (an item's id, a wall's id or
+  `floor.walls[i]`, an opening's, a room as `floor/key`). `confirmed:` keeps the look of furniture only: on a wall or a
+  window it is about measurements, and the style paints them all the same (use `--keep` for those).
+- **A kept room** keeps all that is in it: floor, ceiling, walls, windows and furniture. A wall face it shares with
+  another room is painted on that room's part only, and the reply says so.
+- **A kitchen run** is styled as one (`kitchen.style`): when one of its cabinets is kept or confirmed, stands in a kept room
+  or outside the rooms given, the whole run stays, and the reply says which cabinet kept it.
+- **Twice:** the style's materials get ids from the style and their names (`white_oak_warm_white`), so applying the
+  same style again finds everything in place and changes nothing.
+
+Code: `src/core/style-apply.ts` (`planStyle`, pure: a raw house and `normalize(raw)` in, ops out) and `src/cli/style.ts`.
+
+## Room kinds
+
+`roomKindOf(room)` (src/core/home-style.ts) reads a room's name, key and Home Assistant area, in English or Swedish
+(`Kök`, `Badrum`, `Sovrum 2`, `Kids' room`, `hallway`): the first kind that fits wins, so a "kids' bathroom" is a
+bathroom and a "kitchen and dining" a kitchen. Anything else is `default`.
+
+## Code
+
+- `src/core/home-style.ts`: `parseStyle` (every error with its path, warnings apart), `missingModels`, `surfacesFor`,
+  `coveringFor`, `roomKindOf`. Pure.
+- `src/cli/styles.ts`: `readStyles` and `loadStyles` read `library/styles`, check the file name against the id and every
+  model against `library/models`.

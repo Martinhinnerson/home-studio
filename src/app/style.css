@@ -457,7 +457,7 @@ html[lang=sv] #tool-options strong::before { content: 'Placera: '; }
 .bgroup { display: flex; flex-direction: column; align-items: stretch; flex: none; border-top: 1px solid #00000018; margin-top: 3px; padding-top: 3px; }
 .bgroup + button[data-site] { margin-top: 6px; }
 .bname { font-weight: 600; font-size: 12px; padding: 3px 8px 1px; max-width: 14em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.room-list h5 { margin: 8px 0 2px; font-size: 12px; }
+.room-list h5, .radar-zone h5 { margin: 8px 0 2px; font-size: 12px; }
 .render-floors:has(.bgroup) { max-height: calc(100% - 24px); overflow: auto; }
 .render-floors > * { flex: none; }
 /* the phone's floor chip: the building small over the floor's name */

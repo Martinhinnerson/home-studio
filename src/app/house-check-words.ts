@@ -1,5 +1,6 @@
 // The design rules and the results of a check (#827) in the editor's language: names, not ids. The rules are
 // core/rules.ts, the results core/rule-check.ts.
+import { doubtWords } from './robot-doubt-words.ts';
 import type { House } from '../core/spec.ts';
 import { showLength } from '../core/display-units.ts';
 import type { Finding } from '../core/inspect/types.ts';
@@ -126,6 +127,7 @@ export function resultWords(ed: Editor, house: House): (v: Violation) => string 
       case 'house': {
         const c = a.check;
         if (c.code === 'robot-place' && c.why === 'map') return t('{name} has a map of its own that is not lined up with the drawing yet, so it is not shown.', { name: c.name });
+        if (c.code === 'robot-place' && c.doubt) return doubtWords(c.doubt, c.name);
         if (c.code === 'robot-place') return t('{name} tells its place by GPS, but the house has no place on the map yet. Set it under House settings, Place on map.', { name: c.name });
         if (c.code === 'floor-overlap') return t('{upper} and {lower} overlap in height: {upper} is at {z}, below the top of {lower} at {top}.', { upper: floorName(ed, c.upper), lower: floorName(ed, c.lower), z: showLength(c.upperZ), top: showLength(c.lowerTop) });
         const p = { id: name(c.id), x: showLength(c.at[0]), y: showLength(c.at[1]), margin: showLength(c.margin) };

@@ -1,0 +1,277 @@
+{
+  "format": "home-studio-style/1",
+  "id": "family-blue-kitchen",
+  "name": "Family home with a blue kitchen",
+  "names": {
+    "sv": "Familjehem med blått kök"
+  },
+  "description": "White walls, a hard-wearing oak floor, a muted blue kitchen with an oak worktop, a large grey corner sofa and soft warm colours in the children's rooms.",
+  "household": "A family with three children and a dog",
+  "rooms": {
+    "default": {
+      "walls": {
+        "color": "#f1efea",
+        "name": "Warm white",
+        "names": {
+          "sv": "Varmvit"
+        }
+      },
+      "ceiling": {
+        "color": "#f7f6f2",
+        "name": "Ceiling white",
+        "names": {
+          "sv": "Takvitt"
+        }
+      },
+      "trim": {
+        "color": "#f1efea",
+        "name": "Warm white",
+        "names": {
+          "sv": "Varmvit"
+        }
+      },
+      "floor": {
+        "color": "#bf9c71",
+        "name": "Oak, matt lacquer",
+        "names": {
+          "sv": "Ek, matt lack"
+        },
+        "like": "wood_floor"
+      }
+    },
+    "child": {
+      "walls": {
+        "color": "#e7dccf",
+        "name": "Soft peach-beige",
+        "names": {
+          "sv": "Mjukt persikobeige"
+        }
+      }
+    },
+    "kitchen": {
+      "floor": {
+        "color": "#9f9a92",
+        "name": "Grey clinker",
+        "names": {
+          "sv": "Grå klinker"
+        },
+        "like": "floor_tiles"
+      }
+    },
+    "bathroom": {
+      "walls": {
+        "color": "#eef0ef",
+        "name": "Wall tiles",
+        "names": {
+          "sv": "Väggkakel"
+        },
+        "like": "wall_tiles"
+      },
+      "floor": {
+        "color": "#8c8f8e",
+        "name": "Floor tiles",
+        "names": {
+          "sv": "Golvklinker"
+        },
+        "like": "floor_tiles"
+      }
+    },
+    "hall": {
+      "floor": {
+        "color": "#6d6a65",
+        "name": "Stone floor",
+        "names": {
+          "sv": "Stengolv"
+        },
+        "like": "stone_tiles"
+      }
+    },
+    "utility": {
+      "walls": {
+        "color": "#eceae5",
+        "name": "Off white",
+        "names": {
+          "sv": "Bruten vit"
+        }
+      }
+    }
+  },
+  "kitchen": {
+    "fronts": {
+      "color": "#55677a",
+      "name": "Muted blue fronts",
+      "names": {
+        "sv": "Dovt blå luckor"
+      },
+      "like": "cabinet"
+    },
+    "worktop": {
+      "color": "#b88f5f",
+      "name": "Oak worktop",
+      "names": {
+        "sv": "Bänkskiva i ek"
+      },
+      "like": "oak"
+    },
+    "handles": "steel",
+    "splashback": {
+      "color": "#eeede9",
+      "name": "White tiles",
+      "names": {
+        "sv": "Vitt kakel"
+      },
+      "like": "wall_tiles"
+    }
+  },
+  "textiles": {
+    "sofa": {
+      "color": "#8f9294",
+      "name": "Washable grey",
+      "names": {
+        "sv": "Tvättbar grå"
+      },
+      "like": "fabric"
+    },
+    "armchair": {
+      "color": "#c9b9a0",
+      "name": "Beige",
+      "names": {
+        "sv": "Beige"
+      },
+      "like": "fabric_light"
+    },
+    "cushions": [
+      {
+        "color": "#d5c4a6",
+        "name": "Sand",
+        "names": {
+          "sv": "Sand"
+        },
+        "like": "cushion"
+      },
+      {
+        "color": "#7d8fa0",
+        "name": "Dusty blue",
+        "names": {
+          "sv": "Dammblå"
+        },
+        "like": "cushion"
+      },
+      {
+        "color": "#c08e6b",
+        "name": "Terracotta, soft",
+        "names": {
+          "sv": "Mjuk terrakotta"
+        },
+        "like": "cushion"
+      }
+    ],
+    "throw": {
+      "color": "#d9d2c6",
+      "name": "Oatmeal",
+      "names": {
+        "sv": "Havre"
+      },
+      "like": "fabric_light"
+    },
+    "rug": {
+      "color": "#a9a49a",
+      "name": "Flat weave grey",
+      "names": {
+        "sv": "Grå slätväv"
+      },
+      "like": "rug"
+    },
+    "curtains": {
+      "color": "#ece8e0",
+      "name": "Cotton, white",
+      "names": {
+        "sv": "Bomull, vit"
+      },
+      "like": "fabric_light"
+    },
+    "blinds": {
+      "color": "#e6e2da",
+      "name": "Blackout, light",
+      "names": {
+        "sv": "Ljus mörkläggning"
+      }
+    },
+    "bedding": [
+      {
+        "color": "#f1efea",
+        "name": "White",
+        "names": {
+          "sv": "Vitt"
+        },
+        "like": "bedding"
+      },
+      {
+        "color": "#9fb0bd",
+        "name": "Pale blue",
+        "names": {
+          "sv": "Ljusblå"
+        },
+        "like": "bedding"
+      }
+    ]
+  },
+  "metal": "steel",
+  "woods": [
+    {
+      "color": "#bf9c71",
+      "name": "Oak",
+      "names": {
+        "sv": "Ek"
+      },
+      "like": "oak"
+    },
+    {
+      "color": "#f1efea",
+      "name": "White painted wood",
+      "names": {
+        "sv": "Vitmålat trä"
+      },
+      "like": "white"
+    }
+  ],
+  "windows": {
+    "default": "curtain",
+    "kitchen": "roller",
+    "child": "roller",
+    "bedroom": "curtain",
+    "bathroom": "pleated",
+    "utility": "none"
+  },
+  "lamps": {
+    "ceiling": "lamp-ceiling-round",
+    "pendant": "lamp-pendant-dome",
+    "dining": "lamp-pendant-globes",
+    "floor": "lamp-reading",
+    "table": "lamp-table-shade",
+    "window": "lamp-star",
+    "wall": "lamp-wall-small"
+  },
+  "models": {
+    "sofa": "sofa-module-corner",
+    "armchair": "armchair-recliner",
+    "coffee_table": "coffee-table",
+    "side_table": "side-table-square",
+    "tv_bench": "tv-storage",
+    "bookcase": "cube-shelf-2x4",
+    "dining_table": "dining-table-8",
+    "dining_chair": "chair-spindle",
+    "bed": "bed-storage",
+    "bedside": "bedside-table",
+    "chest": "chest-8",
+    "wardrobe": "wardrobe-sliding",
+    "desk": "desk-corner",
+    "desk_chair": "office-chair",
+    "hall_bench": "hall-bench",
+    "coat_rack": "coat-hooks",
+    "mirror": "mirror-floor",
+    "rug": "rug-round",
+    "plant": "plant-large-leaf",
+    "pictures": "picture-frames"
+  }
+}

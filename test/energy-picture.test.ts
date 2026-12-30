@@ -116,7 +116,7 @@ describe('the feed', () => {
     s.off();
     expect(s.scopes.at(-1)).toBe('closed');
   });
-  test('the price of the house\'s own sensor is asked for by the day, never inside Home Assistant\'s panel', async () => {
+  test('the price of the house\'s own sensor is asked for by the day; without a house name nothing is', async () => {
     const r = rig(RAW);
     r.feed.update(); await tick();
     expect(r.scopes.at(-1)[2].map((x: any) => `${x.service}@${x.entity}@${x.day}`)).toEqual(['nordpool.get_prices_for_date@sensor.price@2026-06-20', 'tibber.get_prices@sensor.price@2026-06-20']);
@@ -126,6 +126,18 @@ describe('the feed', () => {
     expect([p.asked, p.scopes.length]).toEqual([0, 0]);
     expect(p.given.at(-1).made.w).toBe(4000);
     p.off();
+  });
+  test('inside Home Assistant: nothing before the settings are read, then their price sensor too; no stream to be had is no error', async () => {
+    for (const none of [false, true]) {
+      const r = rig({ floors: [] }), feed = new EnergyFeed(() => r.show, () => true, () => {}, { homePrice: true, live: () => (none ? null : r.own), settings: async () => { await tick(20); return sourcesFromPrefs(FULL); } });
+      feed.update();
+      expect(r.scopes).toEqual([]);
+      await tick(80);
+      if (none) expect(r.scopes).toEqual([]);
+      else expect(r.scopes.at(-1)[2].map((x: any) => x.entity)).toEqual(['sensor.price', 'sensor.price']);
+      expect(r.given.at(-1).grid.w).toBe(-1200);
+      feed.stop();
+    }
   });
   test('an answer gives the hours ahead; none, or a refusal, leaves the price now', async () => {
     const r = rig(RAW), price = () => r.given.at(-1).price;

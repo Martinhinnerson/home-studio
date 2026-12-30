@@ -6,8 +6,8 @@
 // is interpolated between sensors and a room without a sensor shows nothing. Every value carries its unit and the time
 // Home Assistant last heard of it, and unavailable, unknown and stale readings are said as such, never hidden or guessed.
 //
-// Layers so far: lighting, temperature, availability, problems (problems.ts, #395), energy (energy-flow.ts, #960), robots (robots.ts, #949), network (network-layer.ts, #968). Still to come (tracked in task #242): air quality,
-// security, occupancy, water, maintenance.
+// Layers so far: lighting, temperature, availability, problems (problems.ts, #395), energy (energy-flow.ts, #960), robots (robots.ts, #949), network (network-layer.ts, #968), people (people-layer.ts, #967),
+// air quality, security, water and occupancy (air-quality.ts, security.ts, water.ts, occupancy.ts, #970). Still to come: maintenance.
 
 import { normalise, type Freshness } from '../core/capabilities.ts';
 import type { TwinLayer } from './contract.ts';
@@ -15,14 +15,23 @@ import type { TwinLayer } from './contract.ts';
 export type { TwinLayer };
 
 /** Every layer the viewer can switch, in menu order. */
-export const TWIN_LAYERS: readonly TwinLayer[] = ['lighting', 'temperature', 'availability', 'problems', 'energy', 'robots', 'network'];
+export const TWIN_LAYERS: readonly TwinLayer[] = ['lighting', 'temperature', 'availability', 'problems', 'energy', 'robots', 'network', 'people', 'air_quality', 'security', 'water', 'occupancy'];
 /** Planned layers (not switchable yet). */
-export const PLANNED_LAYERS = ['air_quality', 'security', 'occupancy', 'water', 'maintenance'] as const;
+export const PLANNED_LAYERS = ['maintenance'] as const;
 /** On unless a host says otherwise: the lamps glow as they are, and a robot that says where it is is shown there (a
- *  house without one has no such layer, #949); the other layers are opt-in. */
-export const DEFAULT_LAYERS: readonly TwinLayer[] = ['lighting', 'robots'];
+ *  house without one has no such layer, #949); people likewise, but not in a guest's or shared view (#967); the other
+ *  layers are opt-in. */
+export const DEFAULT_LAYERS: readonly TwinLayer[] = ['lighting', 'robots', 'people'];
 /** A reading not heard of for this long is stale (6 hours; a host may pass its own). */
 export const STALE_AFTER_MS = 6 * 3600e3;
+
+/** Layers that colour whole floors or the whole picture: two at once could not be told apart, so one is on at a time. */
+export const TINT_LAYERS: readonly TwinLayer[] = ['temperature', 'energy', 'air_quality', 'occupancy'];
+/** The wanted layers with at most one of TINT_LAYERS: the one asked for last (not in `was`), else the last in menu order. */
+export function oneTint(want: readonly TwinLayer[], was: readonly TwinLayer[] = []): TwinLayer[] {
+  const all = TINT_LAYERS.filter((l) => want.includes(l)), fresh = all.filter((l) => !was.includes(l)), keep = (fresh.length ? fresh : all).at(-1);
+  return want.filter((l) => l === keep || !TINT_LAYERS.includes(l));
+}
 
 /** Known layer ids only, each once, in menu order. Anything else is dropped. */
 export function layerList(ids: unknown): TwinLayer[] {

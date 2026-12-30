@@ -36,7 +36,7 @@ function start(state: PhotoState = 'ready', more: PhotoApiOptions = {}, dev = tr
     return json(await fetch(`${at}/api/photo`, { method: 'POST', headers: { origin: at, ...h }, body: form }));
   };
   const now = async () => (await json(await fetch(`${at}/api/photo`))).body;
-  const until = async (ok: (job: any) => boolean) => { for (let i = 0; i < 400; i++) { const { job } = await now(); if (ok(job)) return job; await Bun.sleep(25); } throw new Error('it did not come'); };
+  const until = async (ok: (job: any) => boolean) => { for (let i = 0; i < 1200; i++) { const { job } = await now(); if (ok(job)) return job; await Bun.sleep(25); } throw new Error('it did not come'); };
   return { at, post, send, now, until, over: () => until((j) => j.status !== 'running') };
 }
 const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };

@@ -1,0 +1,42 @@
+{
+  "id": "rug-wool",
+  "name": "Rug, plain wool",
+  "category": "Decor",
+  "size": [
+    1.7,
+    2.48,
+    0.014
+  ],
+  "facing": "n",
+  "roles": {
+    "fabric": "fabric",
+    "fabric_dark": "fabric_dark"
+  },
+  "default_materials": {
+    "fabric": "#ddd5c7"
+  },
+  "materials": {
+    "fabric": {
+      "color": "#ddd5c7",
+      "rough": 0.7,
+      "role": "fabric"
+    },
+    "fabric_dark": {
+      "color": "#beb7ab",
+      "rough": 0.7,
+      "role": "fabric_dark"
+    }
+  },
+  "copy_of": "",
+  "measured": false,
+  "source": "drawn for home-studio from usual sizes; no particular product",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {},
+  "words": "carpet wool plain border living room matta ullmatta enfärgad vardagsrum",
+  "type": "rug",
+  "plan": "rug",
+  "main": "fabric"
+}

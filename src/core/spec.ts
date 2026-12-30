@@ -33,6 +33,7 @@ export interface Opening {
   shape?: 'round' | 'hex' | 'arch' | 'polygon';
   outline?: P2[];
   style?: string;          // a window's or door's style from the openings library (#357): how its frame, sashes and glass are built
+  entity?: string;         // a window's contact, pass-through (#970)
   covering?: Covering;     // a window's blind, curtain or shutter (#479)
   window_well?: import('./window-well.ts').WindowWell;   // the dug-out space outside a window or door under the ground (#890)
   sill_board?: { depth: number; overhang: number };   // a window style's own sill board (#222), for the plan
@@ -120,6 +121,7 @@ export interface Door {
   glass?: [number, number] | null;   // a glass strip, metres from the hinge
   style?: string;          // the leaf's style from the openings library (#357): flush, half-glass, full-glass, panel, sectional, up-and-over ...
   entity?: string | null;  // pass-through for Home Assistant
+  lock?: string | null;    // pass-through: the lock in it (#970)
   form?: 'double' | 'sliding' | 'pocket' | 'patio' | 'bypass' | 'folding';   // its style has two leaves or slides (#357, geom/door-forms.ts)
   thick?: number;          // with a form: its wall's thickness, metres
   fold?: 2 | 4 | 6;        // a folding door's panels (#883)
@@ -140,6 +142,7 @@ export interface Room {
   area?: string | null;    // pass-through (HA area)
   temperature?: string | null;
   humidity?: string | null;
+  co2?: string | null; pm25?: string | null; voc?: string | null;   // its air quality sensors (#970)
   buildup?: BuildupLayer[]; // its floor's layers, over the floor's own build-up (#37)
   counts_as?: 'living' | 'secondary' | 'none';   // what it is in the area totals (#882); default: worked out (geom/area-totals.ts)
   src: string;
@@ -734,6 +737,7 @@ export interface House {
   parts?: import('./house-parts.ts').ResolvedPart[];
   grid?: Record<string, unknown> | null;     // pass-through: the fuse box (HA)
   energy?: import('./energy-model.ts').EnergySettings;   // which entities are the grid, the panels and the batteries (#959); only when the file has any
+  people?: import('./whereabouts.ts').Followed[];   // who is followed to a room, and the sensor that says which (#967); only when the file has any
   circuits?: Circuit[];                      // the fuse box's circuits (B9, #232); only when the file has any
   car?: Record<string, unknown> | null;      // pass-through
   extra?: Record<string, unknown> | null;    // pass-through card data (old `twin:`)

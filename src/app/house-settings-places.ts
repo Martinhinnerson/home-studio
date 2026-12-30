@@ -11,7 +11,7 @@ export const CATEGORIES = [
   { id: 'plot', name: msg('Plot and property line'), sections: ['plot-ground', 'plot:line'] },
   { id: 'ground', name: msg('Ground and foundation'), sections: ['plot:ground', 'foundation', 'sit-on-ground'] },
   { id: 'rules', name: msg('Rules and limits'), sections: ['design-rules', 'kept-rules', 'plot:limits'] },
-  { id: 'ha', name: msg('Home Assistant'), sections: ['ha-links', 'missing'] },
+  { id: 'ha', name: msg('Home Assistant'), sections: ['ha-links', 'missing', 'people'] },
 ] as const;
 export type CategoryId = (typeof CATEGORIES)[number]['id'];
 

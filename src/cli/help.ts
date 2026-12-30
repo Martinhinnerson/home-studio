@@ -18,7 +18,7 @@ export const EVERYDAY: Record<string, string> = {
 export const GROUPS: Record<string, string[]> = {
   everyday: Object.keys(EVERYDAY),
   change: ['do', 'propose', 'recipe', 'building', 'confirm', 'guess', 'unmark', 'alt', 'trial', 'snapshot', 'timeline', 'renovation'],
-  files: ['import', 'templates', 'project', 'pack', 'unpack', 'assets', 'relink', 'library', 'materials', 'palette', 'convert', 'migrate'],
+  files: ['import', 'templates', 'project', 'pack', 'unpack', 'assets', 'relink', 'library', 'materials', 'palette', 'style', 'convert', 'migrate'],
   look: ['photo', 'film', 'find', 'related', 'dimensions', 'constraints', 'collection', 'marks', 'views', 'annotations', 'schedule', 'confidence', 'completeness', 'rules', 'tour', 'cost'],
   drawings: ['drawing', 'drawings', 'sheets', 'section', 'elevation', 'profile', 'handbook', 'share', 'seasons'],
   ground: ['terrain', 'register', 'import-parcel', 'geo', 'site', 'cutfill', 'foundation', 'runoff', 'suggest-walls'],
@@ -66,6 +66,7 @@ export const USAGE: Record<string, string> = {
   pack: `  home-studio pack    <house.yaml|folder> [--out x.hstudio] [--for someone-else|myself] [--private] [--history] [--location]`,
   assets: `  home-studio assets  <house.yaml> [--json]`,
   sensors: `  home-studio sensors <house.yaml> list|preview [--snapshot f.json] [--json]  (user-defined spatial sensors, O5)`,
+  style: `  home-studio style   <list|show|apply>  (ready-made home styles: recolour a house's walls, floors, kitchen and textiles; style --help)`,
   kitchen: `  home-studio kitchen <house.yaml> [--run NAME] [--floor ID] [--json]  (the parts list of each kitchen run: cabinets, worktop and plinth; kitchen --help)`,
   quantities: `  home-studio quantities <house.yaml> [--room R] [--alternative A] [--shopping] [--json|--csv]  (floor, wall paint, ceiling, skirting, items per room with prices: and a shopping list; quantities --help)`,
   heatloss: `  home-studio heatloss <house.yaml> [--room R] [--outdoor -18] [--indoor 21] [--ach 0.5] [--history f.json] [--json]  (heat loss per room: W, W/m², share per element, assumed U-values; heatloss --help)`,

@@ -7,11 +7,9 @@ import { FakeStateSource } from '../viewer/fakes.ts';
 import type { EntityState, Twin } from '../viewer/contract.ts';
 import { sunPosition, zonedTime } from '../core/solar.ts';
 import { simName } from './sim-things.ts';
+import { SUN, type Weather } from './sim-weather.ts';
 
-export type Weather = 'clear' | 'cloudy' | 'rain' | 'snow';
-export const WEATHERS: Weather[] = ['clear', 'cloudy', 'rain', 'snow'];
 
-export const SUN = 'sun.sun';
 export const WEATHER = 'weather.forecast_home';
 
 /** What the twin binds, by kind (the panel lists these; the source holds a state for each). */
@@ -45,7 +43,8 @@ export function simEntities(twin: Twin): SimEntities {
   return {
     lamps: once(rows(twin.lamps).flatMap((l) => (l.main ? [l.main, l.entity] : [l.entity]).map((e) => ({ entity: str(e), label: nice(str(e)), floor: str(l.floor) })))),
     openings: once(rows(twin.devices).filter((d) => d.kind === 'door' || d.kind === 'window' || d.kind === 'slide')
-      .map((d) => ({ entity: str(d.entity), label: str(d.object).replace(/^(Door|Window) /, '').replace(d.kind === 'slide' ? / door \d+$/ : /$^/, '') || nice(str(d.entity)), kind: d.kind as 'door' | 'window' | 'slide', floor: str(d.floor) }))),
+      .map((d) => ({ entity: str(d.entity), label: str(d.object).replace(/^(Door|Window) /, '').replace(d.kind === 'slide' ? / door \d+$/ : /$^/, '') || nice(str(d.entity)), kind: d.kind as 'door' | 'window' | 'slide', floor: str(d.floor) }))
+      .concat(rows(twin.contacts).map((c) => ({ entity: str(c.entity), label: nice(str(c.entity)), kind: 'window' as const, floor: str(c.floor) })))),
     motion: once(rows(twin.motion).map((m) => ({ entity: str(m.entity), label: rooms.get(str(m.room)) || nice(str(m.entity)), floor: str(m.floor) }))),
     temperatures: once(rows(twin.rooms).filter((r) => typeof r.temperature === 'string')
       .map((r) => ({ entity: str(r.temperature), label: str(r.label) || str(r.key), floor: str(r.floor) }))),

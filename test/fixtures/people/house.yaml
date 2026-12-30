@@ -1,0 +1,36 @@
+# A made-up house for the people layer (test/people.test.ts, test/browser/people.ts, #967): a radar with two targets and
+# two zones in the living room, one in an outbuilding that stands at an angle, and a person and a tag followed to a room.
+house: People test
+people:
+  - {entity: person.anna, where: sensor.anna_phone_area}
+  - {where: sensor.keys_area}    # a tag without a person
+buildings:
+  - {name: Studio, at: [12, 1], rot: 30}
+floors:
+  - id: ground
+    z: 0
+    walls:
+      - {from: [0, 0], to: [8, 0], openings: [{type: door, offset: 3.5, width: 0.9, door: {name: Front door}}]}
+      - {from: [8, 0], to: [8, 5]}
+      - {from: [8, 5], to: [0, 5]}
+      - {from: [0, 5], to: [0, 0]}
+      - {from: [5, 0], to: [5, 5], outer: false, openings: [{type: door, offset: 2, width: 0.9}]}
+    rooms:
+      - {key: living, name: Living room, rects: [[0, 0, 5, 5]], floor: wood_floor}
+      - {key: kitchen, name: Kitchen, rects: [[5, 0, 8, 5]], area: matlagning, floor: wood_floor}
+    motion:
+      - {entity: binary_sensor.living_presence, room: living, kind: mmwave, at: [2, 0.1], z: 1.5, facing: 90, targets: [{x: sensor.living_target_1_x, y: sensor.living_target_1_y}, {x: sensor.living_target_2_x, y: sensor.living_target_2_y}], zones: [{rect: [-1.5, 2.5, 0.5, 4.2], entity: binary_sensor.sofa_zone}, {rect: [1, 0.6, 2.6, 2], entity: sensor.desk_count}]}
+    furniture:
+      - {type: sofa, name: Sofa, at: [1.6, 3.6], size: [2, 0.9, 0.8]}
+  - id: studio
+    building: Studio
+    z: 0
+    walls:
+      - {from: [0, 0], to: [4, 0]}
+      - {from: [4, 0], to: [4, 4]}
+      - {from: [4, 4], to: [0, 4]}
+      - {from: [0, 4], to: [0, 0]}
+    rooms:
+      - {key: work, name: Workshop, rects: [[0, 0, 4, 4]], floor: wood_floor}
+    motion:
+      - {room: work, kind: mmwave, at: [0.1, 2], facing: 0, targets: [{x: sensor.work_x, y: sensor.work_y}]}

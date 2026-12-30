@@ -3,7 +3,8 @@
 // be {state, attributes} and `weather` is one of Render's four. The states go into Render's own simulated source
 // (app/render-sim.ts), so what the file leaves out is as Render starts: lamps off, doors closed, blinds up, 21 °C.
 // Pure: no files, no clock, no network, and never Home Assistant.
-import { SimulatedStates, SUN, WEATHERS, type Weather } from '../app/render-sim.ts';
+import { SimulatedStates } from '../app/render-sim.ts';
+import { SUN, WEATHERS, type Weather } from '../app/sim-weather.ts';
 import type { Twin } from '../viewer/contract.ts';
 import { clock } from '../core/automation-draft.ts';
 import { readScenario } from '../core/scenario.ts';

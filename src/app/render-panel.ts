@@ -3,7 +3,8 @@
 // talks to Home Assistant. Every control carries data-sim="..." so tests can find it.
 
 import { h } from './panel.ts';
-import { WEATHERS, type SimulatedStates, type Weather } from './render-sim.ts';
+import type { SimulatedStates } from './render-sim.ts';
+import { WEATHERS, type Weather } from './sim-weather.ts';
 import { lightRow } from './render-sim-light.ts';
 import { t } from './i18n.ts';
 

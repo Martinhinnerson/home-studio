@@ -1,0 +1,51 @@
+house: Robot on two floors
+site:
+  grade: -0.1
+  plot: [-6, -8, 16, 16]
+  ground: lawn
+floors:
+  - id: ground
+    name: Ground floor
+    z: 0
+    height: 2.5
+    walls:
+      - {from: [0, 0], to: [10, 0], openings: [{type: window, offset: 1.5, width: 1.6}]}
+      - {from: [10, 0], to: [10, 8], openings: [{type: door, offset: 1.5, width: 0.9}]}
+      - {from: [10, 8], to: [0, 8], openings: [{type: window, offset: 2, width: 1.4}]}
+      - {from: [0, 8], to: [0, 0]}
+      - {from: [6, 0], to: [6, 8], outer: false, openings: [{type: door, offset: 1.5, width: 0.9}, {type: open, offset: 5.2, width: 1.4}]}
+      - {from: [6, 4], to: [10, 4], outer: false, openings: [{type: door, offset: 1, width: 0.9}]}
+    rooms:
+      - {key: living, name: Living room, rects: [[0, 0, 6, 8]], floor: wood_floor}
+      - {key: hall, name: Hall, rects: [[6, 0, 10, 4]], floor: stone_tiles}
+      - {key: kitchen, name: Kitchen, rects: [[6, 4, 10, 8]], floor: stone_tiles}
+    furniture:
+      - {type: sofa, name: Sofa, at: [1.2, 4], rot: 90, size: [2.2, 0.95, 0.8]}
+    devices:
+      # the vacuum, and how its map of each floor lies
+      - type: cylinder
+        kind: vacuum
+        name: Dusty
+        at: [5.6, 0.4]   # its dock
+        r: 0.18
+        h: 0.1
+        entity: vacuum.dusty
+        track:
+          source: dreame   # the map camera
+          entity: camera.dusty_map
+          map: {offset: [5.6, 0.4], rotate: 90, scale: 0.001}   # ground floor
+  - id: upper
+    name: Upper floor
+    z: 2.8
+    height: 2.4
+    walls:
+      - {from: [0, 0], to: [10, 0], openings: [{type: window, offset: 2, width: 1.2}]}
+      - {from: [10, 0], to: [10, 8]}
+      - {from: [10, 8], to: [0, 8]}
+      - {from: [0, 8], to: [0, 0]}
+      - {from: [0, 5], to: [10, 5], outer: false, openings: [{type: door, offset: 2, width: 0.9}, {type: door, offset: 7, width: 0.9}]}
+      - {from: [5, 5], to: [5, 8], outer: false}
+    rooms:
+      - {key: loft, name: Loft, rects: [[0, 0, 10, 5]], floor: wood_floor}
+      - {key: bedroom, name: Bedroom, rects: [[0, 5, 5, 8]], floor: wood_floor}
+      - {key: bath, name: Bathroom, rects: [[5, 5, 10, 8]], floor: stone_tiles}

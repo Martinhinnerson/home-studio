@@ -144,13 +144,13 @@ a `◷`. The list has what is made, stored, bought or sold and used, and what no
 and for a house with `grid:` or `energy:`; without `energy:` and without Energy settings it is the plain flow of `grid:` and
 `power:`. The settings are read once when the layer is switched on, and sensors the house does not bind come on a stream of the
 layer's own (`src/app/render-energy.ts`), so the house's stream and any control are not touched. Inside Home Assistant's
-panel only what the house file names is shown. Simulated has a made-up day that follows the simulated sun (`sim-energy.ts`).
+panel it is the same for an administrator (#988); anyone else, and an older integration, gets what the house file names. Simulated has a made-up day that follows the simulated sun (`sim-energy.ts`).
 
 **The price** (#963) stands under the list: now, with "cheap now" or "dear now", and the coming 24 hours as bars, the cheapest three
 hours in a row marked; the line from the street is green or red-orange with it. The bands are the quarters of today's prices.
 The hours ahead come from Nord Pool or Tibber (below), one day at a time and tomorrow's from 13:15 the market's time, and **only
 for a sensor the house file names** as `energy.grid.price`: with the price only in the Energy settings there is the price now
-and no hours ahead. The currency and unit are the sensor's. A fixed price has nothing to choose by and is not shown.
+and no hours ahead. Inside Home Assistant (the card, and Studio's panel for an administrator) the settings' own sensor is asked for too. The currency and unit are the sensor's. A fixed price has nothing to choose by and is not shown.
 `src/core/price-strip.ts` is pure, also for the card.
 
 ### Services that only answer
@@ -192,7 +192,8 @@ None of them starts, moves, plans or changes anything, and nothing that does may
 
 A refusal sends nothing. In code: `robotReads(raw)` lists what a house may ask, `createHaLive().setScope(house, entities, reads)`
 asks and `onData` hears. The card builds the same message with `responseMessage` and sends it with `hass.callWS`; a user who is
-not an administrator needs the right to the entity. The editor inside Home Assistant's panel cannot ask yet.
+not an administrator needs the right to the entity. The editor inside Home
+Assistant's panel asks through the panel (`reads`, [below](#live-inside-home-assistants-panel-658)), which checks against the published house.
 
 ## The dev server's API
 
@@ -564,7 +565,7 @@ The state machine is `src/app/live-state.ts`, the element `src/app/render-state.
 In the integration's "Home Studio" sidebar panel (`?host=ha`) there is no dev server: the panel page holds `hass` and
 answers the editor over `postMessage` (`src/ha/panel-channel.ts`; the panel is ha-home-studio's
 `frontend/home-studio-panel.js`). Live offers Home Assistant as a state source when the panel answers `features` with `watch`; an older
-integration says to update it. Then:
+integration says to update it. The checks and the watch are this repository's own, in `house-live.js` ([viewer-contract.md](viewer-contract.md)). Then:
 
 | Request / push | What it does |
 |---|---|
@@ -572,18 +573,35 @@ integration says to update it. Then:
 | `{hs: 'states', watch, changed, removed}` | pushed by the panel, at most every 250 ms, each entity at its latest |
 | `{hs: 'states', watch, status: 'disconnected' \| 'resynced', snapshot?}` | Home Assistant's socket lost, and back with every state again |
 | `{op: 'unwatch', watch}` | leaving Live (the panel also stops when it is left) |
+| `{op: 'watch' \| 'unwatch', part: 'energy', …}` | a second watch beside Live's, for the energy layer's sensors; it never widens what `service` may be asked for |
+| `{op: 'reads', watch, reads: ['<service>@<entity>', …]}` | what this watch asks of [the services that only answer](#services-that-only-answer), answered with `{taken, refused: [{key, why, code?}]}`; `[]` ends it, and so does the end of the watch |
+| `{hs: 'read', watch, key, at, response \| error}` | pushed by the panel: an answer, or the last one there is |
 | `{op: 'service', domain, service, data}` | `hass.callService`, admins only, only `CONTROL_SERVICES` on one watched entity |
 
 The panel finds changes by comparing `hass.states` at each `set hass` (Home Assistant replaces the object of each
 state that changed): no subscription of its own is opened. The diff and throttle are `src/ha/panel-live.ts`
-(the panel's JavaScript is a copy of it; `test/ha-panel-live.test.ts`). The editor's side is
+(`test/ha-panel-live.test.ts`). The editor's side is
 `src/app/ha-panel-live.ts`: the same state source and control adapter interfaces as the dev server's, with
 `src/ha/control.ts`'s rules run in the page (only what the house binds, nothing while the states are
 not live, never a garage door or gate, nothing queued). Switches, fans, players and helpers are sent only when the panel's
-`features` includes `switching` (its copy of the service list takes them); else the box explains. Control keeps its opt-in (type the instance address, the
+`features` includes `switching` (its service list takes them); else the box explains. Control keeps its opt-in (type the instance address, the
 page's own origin); a user who is not an administrator only observes. Playback reads
-`history/history_during_period` through the panel; "Why did this change?" needs the dev server and is not shown.
-No token is ever passed into the iframe. `bun test/browser/ha-live-panel.ts` checks it with a stand-in panel.
+`history/history_during_period` through the panel.
+
+**Robots, energy and why (#988).** `reads` and the second watch are there when `features` includes `reads`; the editor sends an older
+panel neither, and an older editor never asks. They are for administrators only.
+- The editor names keys, the panel decides (`src/ha/panel-reads.ts`). It reads the **published** twin.json itself, checks each key with
+  `readRefusal`, and before every call reads the house again and builds the message with `planRead`. Nothing else in the editor's
+  message is looked at. A robot that is only in the draft is refused with `code: 'not_published'`, which *Line up the robot's map* says.
+- Intervals, back-off and the docked rule are the poller's. When a docked mower was last asked is in the browser's storage, one
+  record for the panel and the dashboard card, so neither wakes it again for the other.
+- A price sensor is the one the published house names, else the one of Home Assistant's Energy settings, as Home Assistant answered the
+  panel. The editor reads `energy/get_prefs` once, when the energy layer is first switched on (again after another house or source was chosen).
+- "Why did this change?" is `src/ha/why.ts` run in the page (`src/app/ha-panel-why.ts`): history, logbook and traces through `ws`,
+  reads only, once per press, kept nowhere. The rooms for its guesses are those of the open house.
+
+No token is ever passed into the iframe. `bun test/browser/ha-live-panel.ts` checks it with a stand-in for an older panel, and then with
+the integration's own panel (`HOME_STUDIO_FRONTEND`, or the checkout beside this one).
 
 ### Pictures, models and versions inside Home Assistant's panel (#813, #814)
 

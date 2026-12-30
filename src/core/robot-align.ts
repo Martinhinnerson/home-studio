@@ -39,16 +39,16 @@ export function fitPairs(pairs: readonly PointPair[], rigid: boolean, mirror = f
   return { fit: f, residuals, error: Math.sqrt(residuals.reduce((s, r) => s + r * r, 0) / n) };
 }
 
+/** A fit as the house file writes it (millimetres, thousandths of a degree), without what is as it is anyway. */
+export function cleanFit(m: RobotMapFit, rigid = false): Partial<RobotMapFit> {
+  const offset: P2 = [round(m.offset[0], 3), round(m.offset[1], 3)], rotate = round(m.rotate, 3), scale = rigid ? 1 : Number(m.scale.toPrecision(6));
+  return { ...((offset[0] || offset[1]) && { offset }), ...(rotate && { rotate }), ...(scale !== 1 && { scale }), ...(!rigid && m.mirror && { mirror: true }) };
+}
 const round = (v: number, d: number) => Math.round(v * 10 ** d) / 10 ** d + 0;
 /** The robot's `track` with the change in it, as the house file writes it (millimetres, thousandths of a degree). Null:
  *  nothing changed. */
 export function alignedTrack(track: RobotDevice['track'], d: RobotMapFit, base: RobotMapFit = track.map ?? NO_FIT): Record<string, unknown> | null {
-  const f = composeFits(base, d), rigid = rigidMap({ track });
-  const clean = (m: RobotMapFit) => {
-    const offset: P2 = [round(m.offset[0], 3), round(m.offset[1], 3)], rotate = round(m.rotate, 3), scale = rigid ? 1 : Number(m.scale.toPrecision(6));
-    return { ...((offset[0] || offset[1]) && { offset }), ...(rotate && { rotate }), ...(scale !== 1 && { scale }), ...(!rigid && m.mirror && { mirror: true }) };
-  };
-  const map = clean(f), was = clean(track.map ?? NO_FIT);
+  const f = composeFits(base, d), rigid = rigidMap({ track }), map = cleanFit(f, rigid), was = cleanFit(track.map ?? NO_FIT, rigid);
   if (JSON.stringify(map) === JSON.stringify(was)) return null;
   const { map: _, ...rest } = track;
   return { ...rest, ...(Object.keys(map).length && { map }) };
@@ -67,6 +67,12 @@ export function firstBase(robot: RobotDevice, numbers: readonly number[], calibr
   const scale = UNIT[source] ?? (most > 2000 ? 0.001 : most > 60 ? 0.01 : 1);
   const seen = source === 'valetudo' ? { rotate: 0, mirror: true } : calibration ? fitThroughPicture(calibration, { offset: [0, 0], rotate: 0, scale: 1, mirror: true }) : null;
   return { offset: [0, 0], rotate: seen ? round(Math.round(seen.rotate / 90) * 90, 0) : 0, scale, ...(seen?.mirror && { mirror: true }) };
+}
+/** Where another map of the same vacuum is put before anybody has lined it up (#957): as large and as much turned over as the
+ *  map that is, since its numbers are the same kind; the rest is new. */
+export function nextBase(robot: RobotDevice, numbers: readonly number[], calibration?: unknown): RobotMapFit {
+  const { map, maps, ...track } = robot.track, like = map ?? Object.values(maps ?? {})[0], first = firstBase({ ...robot, track }, numbers, calibration);
+  return like ? { offset: [0, 0], rotate: first.rotate, scale: like.scale, ...(like.mirror && { mirror: true }) } : first;
 }
 /** All numbers of a robot's own map, for firstBase. */
 export const mapNumbers = (m: VacuumMap): number[] => [...(m.position ? [m.position.at] : []), ...(m.dock ? [m.dock] : []), ...m.areas.flatMap((a) => a.outline), ...(m.path ?? []).flat()].flat();

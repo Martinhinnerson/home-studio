@@ -230,8 +230,8 @@ export function bodyOf(item: Item, kind: BodyKind, floor: string, opts: BodyOpti
   const rect = Array.isArray(item.rect) && item.rect.length === 4 ? item.rect : undefined;
   const sz = Array.isArray(item.size) ? item.size.filter(num) : [];
   const nominal = opts.nominal?.(item.type);
-  // a library model with no size is drawn at its own size (furniture.ts), which the library's index has
-  const own = !sz.length && typeof item.model === 'string' && item.model.startsWith('lib:') ? (opts.footprints ?? libraryFootprint)(item.model)?.size : undefined;
+  // a library model is drawn at its own size where the item's size does not say (furniture.ts, #987), which the library's index has
+  const own = sz.length < 3 && typeof item.model === 'string' && item.model.startsWith('lib:') ? (opts.footprints ?? libraryFootprint)(item.model)?.size : undefined;
   let at: P2, w: number, d: number, h: number | undefined = sz[2];
   let rot = num(item.rot) ? item.rot : 0;
   let shape: Poly | undefined;
@@ -248,8 +248,8 @@ export function bodyOf(item: Item, kind: BodyKind, floor: string, opts: BodyOpti
   } else if (Array.isArray(item.at) && item.at.length >= 2) {
     at = [item.at[0], item.at[1]];
     if (num(raw.r)) { w = d = raw.r * 2; shape = circlePoly(at, raw.r); }
-    else if (sz.length >= 2) { w = sz[0]; d = sz[1]; }
-    else if (own) { w = own[0]; d = own[1]; h = own[2]; }
+    else if (sz.length >= 2) { w = sz[0]; d = sz[1]; if (own) h = own[2]; }
+    else if (own) { w = sz[0] ?? own[0]; d = own[1]; h = own[2]; }
     else if (sz.length === 1) { w = sz[0]; d = nominal?.[1] ?? 0.5; flags.push('depth-assumed'); }
     else if (nominal) { w = nominal[0]; d = nominal[1]; flags.push('size-nominal'); }
     else { w = d = 0.5; flags.push('size-default'); }

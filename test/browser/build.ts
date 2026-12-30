@@ -30,3 +30,10 @@ export function builtViewer(): string {
   assert.equal(r.exitCode, 0, r.stderr.toString());
   return out;
 }
+/** The module the card and the panel share with Studio (what `bun run release:viewer` writes as viewer/house-live.js, #983). */
+export function builtLive(): string {
+  const out = join(temp('hs-live-'), 'house-live.js');
+  const r = Bun.spawnSync(['bun', 'build', 'src/ha/host-live.ts', '--format', 'esm', '--target', 'browser', '--outfile', out], { cwd: root });
+  assert.equal(r.exitCode, 0, r.stderr.toString());
+  return out;
+}

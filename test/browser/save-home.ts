@@ -292,7 +292,7 @@ try {
     await page.evaluate(async () => {
       for (let left = 50; ; left--) {
         try { return await (await navigator.storage.getDirectory()).removeEntry('moved', { recursive: true }); }
-        catch (e) { if (!left || (e as Error).name !== 'InvalidModificationError') throw e; await new Promise((r) => setTimeout(r, 100)); }
+        catch (e) { if (!left || !['InvalidModificationError', 'NoModificationAllowedError'].includes((e as Error).name)) throw e; await new Promise((r) => setTimeout(r, 100)); }
       }
     });
     await edit(page, 'Again');

@@ -104,7 +104,7 @@ export function modelFromHouse(house: House, raw: any, revision: string): GraphM
         sides = [...new Set(probes.slice(1).map(p => rr.find(r => r.geom?.contains(p))?.id).filter((x): x is string => !!x))].sort();
         if (sides.length === 2) { addAdjacent(sides[0], sides[1], src.replace(/\.openings\[\d+\]$/, ''), [id]); addAdjacent(sides[1], sides[0], src.replace(/\.openings\[\d+\]$/, ''), [id]); }
       }
-      nodes.push({ id, kind: 'opening', type, name: o?.door?.name ?? o?.name ?? src, parent: parent ?? 'floor:' + rf.id, entities: ent ? [{ entity: ent }] : [], ...noHa(o), src,
+      nodes.push({ id, kind: 'opening', type, name: o?.door?.name ?? o?.name ?? src, parent: parent ?? 'floor:' + rf.id, entities: [...(ent ? [{ entity: ent }] : []), ...(isEntityId(o?.door?.lock) ? [{ entity: o.door.lock, role: 'lock' }] : [])], ...noHa(o), src,
         wall: src.replace(/\.openings\[\d+\]$/, ''), ...(sides.length ? { rooms: sides } : {}) });
     }));
   }

@@ -5,7 +5,8 @@
 import type { House } from '../core/spec.ts';
 import { studyDay, type DayStudy, type WindowSun } from '../core/sun-study.ts';
 import { h } from './panel.ts';
-import { SUN, type SimulatedStates } from './render-sim.ts';
+import type { SimulatedStates } from './render-sim.ts';
+import { SUN } from './sim-weather.ts';
 import { upFaces } from './panel-place.ts';
 import { t } from './i18n.ts';
 

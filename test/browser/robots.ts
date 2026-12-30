@@ -76,6 +76,23 @@ try {
   await floor(page, 'upper');
   s = await seen(page);
   assert(!s.vacuum!.group, 'the vacuum is not seen on the floor over it');
+  // carried upstairs it drives there; with a new map it stands in its dock and Live says why (#957)
+  const vacuum = '"ground:cylinder:vacuum"', tick = (what: string) => page.locator(`[data-sim=${vacuum.replace('"', `"${what}:`)}]`);
+  await tick('robot-carried').check();
+  s = await seen(page);
+  assert(s.vacuum?.group && s.vacuum.parts.driven && s.vacuum.parts.planned, `carried upstairs: ${JSON.stringify(s)}`);
+  await look(page, [5, 4, 2.8], 15, 35);
+  await shot(page, '1440-vacuum-carried');
+  await tick('robot-carried').uncheck();
+  await floor(page, 'ground');
+  await tick('robot-remapped').check();
+  s = await seen(page);
+  assert(/its map has changed/.test(s.vacuum!.tag) && s.vacuum!.old && Math.hypot(s.vacuum!.at.x - 0.5, s.vacuum!.at.y - 0.5) < 0.01 && !Object.values(s.vacuum!.parts).some(Boolean), `in its dock, no lines: ${JSON.stringify(s.vacuum)}`);
+  assert.match(await page.locator('.render-robot-doubt').innerText(), /has changed, line it up again/);
+  await look(page, [5, 4, 0], 15, 35);
+  await shot(page, '1440-vacuum-new-map');
+  await tick('robot-remapped').uncheck();
+  assert.equal(await page.locator('.render-robot-doubt').isVisible(), false);
   await floor(page, 'outdoor');
   s = await seen(page);
   assert(s.mower?.group && s.mower.node && s.mower.parts.driven && s.mower.parts.planned && s.mower.parts.mown, 'the mower drives');

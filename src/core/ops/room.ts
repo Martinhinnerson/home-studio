@@ -5,7 +5,7 @@ import { OpError, type RoomT } from '../edit-ops.ts';
 import { buildupRaw } from '../buildup.ts';
 import { setHa } from './ha-none.ts';
 
-export const ROOM_SET_FIELDS = ['name', 'material', 'ceiling', 'area', 'temperature', 'humidity', 'buildup', 'ha', 'counts_as'] as const;
+export const ROOM_SET_FIELDS = ['name', 'material', 'ceiling', 'area', 'temperature', 'humidity', 'co2', 'pm25', 'voc', 'buildup', 'ha', 'counts_as'] as const;
 
 export function setRoom(doc: HouseDocument, t: RoomT, f: Record<string, unknown>) {
   const given = Object.keys(f).filter((k) => f[k] !== undefined);

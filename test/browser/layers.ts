@@ -10,7 +10,7 @@ import { strict as assert } from 'node:assert';
 import { existsSync, mkdirSync, mkdtempSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { builtViewer } from './build.ts';
+import { builtLive, builtViewer } from './build.ts';
 import { chromium, deadline, serveEditor, stepTimeout, track, type Page } from './guard.ts';
 import { viewerFixture } from '../fixtures/viewer/build.ts';
 
@@ -23,7 +23,7 @@ process.env.HOME_STUDIO_CONFIG = mkdtempSync(join(tmpdir(), 'layers-config-')); 
 const root = join(import.meta.dir, '../..');
 const shots = process.env.KEEP_PNG ?? mkdtempSync(join(tmpdir(), 'layers-'));
 mkdirSync(shots, { recursive: true });
-const viewerJs = builtViewer();
+const viewerJs = builtViewer(), liveJs = builtLive();
 const fakes = await Bun.build({ entrypoints: [join(root, 'src/viewer/fakes.ts')], format: 'esm', target: 'browser' });
 assert(fakes.success, String(fakes.logs));
 const fakesJs = await fakes.outputs[0]!.text();
@@ -153,12 +153,12 @@ try {
     await page.click('#render-button');
     await page.waitForFunction(() => { const r = (window as any).studio.render; return r.active && r.shown && r.shown === r.draftId(); }, null, { timeout: 90_000 });
     const pressed = () => page.evaluate(() => [...document.querySelectorAll('.render-layers button:not([hidden])')].map((b: any) => b.dataset.layer + ':' + b.getAttribute('aria-pressed')).join());
-    assert.equal(await pressed(), 'lighting:true,temperature:false,availability:false,problems:false,energy:false');
+    assert.equal(await pressed(), 'lighting:true,temperature:false,availability:false,problems:false,energy:false,people:true,security:false,occupancy:false');
     await page.click('.render-floors [data-floor=ground]');
     await page.click('.render-layers [data-layer=temperature]');
     await page.click('.render-layers [data-layer=availability]');
-    assert.deepEqual(await page.evaluate(() => (window as any).studio.render.viewer.getLayers()), ['lighting', 'temperature', 'availability']);
-    assert.equal(await pressed(), 'lighting:true,temperature:true,availability:true,problems:false,energy:false');
+    assert.deepEqual(await page.evaluate(() => (window as any).studio.render.viewer.getLayers()), ['lighting', 'temperature', 'availability', 'people']);
+    assert.equal(await pressed(), 'lighting:true,temperature:true,availability:true,problems:false,energy:false,people:true,security:false,occupancy:false');
     await frames(page, 8);
     const kitchen = await page.evaluate(() => [...document.querySelectorAll('.render-canvas .label')].find((e) => /^Kitchen/.test(e.textContent!))?.textContent ?? '');
     assert.match(kitchen, /^Kitchen 21[.,]0 °C just now$/, 'the simulated sensor with its unit and time: ' + kitchen);
@@ -166,9 +166,9 @@ try {
     // the layers survive a rebuild (graphics change mounts a new viewer)
     await page.selectOption('.render-panel select[aria-label=Graphics]', 'Medium');
     await page.waitForFunction(() => { const r = (window as any).studio.render; return r.mounts >= 2 && r.shown && !document.querySelector('.render-msg:not([hidden])'); }, null, { timeout: 90_000 });
-    assert.deepEqual(await page.evaluate(() => (window as any).studio.render.viewer.getLayers()), ['lighting', 'temperature', 'availability']);
+    assert.deepEqual(await page.evaluate(() => (window as any).studio.render.viewer.getLayers()), ['lighting', 'temperature', 'availability', 'people']);
     await page.click('.render-layers [data-layer=lighting]');
-    assert.equal(await pressed(), 'lighting:false,temperature:true,availability:true,problems:false,energy:false');
+    assert.equal(await pressed(), 'lighting:false,temperature:true,availability:true,problems:false,energy:false,people:true,security:false,occupancy:false');
     await page.close();
   }
 
@@ -183,6 +183,7 @@ try {
       if (path === '/vendor/house-viewer.js') {      // the viewer built from this checkout (re-vendored before landing; parity checks that)
         return Bun.file(viewerJs).text().then((t) => new Response(t.replace(/"three(\/examples\/jsm\/[^"]+)?"/g, (_m, sub) => '"./' + (sub ? sub.split('/').pop() : 'three.module.min.js') + '"'), { headers: { 'content-type': 'text/javascript' } }));
       }
+      if (path === '/vendor/house-live.js') return new Response(Bun.file(liveJs), { headers: { 'content-type': 'text/javascript' } });
       const f = Bun.file(join(frontend!, path));
       return f.size ? new Response(f) : new Response('not found', { status: 404 });
     } }));
@@ -193,8 +194,8 @@ try {
     await page.waitForFunction(() => (document.querySelector('home-studio-card') as any)?._ready, null, { timeout: 90_000 });
     const ev = <T>(f: string) => page.evaluate(`(() => { const c = document.querySelector('home-studio-card'), R = c.shadowRoot; ${f} })()`) as Promise<T>;
     assert.deepEqual(await ev('return c.layers()'), ['lighting', 'temperature', 'availability'], 'started from the layers option');
-    // Neighbours (#691) has its own checks in card-reload.ts and map.ts
-    const menu = () => ev<string>(`return [...R.querySelectorAll('.ovl button[data-layer]:not([data-layer=neighbours])')].map((b) => b.dataset.layer + ':' + b.classList.contains('on')).join()`);
+    // Neighbours (#691) has its own checks in card-reload.ts and map.ts, Energy and Robots (#983) in card-live.ts
+    const menu = () => ev<string>(`return [...R.querySelectorAll('.ovl button[data-layer]:not([data-layer=neighbours]):not([data-layer=energy]):not([data-layer=robots])')].map((b) => b.dataset.layer + ':' + b.classList.contains('on')).join()`);
     assert.equal(await menu(), 'lighting:true,temperature:true,availability:true,problems:false');
     await frames(page, 10);
     const texts = await ev<string[]>(`return [...R.querySelectorAll('.label')].filter((e) => e.style.display !== 'none').map((e) => e.textContent.replace(/\\s+/g, ' ').trim())`);

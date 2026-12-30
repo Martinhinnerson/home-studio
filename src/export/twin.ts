@@ -9,6 +9,7 @@ import { gableShape } from '../geom/gable-shape.ts';
 import { boxOnSite } from '../core/frame.ts';
 import { exportHidden } from '../core/hidden.ts';
 import { robotsOf } from '../core/robot-house.ts';
+import { twinPeople } from '../core/whereabouts.ts';
 import { houseCameras } from '../core/camera-view.ts';
 import { twinElectrical } from '../core/electrical.ts';
 import type { Floor, House, Roof } from '../core/spec.ts';
@@ -454,6 +455,7 @@ export function makeTwin(house: House, floors: FloorBuild[],
     for (const k of ['rooms', 'motion', 'leaks', 'power'] as const)
       for (const x of f.twin[k]) twin[k].push({ ...x, floor: f.key });
     twin.lamps.push(...f.twin.lamps);
+    for (const k of ['locks', 'contacts'] as const) if (f.twin[k]) twin[k] = [...((twin[k] as Obj[] | undefined) ?? []), ...f.twin[k]!.map((x) => ({ ...x, floor: f.key }))];   // #970, additive
   }
   const own = floors.filter((f) => !house.floors.find((x) => x.id === f.key)?.building);   // not a detached building's (#122)
   const base = floors.length ? baseFloor(own.length ? own : floors) : null;
@@ -484,6 +486,8 @@ export function makeTwin(house: House, floors: FloorBuild[],
   if (elec) twin.electrical = elec;
   const robots = robotsOf(house);   // mowers and vacuums that are followed (#948); left out without any
   if (robots.length) twin.robots = robots;
+  const people = twinPeople(house);   // the sensors that say where somebody is (#967), never where; left out without any
+  if (people) twin.people = people;
   twin.elements = insideAreas(makeElements(bim, house.language || 'en'), house);
   twin.walls = makeWalls(bim);
   return twin;

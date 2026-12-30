@@ -3,7 +3,7 @@
 import { describe, expect, test } from 'bun:test';
 import { dayIn, joinPrices, priceReads, priceStrip, pricesFrom, type PricePoint } from '../src/core/price-strip.ts';
 import { planRead } from '../src/core/response-services.ts';
-import { pricePicture } from '../src/app/render-energy.ts';
+import { pricePicture } from '../src/core/energy-shown.ts';
 import { hoursText, priceHtml } from '../src/viewer/energy-flow.ts';
 
 const TZ = 'Europe/Stockholm', H = 3_600_000;

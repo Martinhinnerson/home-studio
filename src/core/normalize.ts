@@ -6,6 +6,7 @@
 import { addChimneys } from './chimneys.ts';
 import { solarPanels } from './solar-panels.ts';
 import { energySettingsOf } from './energy-model.ts';
+import { peopleOf } from './whereabouts.ts';
 import { placeCornerBoards } from './corner-boards.ts';
 import { cutVolumes } from '../geom/block-solid.ts';
 import { lenRaw, lenText } from './display-units.ts';
@@ -515,6 +516,8 @@ function coveringSpec(o: Record<string, any>, ow: string, kind: Opening['kind'])
 
 /** Where in the file each opening is: said on it (`src`) only in a wall with an opening that a part of the house names. */
 const OPENING_SRC = new WeakMap<Opening, string>();
+/** Where in the file an opening of a normalized house is ("ground.walls[3].openings[0]"). */
+export const openingSrc = (op: Opening): string | undefined => op.src ?? OPENING_SRC.get(op);
 /** The openings of a wall say their place in the file where a part names one of them, so that it can be left out (#935). */
 function nameOpenings(floors: Floor[], parts: { refs: string[]; out?: string[] }[]): void {
   const walls = new Set(parts.flatMap((p) => [...p.refs, ...(p.out ?? [])]).flatMap((r) => /^(.*)\.openings\[\d+\]$/.exec(r)?.[1] ?? []));
@@ -589,6 +592,7 @@ function doorCommon(dd: Record<string, any>, o: Record<string, any>, outer: bool
     // a leaf not given a height keeps the floor's gap under the head: a door with its own head has a leaf as much higher or lower
     height: num(get(dd, 'height', has(o, 'head') && o.head !== null ? d.door_height - (d.head - num(o.head, `${ow} head`)) : d.door_height), `${ow} height`),
     open: num(get(dd, 'open', 0), `${ow} open`),
+    ...(truthy(dd.lock) ? { lock: String(dd.lock) } : {}),
     ...(has(dd, 'lift') && dd.lift !== null ? { lift: num(dd.lift, `${ow} lift`) } : {}),   // an overhead door's own rise (#556)
     src: `${flId}.walls[${i}].openings[${j}]`,
     ...(o.style != null ? { style: styleIdOf(o) } : {}),
@@ -726,6 +730,7 @@ function wall(w0: unknown, i: number, flId: string, d: FloorDefaults, styles?: S
     windowExtra(op, o, ow, styles);
     windowWell(op, o, ow, `${flId}.walls[${i}].openings[${j}]`);
     if (sh) applyShape(op, sh, o, (p) => (sign > 0 ? a[axis] + off + p : a[axis] - off - p), d, ow);
+    if (kind === 'window' && truthy(o.entity)) op.entity = String(o.entity);
     ops.push(op);
     OPENING_SRC.set(op, `${flId}.walls[${i}].openings[${j}]`);
     if (kind === 'door' && truthy(get(o, 'leaf', true))) {
@@ -830,6 +835,7 @@ function diagonalWall(w: Record<string, any>, i: number, flId: string, d: FloorD
     windowExtra(op, o, ow, styles);
     windowWell(op, o, ow, `${flId}.walls[${i}].openings[${j}]`);
     if (sh) applyShape(op, sh, o, (p) => off + p, d, ow);
+    if (kind === 'window' && truthy(o.entity)) op.entity = String(o.entity);
     ops.push(op);
     OPENING_SRC.set(op, `${flId}.walls[${i}].openings[${j}]`);
     if (kind === 'door' && truthy(get(o, 'leaf', true))) {
@@ -1923,6 +1929,7 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
     ...(parts.length ? { parts } : {}),
     grid: house.grid ?? null,
     ...(has(house, 'energy') && house.energy !== null ? { energy: energySettingsOf(house.energy, heatFail) } : {}),   // (#959)
+    ...((who) => (who.length ? { people: who } : {}))(peopleOf(house.people)),   // (#967)
     ...(Array.isArray(house.circuits) && house.circuits.length ? { circuits: circuitsOf(house.circuits) } : {}),
     car: house.car ?? null,
     extra: house.extra ?? house.twin ?? null,

@@ -7,7 +7,6 @@
 
 import { createHash } from 'node:crypto';
 import { HaConnection, HaError } from './client.ts';
-import { historyFrom } from './panel-live.ts';
 import { placesFrom, placesMessage } from './places.ts';
 import type { HaConfig } from './config.ts';
 import {
@@ -34,7 +33,7 @@ export class SnapshotError extends Error {
 export const instanceId = (url: string) => 'ha:' + createHash('sha256').update(url).digest('hex').slice(0, 12);
 
 const REGISTRY_EVENTS = ['area_registry_updated', 'device_registry_updated', 'entity_registry_updated', 'floor_registry_updated', 'label_registry_updated'];
-export const MAX_HISTORY_ENTITIES = 24;
+export { MAX_HISTORY_ENTITIES, readHistory } from './history-read.ts';
 export const MAX_HISTORY_DAYS = 7;
 export const MAX_STATISTICS_DAYS = 31;
 
@@ -285,12 +284,6 @@ export function parseRange(q: URLSearchParams, maxDays: number): { start: string
   if (start >= end) throw new Error('start must be before end');
   if (end.getTime() - start.getTime() > maxDays * 24 * 3600_000) throw new Error(`at most ${maxDays} days at a time`);
   return { start: start.toISOString(), end: end.toISOString() };
-}
-
-/** History of a few entities, from HA's compressed answer to {entity_id: [{state, at}]}. */
-export async function readHistory(c: HaConnection, ids: string[], start: string, end: string, timeoutMs = 10_000) {
-  const r = await c.request('history/history_during_period', { start_time: start, end_time: end, entity_ids: ids, minimal_response: true, no_attributes: true }, timeoutMs);
-  return historyFrom(r, ids);
 }
 
 /** Where trackers have been: history with the attributes that say a place (#950). */

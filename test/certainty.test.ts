@@ -58,9 +58,9 @@ describe('format', () => {
     expect(bad('confirmed: [size]', 'confirmed: [size, all]')).toThrow(/`all` on its own/);
     expect(bad('    height: 2.5\n', '    height: 2.5\n    confirmed: [height, z]\n')).not.toThrow();
   });
-  test('existing fixtures: byte-identical round trip and no marks', () => {
+  test('existing fixtures: byte-identical round trip and no marks', () => {      // (the home styles' flat has one on purpose, #976)
     const files: string[] = [];
-    const walk = (d: string) => { for (const f of readdirSync(d)) { const p = join(d, f); if (statSync(p).isDirectory()) walk(p); else if (/house.*\.ya?ml$|\.yaml$/.test(f) && !/measure|records/.test(f)) files.push(p); } };
+    const walk = (d: string) => { for (const f of readdirSync(d)) { const p = join(d, f); if (statSync(p).isDirectory()) walk(p); else if (/house.*\.ya?ml$|\.yaml$/.test(f) && !/measure|records/.test(f) && d !== 'test/fixtures/styles') files.push(p); } };
     walk('test/fixtures');
     let houses = 0;
     for (const f of files) {

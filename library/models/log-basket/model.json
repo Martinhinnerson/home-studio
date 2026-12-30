@@ -1,0 +1,50 @@
+{
+  "id": "log-basket",
+  "name": "Log basket",
+  "category": "Living",
+  "size": [
+    0.45,
+    0.45,
+    0.482
+  ],
+  "facing": "n",
+  "roles": {
+    "fabric": "fabric",
+    "soft": "soft",
+    "frame": "frame"
+  },
+  "default_materials": {
+    "fabric": "#8a6a45",
+    "soft": "birch_bark",
+    "frame": "#c9a77a"
+  },
+  "materials": {
+    "fabric": {
+      "color": "#8a6a45",
+      "rough": 0.7,
+      "role": "fabric"
+    },
+    "soft": {
+      "color": "#e8e4dc",
+      "rough": 0.8,
+      "role": "soft"
+    },
+    "frame": {
+      "color": "#c9a77a",
+      "rough": 0.7,
+      "role": "frame"
+    }
+  },
+  "copy_of": "",
+  "measured": false,
+  "source": "drawn for home-studio from usual sizes; no particular product",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {},
+  "words": "firewood logs basket stove fireplace birch vedkorg ved björkved kamin",
+  "type": "box",
+  "plan": "round",
+  "main": "fabric"
+}

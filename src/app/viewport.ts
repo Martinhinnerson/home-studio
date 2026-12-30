@@ -28,6 +28,7 @@ import { LOOK, createLook, type Look } from './look.ts';
 import { frameKey, toOwn, toSite, type SiteFrame } from '../core/frame.ts';
 import { frameBox, orbitPosition } from '../viewer/profiles.ts';
 import { viewCover } from './sheet-logic.ts';
+import { together } from './worktop-parts.ts';
 
 export type ViewMode = 'floor' | 'plan';
 /** The realistic view (realistic.ts): lights the scene before a frame and draws it. */
@@ -211,6 +212,14 @@ export class Viewport {
       if (el.dataset.uid !== uid) continue;
       el.dataset.origin ??= el.getAttribute('transform') ?? '';
       el.setAttribute('transform', 'translate(' + dx + ' ' + dy + ') ' + el.dataset.origin);
+      if (dx || dy) el.dataset.by = dx + ' ' + dy; else delete el.dataset.by;
+    }
+    for (const el of this.paper.querySelectorAll<SVGElement>('[data-over]')) {      // a kitchen run's worktop goes with its cabinets (#944)
+      const over = JSON.parse(el.dataset.over!) as string[];
+      if (!over.includes(uid)) continue;
+      const by = together(over.map((u) => this.paper.querySelector<SVGElement>(`[data-uid="${CSS.escape(u)}"]`)?.dataset.by));
+      el.dataset.origin ??= el.getAttribute('transform') ?? '';
+      el.setAttribute('transform', (by ? `translate(${by}) ` : '') + el.dataset.origin);
     }
   }
   gridOverride: boolean | null = null;
@@ -1117,7 +1126,7 @@ export class Viewport {
       if (h.object.userData.cutPatched && this.cutaway.hides(h.point)) continue;   // a lowered wall: only what is left of it
       const info = pickInfo(h.object) ?? (surfaces ? { obj: h.object, extras: h.object.userData } : null);
       if (!info) continue;
-      if (this.drafting && (info.extras.role === 'lamp' || (info.extras.uid && this.hiddenLayers.has('items')))) continue;
+      if (this.drafting && (info.extras.role === 'lamp' || ((info.extras.uid || info.extras.over) && this.hiddenLayers.has('items')))) continue;
       // the garden, and a deck raised to a floor's level (#524), are taken from every floor's view
       if (!this.site && !this.roof && info.extras.role !== 'ground_item' && info.extras.role !== 'deck' && floorOf(info.obj) !== fid) continue;
       // a turned building is edited from its own floors, in its own coordinates, and the garden from the site (#603)

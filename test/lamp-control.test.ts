@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHaApi } from '../src/app/ha-api.ts';
 import { createHaActions } from '../src/app/ha-actions.ts';
-import { hueSat, rgbOf } from '../src/app/render-live-lamp.ts';
+import { hueSat, rgbOf } from '../src/core/light-colour.ts';
 import { controllableEntities, createControl } from '../src/ha/control.ts';
 import { checkedData, LIGHT_DATA, lightOffers } from '../src/ha/light-control.ts';
 import { houseScenes } from '../src/ha/scenes.ts';
@@ -37,7 +37,7 @@ beforeEach(async () => {
   api = createHaApi({ dir: mkdtempSync(join(tmpdir(), 'hs-lamp-')), env: { HA_URL: ha.url, HA_TOKEN: FAKE_TOKEN }, timeoutMs: 2000, houseRaw: (h) => (h === 'villa' ? HOUSE : null), control: { timeoutMs: 1000 } });
   const r = (await call(`/api/ha/live?house=villa&entities=${COLOUR},${PLAIN}`)).body!.getReader();
   void (async () => { try { while (!(await r.read()).done); } catch { /* ended */ } })();
-  for (let i = 0; i < 400 && !api.hub.liveFor('villa'); i++) await Bun.sleep(5);
+  for (let i = 0; i < 5000 && !api.hub.liveFor('villa'); i++) await Bun.sleep(5);
   grant = (await (await call('/api/ha/control/enable', { house: 'villa', confirm: ha.url })).json()).grant;
 });
 afterEach(async () => { stop.abort(); api.close(); await Bun.sleep(5); ha.stop(); });

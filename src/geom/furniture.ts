@@ -18,6 +18,7 @@ import type { Floor, House, Item } from '../core/spec.ts';
 import type { ReadFile } from '../io/contracts.ts';
 import { readGlb } from '../io/glb-read.ts';
 import { B, GROUND_TYPES, TYPES, sz } from './furniture-shapes.ts';
+import type { RunTop } from './kitchen-unit.ts';
 import { closetSensorNodes } from './furniture-built-in.ts';
 import { drape } from './terrain-drape.ts';
 import { flueOf, HAS_FLUE, HEATING_SIZES, type Flue } from './heating.ts';
@@ -108,10 +109,14 @@ function paintOf(it: Item, role: string, base: Record<string, string> = {}): Rec
   return paint;
 }
 
+/** Whether an item's own size gives all three: width, depth and height. */
+export const fullSize = (size: unknown): boolean => Array.isArray(size) && size.length > 2;
+
 /** The size an item drawn from a model has when it writes none (or only some of its numbers), and where that
  *  comes from. `libSize`: a library model's real size (its model.json), when `model` is lib:. */
 export function defaultSize(t: string, it: { model?: unknown; r?: unknown; size?: unknown }, libSize?: ArrayLike<unknown> | null): { size: V3; from: 'catalogue' | 'model' | 'built-in' } {
-  if (typeof it.model === 'string' && it.model.startsWith('lib:') && !it.size && libSize) return { size: Array.from(libSize, Number) as V3, from: 'model' };
+  // a library piece takes the sizes its own size does not give from its model: a rug of size [2.4, 1.6] keeps the rug's height (#987)
+  if (typeof it.model === 'string' && it.model.startsWith('lib:') && !fullSize(it.size) && libSize) return { size: Array.from(libSize, Number) as V3, from: 'model' };
   if (t === 'plant' && !it.size) {
     const r = Number(it.r ?? 0.16);
     return { size: [r * 2.4, r * 2.4, r * 4.6], from: 'catalogue' };
@@ -158,7 +163,7 @@ async function library(mesh: Mesh, it: Item, t: string, ctx: ThingContext): Prom
   let model: Pick | undefined = (it.model as string | undefined) || entry?.[0];
   if (!model) return false;
   if (typeof model === 'string' && model.startsWith(HOUSE_MODEL)) { houseModel(mesh, it, t, model, ctx); return null; }
-  const libSize = typeof model === 'string' && model.startsWith('lib:') && !it.size ? (await load(model, ctx.readFile)).info?.size : undefined;
+  const libSize = typeof model === 'string' && model.startsWith('lib:') && !fullSize(it.size) ? (await load(model, ctx.readFile)).info?.size : undefined;
   const { size } = defaultSize(t, it, libSize);
   const [w, d, h0] = sz(it, size[0], size[1], size[2]);
   if (typeof model === 'function') model = model(w, d);
@@ -244,6 +249,7 @@ export async function buildThing(item: Item, ctx: ThingContext): Promise<{ nodes
   if (item.src) extras.src = item.src;
   extras.role = ctx.ground || GROUND_TYPES.has(t) ? 'ground_item' : 'furniture';
   if (it.uid) extras.uid = it.uid;
+  if ((it.run_top as RunTop | undefined)?.over) extras.over = (it.run_top as RunTop).over;     // a joined worktop: the cabinets under it (#944)
   // what it is to the viewer, when it is more than a thing (a model of stairs or of a window, a part above the cut)
   for (const k of VIEWER_KEYS) if (!OWN_OPTIONS[t]?.includes(k) && it[k] !== undefined && it[k] !== null && it[k] !== false) extras[k] = it[k];
   // a plant with a planting date grows in a simulated season (#326): when, and years to its mature size

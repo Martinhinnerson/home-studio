@@ -1,0 +1,37 @@
+{
+  "id": "throw-draped",
+  "name": "Throw over an arm",
+  "category": "Decor",
+  "size": [
+    0.6,
+    0.35,
+    0.3
+  ],
+  "facing": "n",
+  "roles": {
+    "fabric": "fabric"
+  },
+  "default_materials": {
+    "fabric": "#cdbfa9"
+  },
+  "materials": {
+    "fabric": {
+      "color": "#cdbfa9",
+      "rough": 0.7,
+      "role": "fabric"
+    }
+  },
+  "copy_of": "",
+  "measured": false,
+  "source": "drawn for home-studio from usual sizes; no particular product",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {},
+  "words": "blanket plaid knitted sofa arm cosy filt pläd mysfilt soffa",
+  "type": "box",
+  "z": 0.32,
+  "plan": "flat",
+  "main": "fabric"
+}

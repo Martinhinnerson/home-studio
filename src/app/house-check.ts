@@ -15,7 +15,7 @@ import { t, tn } from './i18n.ts';
 import { polyline } from './overlay.ts';
 import { StudyView } from './study-view.ts';
 import { h } from './panel.ts';
-import { startAlignRobot } from './align-robot-open.ts';
+import { doubtHeard, startAlignRobot } from './align-robot-open.ts';
 import { byRef } from './selection-actions.ts';
 import { bringBack } from './part-states-ui.ts';
 import { refOf } from './selection-set.ts';
@@ -47,7 +47,7 @@ export async function checkHouse(ed: Editor): Promise<boolean> {
   try {
     const house = docHouse(ed);
     if (!house) { ed.toast(t('The house cannot be read. Fix or undo the last change first.')); return false; }
-    const r = checkRules(house, houseIgnore(ed.raw), ed.doc), say = resultWords(ed, house);
+    const r = checkRules(house, houseIgnore(ed.raw), ed.doc, (id) => doubtHeard(ed, id)), say = resultWords(ed, house);
     const row = (v: Violation): Row => ({ v, words: say(v), where: floorName(ed, v.floor) });
     result = { session: ed.session, revision: ed.revision, rows: r.list.map(row), aside: r.aside.map((x) => ({ ...row(x.violation), by: x.by })), run: ++runs };
     current = '';
@@ -138,7 +138,7 @@ function checkResults(ed: Editor): HTMLElement {
       const off = h('button', { type: 'button', class: 'check-off', title: t('Leave this out from now on'), 'aria-label': t('Leave this out from now on') }, '×') as HTMLButtonElement;
       off.onclick = () => leaveOut(ed, x.v.key, true);
       part.append(h('div', { class: 'check-row' }, b, off));
-      if (x.v.about.kind === 'house' && x.v.about.check.code === 'robot-place' && x.v.about.check.why === 'map') part.append(button(t('Line up the robot\'s map…'), 'align-robot', () => startAlignRobot(ed, x.v.ref)));   // #953
+      if (x.v.about.kind === 'house' && x.v.about.check.code === 'robot-place' && x.v.about.check.why !== 'geo' && x.v.about.check.doubt !== 'which') part.append(button(t('Line up the robot\'s map…'), 'align-robot', () => startAlignRobot(ed, x.v.ref)));   // #953
     }
     if (rows.length > MOST && !more.has(rule)) part.append(button(t('Show {n} more', { n: rows.length - MOST }), 'check-more', () => { more.add(rule); changed(); }));
     sec.append(part);

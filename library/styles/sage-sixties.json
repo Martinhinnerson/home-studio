@@ -1,0 +1,266 @@
+{
+  "format": "home-studio-style/1",
+  "id": "sage-sixties",
+  "name": "Sage green sixties",
+  "names": {
+    "sv": "Salviagrönt sextiotal"
+  },
+  "description": "Soft sage on the walls of the living room and bedroom, white elsewhere, an oak parquet in herringbone, walnut and light oak furniture, brass lamps and a rust sofa as the one strong colour.",
+  "household": "A couple who like old furniture",
+  "rooms": {
+    "default": {
+      "walls": {
+        "color": "#f1efe8",
+        "name": "Soft white",
+        "names": {
+          "sv": "Mjukt vit"
+        }
+      },
+      "ceiling": {
+        "color": "#f7f6f2",
+        "name": "Ceiling white",
+        "names": {
+          "sv": "Takvitt"
+        }
+      },
+      "trim": {
+        "color": "#f1efe8",
+        "name": "Soft white",
+        "names": {
+          "sv": "Mjukt vit"
+        }
+      },
+      "floor": {
+        "color": "#b98f62",
+        "name": "Oak herringbone",
+        "names": {
+          "sv": "Ek i fiskben"
+        },
+        "like": "herringbone"
+      }
+    },
+    "living": {
+      "walls": {
+        "color": "#b7bfa8",
+        "name": "Sage",
+        "names": {
+          "sv": "Salviagrön"
+        }
+      }
+    },
+    "bedroom": {
+      "walls": {
+        "color": "#c3c9b6",
+        "name": "Pale sage",
+        "names": {
+          "sv": "Ljus salvia"
+        }
+      }
+    },
+    "bathroom": {
+      "walls": {
+        "color": "#e6e8df",
+        "name": "Wall tiles",
+        "names": {
+          "sv": "Väggkakel"
+        },
+        "like": "wall_tiles"
+      },
+      "floor": {
+        "color": "#7d8a7a",
+        "name": "Floor tiles",
+        "names": {
+          "sv": "Golvklinker"
+        },
+        "like": "floor_tiles"
+      }
+    },
+    "hall": {
+      "floor": {
+        "color": "#8a7f72",
+        "name": "Stone floor",
+        "names": {
+          "sv": "Stengolv"
+        },
+        "like": "stone_tiles"
+      }
+    },
+    "kitchen": {
+      "floor": {
+        "color": "#c7c2b6",
+        "name": "Stone floor",
+        "names": {
+          "sv": "Stengolv"
+        },
+        "like": "stone_tiles"
+      }
+    }
+  },
+  "kitchen": {
+    "fronts": {
+      "color": "#eeece4",
+      "name": "Painted white fronts",
+      "names": {
+        "sv": "Målade vita luckor"
+      },
+      "like": "cabinet"
+    },
+    "worktop": {
+      "color": "#7a5638",
+      "name": "Walnut worktop",
+      "names": {
+        "sv": "Bänkskiva i valnöt"
+      },
+      "like": "walnut"
+    },
+    "handles": "brass",
+    "splashback": {
+      "color": "#d9dccf",
+      "name": "Pale green tiles",
+      "names": {
+        "sv": "Ljusgrönt kakel"
+      },
+      "like": "wall_tiles"
+    }
+  },
+  "textiles": {
+    "sofa": {
+      "color": "#a6603d",
+      "name": "Rust wool",
+      "names": {
+        "sv": "Rostfärgad ull"
+      },
+      "like": "fabric_warm"
+    },
+    "armchair": {
+      "color": "#d8ccb4",
+      "name": "Bouclé cream",
+      "names": {
+        "sv": "Gräddvit bouclé"
+      },
+      "like": "fabric_light"
+    },
+    "cushions": [
+      {
+        "color": "#dccfb5",
+        "name": "Cream",
+        "names": {
+          "sv": "Gräddvit"
+        },
+        "like": "cushion"
+      },
+      {
+        "color": "#8c9479",
+        "name": "Moss",
+        "names": {
+          "sv": "Mossa"
+        },
+        "like": "cushion"
+      }
+    ],
+    "throw": {
+      "color": "#c7a46c",
+      "name": "Mustard, soft",
+      "names": {
+        "sv": "Dov senap"
+      },
+      "like": "fabric_warm"
+    },
+    "rug": {
+      "color": "#cbbfa6",
+      "name": "Wool, patterned",
+      "names": {
+        "sv": "Mönstrad ull"
+      },
+      "like": "rug"
+    },
+    "curtains": {
+      "color": "#ebe5d8",
+      "name": "Cotton, cream",
+      "names": {
+        "sv": "Bomull, gräddvit"
+      },
+      "like": "fabric_light"
+    },
+    "blinds": {
+      "color": "#e5dfd1",
+      "name": "Cream blind",
+      "names": {
+        "sv": "Gräddvit rullgardin"
+      }
+    },
+    "bedding": [
+      {
+        "color": "#efe9dd",
+        "name": "Cream",
+        "names": {
+          "sv": "Gräddvit"
+        },
+        "like": "bedding"
+      },
+      {
+        "color": "#9aa287",
+        "name": "Sage",
+        "names": {
+          "sv": "Salvia"
+        },
+        "like": "bedding"
+      }
+    ]
+  },
+  "metal": "brass",
+  "woods": [
+    {
+      "color": "#7a5638",
+      "name": "Walnut",
+      "names": {
+        "sv": "Valnöt"
+      },
+      "like": "walnut"
+    },
+    {
+      "color": "#c8a97e",
+      "name": "Light oak",
+      "names": {
+        "sv": "Ljus ek"
+      },
+      "like": "oak"
+    }
+  ],
+  "windows": {
+    "default": "curtain",
+    "kitchen": "curtain",
+    "bathroom": "pleated",
+    "utility": "none"
+  },
+  "lamps": {
+    "ceiling": "lamp-mushroom",
+    "pendant": "lamp-pendant-dome",
+    "dining": "lamp-pendant-dining",
+    "floor": "lamp-floor-arc",
+    "table": "lamp-table-shade",
+    "window": "lamp-window-dome",
+    "wall": "lamp-wall-small"
+  },
+  "models": {
+    "sofa": "sofa-3-seat",
+    "armchair": "armchair-bentwood",
+    "coffee_table": "coffee-table-round",
+    "side_table": "side-table-tray",
+    "tv_bench": "tv-bench",
+    "bookcase": "bookcase-top",
+    "dining_table": "dining-table-round",
+    "dining_chair": "chair-shell",
+    "bed": "bed-120",
+    "bedside": "bedside-open",
+    "chest": "chest-3",
+    "wardrobe": "wardrobe-75",
+    "desk": "desk-standing",
+    "desk_chair": "office-chair",
+    "hall_bench": "hall-bench",
+    "coat_rack": "coat-hooks",
+    "mirror": "mirror-round",
+    "plant": "plant-snake",
+    "pictures": "picture-frames"
+  }
+}

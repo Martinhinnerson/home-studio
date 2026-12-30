@@ -8,6 +8,8 @@
 import { unknownType } from '../geom/furniture.ts';
 import { TYPES } from '../geom/furniture-shapes.ts';
 import { HOUSE_SCHEMA, pathString } from './validate.ts';
+import { radarProblems } from './radar.ts';
+import { peopleProblem } from './whereabouts.ts';
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -75,10 +77,13 @@ export function unrecognized(raw: any): string[] {
       });
     });
     list(floor.rooms).forEach((room, r) => keys(room, ROOM, ['floors', f, 'rooms', r]));
+    list(floor.motion).forEach((m, i) => out.push(...radarProblems(m).map((why) => `${pathString(['floors', f, 'motion', i])}: ${why}`)));   // (#967)
     things(floor.furniture, ['floors', f, 'furniture']);
     things(floor.devices, ['floors', f, 'devices']);
   });
   things(raw?.site?.outdoor, ['site', 'outdoor']);
+  const who = raw?.people === undefined || raw.people === null ? null : peopleProblem(raw.people);
+  if (who) out.push(who);
   for (const [id, model] of Object.entries(isObj(raw?.models) ? raw.models : {})) {
     keys(model, MODEL, ['models', id]);
     if (!isObj(model)) continue;

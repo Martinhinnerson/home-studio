@@ -76,7 +76,7 @@ function choice(name: string, value: string, checked: boolean, text: string): HT
 
 const roomName = (ed: Editor, floor: string, key: string) => String(roomsByKey(ed.doc!, floor).get(key)?.name ?? key);
 const fieldName = (field: string) => ({ name: t('name'), floor: t('floor finish'), ceiling: t('ceiling finish'), buildup: t('floor build-up'), area: t('Home Assistant area'),
-  temperature: t('temperature sensor'), humidity: t('humidity sensor'), counts_as: t('how it counts in the area totals') } as Record<string, string>)[field] ?? field;
+  temperature: t('temperature sensor'), humidity: t('humidity sensor'), co2: t('CO₂ sensor'), pm25: t('PM2.5 sensor'), voc: t('VOC sensor'), counts_as: t('how it counts in the area totals') } as Record<string, string>)[field] ?? field;
 /** A material's id as words. */
 const plain = (v: unknown) => String(v).replace(/_/g, ' ');
 const lossValue = (field: string, v: string) => (field === 'floor' || field === 'ceiling' ? plain(v) : field === 'counts_as' ? countsWords(v) : v);

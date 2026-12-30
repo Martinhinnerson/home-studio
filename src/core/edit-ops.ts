@@ -5,6 +5,7 @@
 // Identity: a wall is "<floor>.walls[i]", an opening "<floor>.walls[i].openings[j]" with j its YAML
 // index (openings are appended, never re-sorted), a room its key. Opening checks rebuild the wall's
 // ops in YAML order, so geom/openings.ts' `ignore` and indexes are YAML indexes here.
+import { radarListProblem } from './radar.ts';
 import { cornerBoardsRaw } from './corner-boards.ts';
 import { unbound } from './ops/unbound.ts';
 import { dropRuns, fitRuns, runsIn, splitRuns } from './wall-runs.ts';
@@ -692,7 +693,7 @@ export function cutFinish(finish: Record<string, unknown>, at: number, half: 0 |
  *  durable reference keeps its target; a door with a generated name and an HA contact keeps its name.
  *  Finish bands are cut with it; the new wall's length and position are not confirmed. An opening across
  *  the cut is refused. */
-export function splitWall(doc: HouseDocument, t: WallT, at: number) {
+export function splitWall(doc: HouseDocument, t: WallT, at: number, /** the corner it is cut at, when another wall is cut or ends there */ corner?: P2) {
   let raw = doc.raw();
   const path = wallPath(t);
   const [a, b] = line(raw.floors[t.fi].walls[t.wi]);
@@ -717,7 +718,9 @@ export function splitWall(doc: HouseDocument, t: WallT, at: number) {
   ops0.forEach((_, j) => ensureStableId(doc, 'opening', [...path, 'openings', j], true));
   raw = doc.raw();
   const w = raw.floors[t.fi].walls[t.wi];
-  const p = rp(arc ? arcPoint(arc, at) : [a[0] + (b[0] - a[0]) * at / L, a[1] + (b[1] - a[1]) * at / L]);
+  const own: P2 = arc ? arcPoint(arc, at) as P2 : [a[0] + (b[0] - a[0]) * at / L, a[1] + (b[1] - a[1]) * at / L];
+  // `at` is in whole millimetres along the wall, so two slanted walls would each round to a corner of its own (#986)
+  const p = rp(corner && dist(corner, own) <= 0.002 ? corner : own);
   const sagitta = (s: number) => r3(Math.sign(bulge0) * arc!.radius * (1 - Math.cos(s / arc!.radius / 2)));
   const ni = raw.floors[t.fi].walls.length;
   const { id: _id, from: _f, to: _t, openings: _o, electrical: _e, ...keys } = w;
@@ -1102,7 +1105,7 @@ function resolveShape(doc: HouseDocument, fi: number, shape: Shape): { rects: nu
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-export interface RoomFields { key?: string; name?: string; material?: string | null; ceiling?: string; area?: string; temperature?: string; humidity?: string }
+export interface RoomFields { key?: string; name?: string; material?: string | null; ceiling?: string; area?: string; temperature?: string; humidity?: string; co2?: string; pm25?: string; voc?: string }
 
 export function addRoom(doc: HouseDocument, fi: number, shape: Shape, f: RoomFields = {}) {
   const raw = doc.raw();
@@ -1121,7 +1124,7 @@ export function addRoom(doc: HouseDocument, fi: number, shape: Shape, f: RoomFie
   const entry: Record<string, unknown> = { key, name: f.name ?? cap(key.replace(/_/g, ' ')) };
   if ('rects' in s) entry.rects = s.rects; else if (s.rect && 'click' in shape) entry.rects = [s.rect]; else entry.points = s.points;
   if (f.material !== undefined) entry.floor = f.material;
-  for (const k of ['ceiling', 'area', 'temperature', 'humidity'] as const) if (f[k] !== undefined) entry[k] = f[k];
+  for (const k of ['ceiling', 'area', 'temperature', 'humidity', 'co2', 'pm25', 'voc'] as const) if (f[k] !== undefined) entry[k] = f[k];
   const n = (raw.floors[fi].rooms ?? []).length;
   doc.insert(['floors', fi, 'rooms'], n, entry);
   house(doc);
@@ -1573,7 +1576,7 @@ function roomKeyAt(doc: HouseDocument, fi: number, at: P2): string | null {
 }
 
 export const POWER_KINDS = ['heat', 'water', 'car', 'appliance', 'cold'];
-export interface SensorFields { label?: string | null; kind?: string | null; entity?: string | null; at?: P2 | null; room?: string; z?: number | null; fov?: number | null; range?: number | null; facing?: number | null }
+export interface SensorFields { label?: string | null; kind?: string | null; entity?: string | null; at?: P2 | null; room?: string; z?: number | null; fov?: number | null; range?: number | null; facing?: number | null; targets?: unknown; zones?: unknown }
 /** Motion sensor technologies (the coverage planner's defaults differ, core/coverage.ts). */
 export const MOTION_KINDS = ['pir', 'mmwave', 'presence'];
 const VIEW_KEYS = ['fov', 'range', 'facing'] as const;
@@ -1586,12 +1589,20 @@ function viewValue(key: (typeof VIEW_KEYS)[number], v: unknown): number | null |
   return r3(key === 'facing' ? ((v % 360) + 360) % 360 : v);
 }
 /** The view keys of a motion entry; refused on a leak or power sensor. */
-function viewFields(list: SensorT['list'], f: SensorFields): Record<string, number | null | undefined> {
-  const out: Record<string, number | null | undefined> = {};
+function viewFields(list: SensorT['list'], f: SensorFields): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
   for (const k of VIEW_KEYS) {
     if (f[k] === undefined) continue;
     if (list !== 'motion') throw new OpError(`only a motion sensor or a camera has ${k}`, k);
     out[k] = viewValue(k, f[k]);
+  }
+  for (const k of ['targets', 'zones'] as const) {       // a radar's (#967); null or an empty list removes
+    const v = f[k];
+    if (v === undefined) continue;
+    if (list !== 'motion') throw new OpError(`only a motion sensor has ${k}`, k);
+    const why = v === null ? null : radarListProblem(k, v);
+    if (why) throw new OpError(why, k);
+    out[k] = v === null || !(v as unknown[]).length ? null : v;
   }
   return out;
 }

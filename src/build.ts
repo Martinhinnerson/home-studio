@@ -16,6 +16,7 @@ import { addFoundations } from './geom/foundation-buildings.ts';
 import { buildRoofs } from './geom/roof.ts';
 import { bindOverheadDoors } from './geom/overhead-door.ts';
 import { buildThingKept, type ThingContext } from './geom/furniture.ts';
+import { withWorktops } from './geom/kitchen-counter.ts';
 import { HAS_FLUE } from './geom/heating.ts';
 import type { BuildKeep } from './geom/keep.ts';
 import { buildFloorKept, buildLampKept, buildRoofsKept } from './geom/kept-parts.ts';
@@ -151,7 +152,7 @@ async function buildNow(house: House, opts: BuildOptions, ghosts?: ReadonlyMap<s
     // a fire's flue goes up to the ceiling over it, which follows the roof on a floor under it (#879)
     const under = fs.furniture.some((it) => HAS_FLUE.has(String(it.type))) ? ceilingOf(fs, house)?.ceil : undefined;
     const ctx: ThingContext = { house, floor: fs, z: fs.z, zBase: 0, ground: false, mats, readFile: opts.readFile, ceiling: under ?? (() => fs.height) };
-    for (const it of [...fs.furniture, ...fs.devices]) {
+    for (const it of [...withWorktops(fs.furniture), ...fs.devices]) {   // a kitchen run's worktop as one piece (#944)
       if (isMarker(it) || skip.has(it)) continue;   // a listening position is a plan/CLI annotation (#325), never a 3D object
       const r = await buildThingKept(...putAfloat(house, it, ctx, fs.frame), opts.keep);
       fb.objects.push(...r.nodes);

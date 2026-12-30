@@ -37,7 +37,7 @@ const isSecurity = (it: any): boolean => SECURITY.test(`${it?.type ?? ''} ${it?.
 function shareable(house: House): { house: House; security: number } {
   let security = 0;
   const keep = <T>(list: T[] | undefined): T[] | undefined => list?.filter((it) => !isSecurity(it) || (security++, false));
-  const floors = house.floors.map((f: any) => ({ ...f, furniture: keep(f.furniture), devices: keep(f.devices), ...(f.electrical ? { electrical: keep(f.electrical) } : {}) }));
+  const floors = house.floors.map((f: any) => ({ ...f, furniture: keep(f.furniture), devices: keep(f.devices), ...(f.doors ? { doors: f.doors.map(({ lock, ...d }: any) => (lock && security++, d)) } : {}), ...(f.electrical ? { electrical: keep(f.electrical) } : {}) }));
   const { context: _context, ...site } = house.site as any;
   return { house: { ...house, floors, site: { ...site, outdoor: keep(site.outdoor) } }, security };
 }

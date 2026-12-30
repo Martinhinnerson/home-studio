@@ -17,6 +17,7 @@ import { blockedWords, lookingElsewhere } from './rule-words.ts';
 import { LISTS, uidKey, uids } from '../core/normalize.ts';
 import { itemCorners } from '../core/ops/select.ts';
 import { t } from './i18n.ts';
+import { worktopsWith } from './worktop-parts.ts';
 
 type P = [number, number];
 export interface FollowedItem { uid: string; name: string; by: P; ring: P[]; floor: number | null }
@@ -195,10 +196,11 @@ export class FollowPreview {
     this.shown = lockedPath ? { ...NONE, refusal: t('A piece that would follow is locked. Unlock it to change it.') } : found;
     const ov = toolOverlay(this.ed.vp), vp = this.ed.vp, z = vp.floorZ();
     if (this.shown.refusal) { this.noted = true; ov.note(this.shown.refusal, 'error'); return void vp.requestRender(); }
+    const tops = this.drawn ? new Map() : worktopsWith((p) => vp.objectsWhere(p), this.shown.items.map((f) => f.uid));      // a kitchen run's worktop goes with it (#944)
     for (const f of this.shown.items) {
       if (f.floor !== null && f.floor !== vp.floor) continue;
       const own = this.drawn ? new Set<THREE.Object3D>() : new Set(vp.objectsWhere((x) => x.uid === f.uid || String(x.uid ?? '').startsWith(f.uid + '/')));
-      const objs = [...own].filter((o) => { for (let p = o.parent; p; p = p.parent) if (own.has(p)) return false; return true; })
+      const objs = [...own].filter((o) => { for (let p = o.parent; p; p = p.parent) if (own.has(p)) return false; return true; }).concat(tops.get(f.uid) ?? [])
         .map((o) => ({ o, x: o.position.x, y: o.position.y }));
       this.moved.push({ uid: f.uid, objs });
       if (!this.drawn) vp.moveSymbol(f.uid, f.by[0], f.by[1]);

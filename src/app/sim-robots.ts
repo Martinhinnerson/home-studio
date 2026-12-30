@@ -4,7 +4,7 @@
 // (they drive at once), and mowers and vacuums without one (they stand still until they are asked to drive).
 
 import { toSite } from '../core/frame.ts';
-import { robotKind, trackSpec, type RobotArea, type RobotLines, type RobotTrack } from '../core/robot-track.ts';
+import { doubtful, middleOf, robotKind, trackSpec, type RobotArea, type RobotLines, type RobotTrack } from '../core/robot-track.ts';
 import type { House, Item, P2 } from '../core/spec.ts';
 import { robotWay } from '../geom/robot-cover.ts';
 import { h } from './panel.ts';
@@ -43,6 +43,11 @@ export class SimRound {
   drives: boolean;
   /** Out of touch since this moment of the clock (ms); null: heard from. */
   lost: number | null = null;
+  /** A vacuum carried to another floor (#957): the round it makes there, and whether it is there now. */
+  away: SimRound | null = null;
+  carried = false;
+  /** It has mapped the home again: what it says no longer lies on the drawing. */
+  remapped = false;
   private s: number;
   private rest = 0;
   constructor(readonly robot: SimRobot, readonly way: P2[]) {
@@ -58,11 +63,18 @@ export class SimRound {
   }
   /** Drive on for so many seconds. */
   step(seconds: number): void {
+    if (this.carried && this.away) return this.away.step(seconds);
     if (!this.drives || this.lost !== null || this.length <= 1) return;
     if (this.s < this.length) { this.s = Math.min(this.length, this.s + SPEED[this.robot.kind] * seconds); this.rest = 0; }
     else if ((this.rest += seconds) > HOME_S) this.s = 0;
   }
   track(now: number, areas: RobotArea[] = []): RobotTrack {
+    if (this.remapped) return doubtful(this.drive(now, areas), this.robot, 'changed');
+    if (!this.carried || !this.away) return this.drive(now, areas);
+    const { dock: _, ...there } = this.away.drive(this.lost ?? now, areas);       // its dock stays where it is
+    return there;
+  }
+  private drive(now: number, areas: RobotArea[]): RobotTrack {
     const { id, kind, name, entity, floor, at } = this.robot, home = !this.drives || this.s >= this.length;
     const base = { id, kind, name, ...(entity && { entity }), frame: floor, areas, dock: at, updated: new Date(this.lost ?? now).toISOString(), freshness: 'ok' as const, source: 'simulated' };
     if (home || this.length <= 1) return { ...base, position: { x: at[0], y: at[1], heading: 90 }, trail: [], route: [], done: [], activity: 'docked' };
@@ -74,17 +86,35 @@ export class SimRound {
   }
 }
 
+/** The round of a vacuum on the next floor that has rooms to drive in, from the middle of its largest room. */
+function roundAway(house: House, r: SimRobot): SimRound | null {
+  if (r.kind !== 'vacuum') return null;
+  for (const f of house.floors) {
+    if (f.id === r.floor || !f.rooms.length) continue;
+    const size = (q: (typeof f.rooms)[number]) => q.rects.reduce((s, [a, b, c, d]) => s + Math.abs((c - a) * (d - b)), 0), room = f.rooms.reduce((a, b) => (size(b) > size(a) ? b : a));
+    const big = room.rects.reduce((a, b) => ((b[2] - b[0]) * (b[3] - b[1]) > (a[2] - a[0]) * (a[3] - a[1]) ? b : a), room.rects[0]!);
+    const at: P2 = room.points ? middleOf(room.points) : [(big[0] + big[2]) / 2, (big[1] + big[3]) / 2];
+    const there = { ...r, floor: f.id, at: toSite(f.frame, at), followed: true }, round = new SimRound(there, robotWay(house, there));
+    if (round.length > 1) return round;
+  }
+  return null;
+}
+
 const STEP_MS = 2000;
 /** The made-up robots of Live, and their part of the panel. `show`: the viewer's setRobotTracks. */
 export class SimRobots {
   readonly rounds: SimRound[];
   readonly el: HTMLElement | null;
   private timer: ReturnType<typeof setInterval> | undefined;
+  private readonly house: House | null;
   constructor(house: House | null, private readonly now: () => Date, private readonly show: (tracks: RobotTrack[] | null) => void, before?: SimRobots | null) {
+    this.house = house;
     this.rounds = house ? simRobots(house).map((r) => new SimRound(r, robotWay(house, r))) : [];
-    for (const r of this.rounds) { const b = before?.rounds.find((x) => x.robot.id === r.robot.id); if (b) { r.drives = b.drives && r.length > 1; r.lost = b.lost; } }
+    for (const r of this.rounds) { const b = before?.rounds.find((x) => x.robot.id === r.robot.id); if (b) { r.drives = b.drives && r.length > 1; r.lost = b.lost; r.remapped = b.remapped; if (b.carried) this.carry(r, true); } }
     this.el = this.rounds.length ? this.section() : null;
   }
+  /** Carry it to another floor, or back. */
+  private carry(r: SimRound, on: boolean): void { if (on && this.house) r.away ??= roundAway(this.house, r.robot); r.carried = on && !!r.away; }
   private section(): HTMLElement {
     const list = h('div', { class: 'render-list' });
     for (const r of this.rounds) {
@@ -97,6 +127,10 @@ export class SimRobots {
       const drives = box(t('{name} drives', { name: r.robot.name }), `robot:${r.robot.id}`, r.drives, (on) => { r.drives = on; });
       if (r.length <= 1) { drives.querySelector('input')!.disabled = true; drives.title = t('There is no free ground round it to drive on.'); }
       list.append(drives, box(t('{name}: no news for 12 minutes', { name: r.robot.name }), `robot-lost:${r.robot.id}`, r.lost !== null, (on) => { r.lost = on ? this.now().getTime() - 12 * 60e3 : null; }));
+      if (r.robot.kind !== 'vacuum') continue;
+      const floors = this.house!.floors.filter((f) => f.id !== r.robot.floor && f.rooms.length);
+      if (floors.length) list.append(box(t('{name}: carried to another floor', { name: r.robot.name }), `robot-carried:${r.robot.id}`, r.carried, (on) => this.carry(r, on)));
+      list.append(box(t('{name}: has made a new map', { name: r.robot.name }), `robot-remapped:${r.robot.id}`, r.remapped, (on) => { r.remapped = on; }));
     }
     return h('section', { class: 'render-sec render-robots' }, h('h5', {}, t('Robots')), list);
   }

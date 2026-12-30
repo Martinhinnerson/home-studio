@@ -29,6 +29,16 @@ export function hueToRgb(hue: number, sat = 1): Rgb {
   return [f(5), f(3), f(1)];
 }
 
+/** A hue (0 to 360) and a saturation (0 to 1) as the three whole numbers Home Assistant takes. */
+export const rgbOf = (hue: number, sat: number): Rgb => hueToRgb(hue, Math.min(1, Math.max(0, sat))).map((v) => Math.round(v * 255)) as Rgb;
+/** The hue and saturation of a colour. */
+export function hueSat([r, g, b]: readonly number[]): { hue: number; sat: number } {
+  const max = Math.max(r!, g!, b!), d = max - Math.min(r!, g!, b!);
+  if (!(d > 0)) return { hue: 0, sat: 0 };
+  const x = max === r ? (g! - b!) / d : max === g ? 2 + (b! - r!) / d : 4 + (r! - g!) / d;
+  return { hue: (x * 60 + 360) % 360, sat: d / max };
+}
+
 /** CIE 1931 xy to sRGB at full value (the usual D65 matrix; only used when a light gives no rgb_color). */
 function xyToRgb(x: number, y: number): Rgb | undefined {
   if (!(y > 0)) return undefined;

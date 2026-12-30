@@ -33,6 +33,7 @@ import { refOf } from './selection-set.ts';
 import { LISTS, uidKey, uids } from '../core/normalize.ts';
 import { guideLayer } from './guide-layer.ts';
 import { t } from './i18n.ts';
+import { worktopsWith } from './worktop-parts.ts';
 
 interface Member {
   uid: string;
@@ -154,7 +155,10 @@ export abstract class MoveTool extends Tool {
   private membersOf(uids: string[]): Member[] {
     const known = new Set([...uids, ...tiedTo(this.ed.raw, uids)]);
     const on = standingOn(this.ed.raw, uids).filter((u) => !known.has(u) && !this.ed.states.isLocked(this.ed.doc!.findItem(u)!.path));
-    return [...uids.map((u) => this.member(u)), ...on.map((u) => { const m = this.member(u); return m && { ...m, carried: true }; })].filter((m): m is Member => !!m);
+    const found = [...uids.map((u) => this.member(u)), ...on.map((u) => { const m = this.member(u); return m && { ...m, carried: true }; })].filter((m): m is Member => !!m);
+    for (const [u, tops] of worktopsWith((p) => this.vp.objectsWhere(p), found.map((m) => m.uid)))      // a whole kitchen run takes its worktop along (#944)
+      found.find((m) => m.uid === u)!.objs.push(...tops.map((o) => ({ o, x: o.position.x, y: o.position.y, z: o.position.z, q: o.quaternion.clone() })));
+    return found;
   }
 
   private outdoor(uid: string): boolean { return this.ed.doc?.findItem(uid)?.path[0] === 'site'; }
@@ -251,7 +255,7 @@ export abstract class MoveTool extends Tool {
     let z = outdoor ? (this.ed.house?.site.grade ?? 0) : this.fz;
     if (!this.vp.drafting) {
       const hit = this.vp.pick(ev);
-      if (hit && (hit.extras.uid === sel.uid || String(hit.extras.uid).startsWith(sel.uid + '/'))) z = hit.point[2];
+      if (hit && (hit.extras.uid === sel.uid || String(hit.extras.uid).startsWith(sel.uid + '/') || (Array.isArray(hit.extras.over) && hit.extras.over.includes(sel.uid)))) z = hit.point[2];
     }
     const terrain = outdoor && this.vp.mode !== 'plan' && !!this.ed.house?.site.terrain;
     const p = terrain ? this.vp.sitePoint(ev, this.ed.house?.site) : this.vp.floorPoint(ev, z);

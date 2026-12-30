@@ -168,6 +168,31 @@ shapes, cushions, cabinets with doors and drawers). Families share a file beside
   Look at it too.
 * Kitchen cabinets are not models but the type `kitchen_unit` (docs/format.md): they must keep their handles and frames at any width.
 
+## Things that make a room look lived in (#979)
+
+Small things placed on or beside furniture, drawn in `library/models/<id>/model.ts` with the soft shapes of
+`tools/library/lived.ts` (a leaning cushion, a gathered curtain on a rod, a rug and the flat marks on it):
+
+| id | what | stands at |
+|---|---|---|
+| `cushions-mixed`, `throw-draped` | three leaning cushions for a sofa seat; a throw over an arm | z 0.45, 0.32 |
+| `bedding-made` | a duvet turned down, two pillows and a bedspread for a 160 bed | z 0.3 |
+| `books-candles`, `fruit-bowl`, `tablecloth` | for a coffee table, a dining table, a cloth hanging over its edges | z 0.45, 0.74, 0.495 |
+| `sill-pots-lamp`, `lamp-table-ceramic` | three pots and a small lamp for a deep sill; a ceramic table lamp (both lamps with a light) | z 0.9, 0.75 |
+| `worktop-things` | boards, jars and a coffee maker at the back of a worktop | z 0.91 |
+| `coats-hat-shelf`, `shoe-rack`, `log-basket` | a hat shelf with coats; a rack of shoes; a basket of birch logs | z 0.85, floor |
+| `curtains-sill`, `curtains-floor`, `curtains-floor-wide` | a pair on a rod, 1.4, 1.8 and 2.8 m wide | z 1.05, floor |
+| `rug-wool`, `rug-diamonds`, `rug-stripes`, `rug-oriental-faded`, `rug-jute` | rugs of about 1.7 by 2.4 m | floor |
+
+Colours come by role (`fabric`, `dark`, `soft`, ...), so a style or the material picker repaints them. Sizes are natural, and
+nothing breaks visibly when an item is stretched 0.5 to 2 times along one axis; curtains come in three widths, since folds
+stretch. A rug's pattern stretches with it: border widths grow with the rug. Marks lie just over the rug's top as thin plates,
+diagonal lines as single faces at two heights, so nothing is doubled.
+
+An item listed after a table that it overlaps is put on the table (a rug under a dining table goes before the table in the
+list), and a size of two numbers for a library model takes its height from the type's catalogue size (0.8 m when the type has
+none), not from the model: give all three numbers, or none, for a rug.
+
 ## Check
 
 Scratch copy of the owner's `house.yaml` with 53 `model: models/x.glb` lines replaced by `lib:` references, built with

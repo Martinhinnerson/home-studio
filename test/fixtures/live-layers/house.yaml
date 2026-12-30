@@ -1,0 +1,32 @@
+# A made-up house for the live layers air quality, security, water and occupancy (test/browser/live-layers.ts, #970).
+# Nothing here is a real house. The study has no sensor and the store room's lock has no contact.
+house: Live layers test
+site: {ground: false}
+twin: {alarm: alarm_control_panel.home, water: {valve: valve.main, flow: sensor.water_flow}}
+floors:
+  - id: ground
+    name: Ground floor
+    z: 0
+    walls:
+      - {from: [0, 0], to: [11, 0], openings: [{type: door, offset: 4.6, width: 1.0, door: {name: Front door, entity: binary_sensor.front_door, lock: lock.front_door}}, {type: window, offset: 1.4, width: 1.6, entity: binary_sensor.living_window}]}
+      - {from: [11, 0], to: [11, 8], openings: [{type: window, offset: 1.2, width: 1.2, entity: binary_sensor.kitchen_window}]}
+      - {from: [11, 8], to: [0, 8], openings: [{type: door, offset: 1.0, width: 0.9, door: {name: Store room door, lock: lock.store_room}}, {type: window, offset: 8, width: 1.4}]}
+      - {from: [0, 8], to: [0, 0]}
+      - {from: [4.4, 0], to: [4.4, 8], openings: [{type: door, offset: 2.2, width: 0.8}, {type: door, offset: 5.6, width: 0.8}]}
+      - {from: [6.6, 0], to: [6.6, 8], openings: [{type: door, offset: 2.2, width: 0.8}, {type: door, offset: 5.6, width: 0.8}]}
+      - {from: [0, 4.6], to: [4.4, 4.6]}
+      - {from: [6.6, 4.6], to: [11, 4.6]}
+    rooms:
+      - {key: living, name: Living room, rects: [[0, 0, 4.4, 4.6]], floor: wood_floor, co2: sensor.living_co2, humidity: sensor.living_humidity}
+      - {key: bedroom, name: Bedroom, rects: [[0, 4.6, 4.4, 8]], floor: wood_floor, co2: sensor.bedroom_co2, voc: sensor.bedroom_voc}
+      - {key: hall, name: Hall, rects: [[4.4, 0, 6.6, 8]], floor: floor_tiles}
+      - {key: kitchen, name: Kitchen, rects: [[6.6, 0, 11, 4.6]], floor: floor_tiles, co2: sensor.kitchen_co2, pm25: sensor.kitchen_pm25}
+      - {key: store, name: Store room, rects: [[6.6, 4.6, 11, 8]], floor: floor_tiles}
+    motion:
+      - {entity: binary_sensor.living_presence, room: living}
+      - {entity: binary_sensor.kitchen_presence, room: kitchen}
+    leaks:
+      - {entity: binary_sensor.sink_leak, at: [9.8, 0.8]}
+      - {entity: binary_sensor.boiler_leak, at: [10.2, 7.2]}
+    devices:
+      - {kind: water, type: box, name: Garden tap, entity: switch.garden_tap, at: [8, 5.2], z: 0.6, size: [0.2, 0.15, 0.2]}

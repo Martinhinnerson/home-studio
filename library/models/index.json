@@ -404,6 +404,31 @@
       "plan": "bed"
     },
     {
+      "id": "bedding-made",
+      "name": "Bedding, made up",
+      "category": "Bedroom",
+      "size": [
+        1.66,
+        2.06,
+        0.748
+      ],
+      "facing": "n",
+      "model": "lib:bedding-made",
+      "thumb": "models/bedding-made/thumb.webp",
+      "roles": {
+        "soft": "soft",
+        "fabric": "fabric",
+        "dark": "dark"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "bedding duvet pillows cushions bedspread made bed sängkläder täcke kuddar överkast bäddat",
+      "type": "box",
+      "z": 0.3,
+      "plan": "flat",
+      "mirror": "handed"
+    },
+    {
       "id": "bedside-open",
       "name": "Bedside table with shelf",
       "category": "Bedroom",
@@ -585,6 +610,32 @@
       "words": "shelf tall shelves books hylla böcker hög 80",
       "type": "bookcase",
       "plan": "bookcase"
+    },
+    {
+      "id": "books-candles",
+      "name": "Books and candles",
+      "category": "Decor",
+      "size": [
+        0.63,
+        0.22,
+        0.28
+      ],
+      "facing": "n",
+      "model": "lib:books-candles",
+      "thumb": "models/books-candles/thumb.webp",
+      "roles": {
+        "fabric": "fabric",
+        "soft": "soft",
+        "frame": "frame",
+        "metal": "metal"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "books stack candles candlesticks coffee table decor böcker bokhög ljusstakar ljus soffbord",
+      "type": "box",
+      "z": 0.45,
+      "plan": "model",
+      "mirror": "handed"
     },
     {
       "id": "bunk-bed",
@@ -998,6 +1049,33 @@
       "plan": "stand"
     },
     {
+      "id": "coats-hat-shelf",
+      "name": "Coats under a hat shelf",
+      "category": "Hall",
+      "size": [
+        0.982,
+        0.3,
+        1.06
+      ],
+      "facing": "n",
+      "model": "lib:coats-hat-shelf",
+      "thumb": "models/coats-hat-shelf/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "metal": "metal",
+        "fabric": "fabric",
+        "soft": "soft",
+        "dark": "dark"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "coats jackets hooks hat shelf hallway rack ytterkläder jackor hatthylla krokar hall",
+      "type": "box",
+      "z": 0.85,
+      "plan": "shelf",
+      "mirror": "handed"
+    },
+    {
       "id": "coffee-table",
       "name": "Coffee table with shelf",
       "category": "Living",
@@ -1237,6 +1315,87 @@
       "mirror": "handed"
     },
     {
+      "id": "curtains-floor",
+      "name": "Curtains to the floor",
+      "category": "Decor",
+      "size": [
+        1.884,
+        0.098,
+        2.47
+      ],
+      "facing": "n",
+      "model": "lib:curtains-floor",
+      "thumb": "models/curtains-floor/thumb.webp",
+      "roles": {
+        "fabric": "fabric",
+        "metal": "metal"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "footprint": [
+        [0, 0, 0.316, 1],
+        [0.684, 0, 1, 1]
+      ],
+      "words": "curtains drapes rod window pair gardiner gardinstång fönster längder",
+      "type": "box",
+      "z": 0,
+      "plan": "rail"
+    },
+    {
+      "id": "curtains-floor-wide",
+      "name": "Curtains to the floor, wide",
+      "category": "Decor",
+      "size": [
+        2.884,
+        0.098,
+        2.47
+      ],
+      "facing": "n",
+      "model": "lib:curtains-floor-wide",
+      "thumb": "models/curtains-floor-wide/thumb.webp",
+      "roles": {
+        "fabric": "fabric",
+        "metal": "metal"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "footprint": [
+        [0, 0, 0.31, 1],
+        [0.69, 0, 1, 1]
+      ],
+      "words": "curtains drapes rod window pair gardiner gardinstång fönster längder",
+      "type": "box",
+      "z": 0,
+      "plan": "rail"
+    },
+    {
+      "id": "curtains-sill",
+      "name": "Curtains to the sill",
+      "category": "Decor",
+      "size": [
+        1.484,
+        0.098,
+        1.32
+      ],
+      "facing": "n",
+      "model": "lib:curtains-sill",
+      "thumb": "models/curtains-sill/thumb.webp",
+      "roles": {
+        "fabric": "fabric",
+        "metal": "metal"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "footprint": [
+        [0, 0, 0.333, 1],
+        [0.667, 0, 1, 1]
+      ],
+      "words": "curtains drapes rod window pair gardiner gardinstång fönster längder",
+      "type": "box",
+      "z": 1.05,
+      "plan": "rail"
+    },
+    {
       "id": "cushion-box",
       "name": "Cushion box",
       "category": "Garden",
@@ -1258,6 +1417,31 @@
       "words": "garden storage chest patio dynlåda förvaring altan",
       "type": "sideboard",
       "plan": "chest"
+    },
+    {
+      "id": "cushions-mixed",
+      "name": "Scatter cushions, mixed",
+      "category": "Decor",
+      "size": [
+        1.32,
+        0.318,
+        0.447
+      ],
+      "facing": "n",
+      "model": "lib:cushions-mixed",
+      "thumb": "models/cushions-mixed/thumb.webp",
+      "roles": {
+        "fabric": "fabric",
+        "soft": "soft",
+        "dark": "dark"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "cushions pillows sofa throw pillows colours kuddar soffkuddar prydnadskuddar",
+      "type": "box",
+      "z": 0.45,
+      "plan": "model",
+      "mirror": "handed"
     },
     {
       "id": "daybed",
@@ -1890,6 +2074,32 @@
       "words": "american refrigerator two doors ice kylskåp dubbeldörr amerikansk",
       "type": "fridge",
       "plan": "fridge_wide",
+      "mirror": "handed"
+    },
+    {
+      "id": "fruit-bowl",
+      "name": "Fruit bowl",
+      "category": "Kitchen",
+      "size": [
+        0.307,
+        0.297,
+        0.148
+      ],
+      "facing": "n",
+      "model": "lib:fruit-bowl",
+      "thumb": "models/fruit-bowl/thumb.webp",
+      "roles": {
+        "soft": "soft",
+        "fabric": "fabric",
+        "frame": "frame",
+        "plant": "plant"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "fruit bowl apples oranges bananas table fruktskål frukt äpplen apelsiner",
+      "type": "box",
+      "z": 0.74,
+      "plan": "model",
       "mirror": "handed"
     },
     {
@@ -2765,6 +2975,38 @@
       ]
     },
     {
+      "id": "lamp-table-ceramic",
+      "name": "Table lamp, ceramic foot",
+      "category": "Lamps",
+      "size": [
+        0.34,
+        0.34,
+        0.56
+      ],
+      "facing": "n",
+      "model": "lib:lamp-table-ceramic",
+      "thumb": "models/lamp-table-ceramic/thumb.webp",
+      "roles": {
+        "soft": "soft",
+        "metal": "metal",
+        "Glow": "lamp"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "light": [
+        [
+          0,
+          0,
+          0.42
+        ]
+      ],
+      "keep_materials": true,
+      "words": "table lamp ceramic drum shade sideboard bedside bordslampa keramik lampskärm",
+      "type": "box",
+      "z": 0.75,
+      "plan": "lamp"
+    },
+    {
       "id": "lamp-table-shade",
       "name": "Table lamp with shade",
       "category": "Lamps",
@@ -2898,6 +3140,30 @@
       "words": "high bed teenager student loftsäng ungdom höga sängen",
       "type": "bed",
       "plan": "bed",
+      "mirror": "handed"
+    },
+    {
+      "id": "log-basket",
+      "name": "Log basket",
+      "category": "Living",
+      "size": [
+        0.45,
+        0.45,
+        0.482
+      ],
+      "facing": "n",
+      "model": "lib:log-basket",
+      "thumb": "models/log-basket/thumb.webp",
+      "roles": {
+        "fabric": "fabric",
+        "soft": "soft",
+        "frame": "frame"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "firewood logs basket stove fireplace birch vedkorg ved björkved kamin",
+      "type": "box",
+      "plan": "round",
       "mirror": "handed"
     },
     {
@@ -3812,6 +4078,73 @@
       "plan": "tent"
     },
     {
+      "id": "rug-diamonds",
+      "name": "Rug, thin diamonds",
+      "category": "Decor",
+      "size": [
+        1.7,
+        2.48,
+        0.015
+      ],
+      "facing": "n",
+      "model": "lib:rug-diamonds",
+      "thumb": "models/rug-diamonds/thumb.webp",
+      "roles": {
+        "fabric": "fabric",
+        "dark": "dark"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "carpet diamond lattice pattern berber matta romber rutmönster mönstrad",
+      "type": "rug",
+      "plan": "rug"
+    },
+    {
+      "id": "rug-jute",
+      "name": "Rug, jute",
+      "category": "Decor",
+      "size": [
+        1.6,
+        2.3,
+        0.014
+      ],
+      "facing": "n",
+      "model": "lib:rug-jute",
+      "thumb": "models/rug-jute/thumb.webp",
+      "roles": {
+        "fabric": "fabric",
+        "fabric_dark": "fabric_dark"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "carpet jute sisal natural fibre braided matta jutematta sisal naturfiber",
+      "type": "rug",
+      "plan": "rug"
+    },
+    {
+      "id": "rug-oriental-faded",
+      "name": "Rug, faded oriental",
+      "category": "Decor",
+      "size": [
+        1.7,
+        2.4,
+        0.015
+      ],
+      "facing": "n",
+      "model": "lib:rug-oriental-faded",
+      "thumb": "models/rug-oriental-faded/thumb.webp",
+      "roles": {
+        "fabric": "fabric",
+        "soft": "soft",
+        "dark": "dark"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "carpet persian oriental vintage faded medallion matta orientalisk persisk vintage blekt",
+      "type": "rug",
+      "plan": "rug"
+    },
+    {
       "id": "rug-round",
       "name": "Rug, round",
       "category": "Decor",
@@ -3859,6 +4192,51 @@
       "licence": "CC0-1.0",
       "measured": false,
       "words": "carpet hallway long narrow stripes matta hall avlång ränder",
+      "type": "rug",
+      "plan": "rug"
+    },
+    {
+      "id": "rug-stripes",
+      "name": "Rug, stripes",
+      "category": "Decor",
+      "size": [
+        1.7,
+        2.4,
+        0.014
+      ],
+      "facing": "n",
+      "model": "lib:rug-stripes",
+      "thumb": "models/rug-stripes/thumb.webp",
+      "roles": {
+        "fabric": "fabric",
+        "dark": "dark",
+        "soft": "soft"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "carpet striped flat weave rag rug matta randig trasmatta ränder",
+      "type": "rug",
+      "plan": "rug"
+    },
+    {
+      "id": "rug-wool",
+      "name": "Rug, plain wool",
+      "category": "Decor",
+      "size": [
+        1.7,
+        2.48,
+        0.014
+      ],
+      "facing": "n",
+      "model": "lib:rug-wool",
+      "thumb": "models/rug-wool/thumb.webp",
+      "roles": {
+        "fabric": "fabric",
+        "fabric_dark": "fabric_dark"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "carpet wool plain border living room matta ullmatta enfärgad vardagsrum",
       "type": "rug",
       "plan": "rug"
     },
@@ -4000,6 +4378,31 @@
       "plan": "chest"
     },
     {
+      "id": "shoe-rack",
+      "name": "Shoe rack with shoes",
+      "category": "Hall",
+      "size": [
+        0.8,
+        0.315,
+        0.545
+      ],
+      "facing": "n",
+      "model": "lib:shoe-rack",
+      "thumb": "models/shoe-rack/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "dark": "dark",
+        "soft": "soft",
+        "fabric": "fabric"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "shoes rack boots hallway trainers skohylla skor stövlar hall",
+      "type": "box",
+      "plan": "rack",
+      "mirror": "handed"
+    },
+    {
       "id": "shower-corner",
       "name": "Shower corner, glass",
       "category": "Bathroom",
@@ -4091,6 +4494,42 @@
       "words": "round end table metal tray sidobord avlastningsbord bricka",
       "type": "round_table",
       "plan": "round_table"
+    },
+    {
+      "id": "sill-pots-lamp",
+      "name": "Window sill, pots and a lamp",
+      "category": "Decor",
+      "size": [
+        0.832,
+        0.205,
+        0.305
+      ],
+      "facing": "n",
+      "model": "lib:sill-pots-lamp",
+      "thumb": "models/sill-pots-lamp/thumb.webp",
+      "roles": {
+        "soft": "soft",
+        "dark": "dark",
+        "plant": "plant",
+        "frame": "frame",
+        "metal": "metal",
+        "Glow": "lamp"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "light": [
+        [
+          0.3,
+          0,
+          0.27
+        ]
+      ],
+      "keep_materials": true,
+      "words": "window sill plants pots lamp windowsill fönsterbräda krukväxter krukor fönsterlampa",
+      "type": "box",
+      "z": 0.9,
+      "plan": "shelf",
+      "mirror": "handed"
     },
     {
       "id": "sofa-2-seat",
@@ -4384,6 +4823,50 @@
       "words": "ping pong game sport bordtennis pingis spel",
       "type": "table",
       "plan": "table-tennis"
+    },
+    {
+      "id": "tablecloth",
+      "name": "Tablecloth",
+      "category": "Dining",
+      "size": [
+        1.616,
+        0.916,
+        0.254
+      ],
+      "facing": "n",
+      "model": "lib:tablecloth",
+      "thumb": "models/tablecloth/thumb.webp",
+      "roles": {
+        "fabric": "fabric"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "table cloth linen dining cover bordsduk duk linneduk matbord",
+      "type": "box",
+      "z": 0.495,
+      "plan": "flat"
+    },
+    {
+      "id": "throw-draped",
+      "name": "Throw over an arm",
+      "category": "Decor",
+      "size": [
+        0.6,
+        0.35,
+        0.3
+      ],
+      "facing": "n",
+      "model": "lib:throw-draped",
+      "thumb": "models/throw-draped/thumb.webp",
+      "roles": {
+        "fabric": "fabric"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "blanket plaid knitted sofa arm cosy filt pläd mysfilt soffa",
+      "type": "box",
+      "z": 0.32,
+      "plan": "flat"
     },
     {
       "id": "toilet-wall",
@@ -4935,6 +5418,38 @@
       "licence": "CC0-1.0",
       "measured": true,
       "keep_materials": true
+    },
+    {
+      "id": "worktop-things",
+      "name": "Things on a worktop",
+      "category": "Kitchen",
+      "size": [
+        1.057,
+        0.334,
+        0.413
+      ],
+      "facing": "n",
+      "model": "lib:worktop-things",
+      "thumb": "models/worktop-things/thumb.webp",
+      "roles": {
+        "soft": "soft",
+        "dark": "dark",
+        "frame": "frame",
+        "glass": "glass",
+        "metal": "metal"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "footprint": [
+        [0, 0, 1, 0.5],
+        [0, 0.5, 0.545, 1],
+        [0.818, 0.5, 1, 1]
+      ],
+      "words": "coffee maker kettle chopping boards jar counter kaffebryggare vattenkokare skärbräda burk köksbänk",
+      "type": "box",
+      "z": 0.91,
+      "plan": "model",
+      "mirror": "handed"
     }
   ]
 }

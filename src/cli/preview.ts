@@ -15,7 +15,7 @@ import { idColour, type MarkLegend } from './marks.ts';
 import { exists, modelReader, needModels } from './model-files.ts';
 import { standOf } from './card-stand.ts';
 import { SHOT_KINDS } from './card-states.ts';
-import { WEATHERS } from '../app/render-sim.ts';
+import { WEATHERS } from '../app/sim-weather.ts';
 import { LAYER_IDS } from '../core/views.ts';
 import { PROFILES, profileName } from '../viewer/profiles.ts';
 import { stuckText } from '../geom/camera-place.ts';

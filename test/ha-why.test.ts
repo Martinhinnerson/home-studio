@@ -8,6 +8,8 @@ import { join } from 'node:path';
 import { parse } from 'yaml';
 import { createHaApi } from '../src/app/ha-api.ts';
 import type { WhyAnswer } from '../src/core/why-answer.ts';
+import { panelReader, panelWhy } from '../src/app/ha-panel-why.ts';
+import { HostError } from '../src/ha/panel-channel.ts';
 import { HaConnection, READ_ONLY } from '../src/ha/client.ts';
 import { saveConfig } from '../src/ha/config.ts';
 import { FAKE_TOKEN, startFakeHa, type FakeHa } from './ha-fake.ts';
@@ -53,6 +55,19 @@ test('a complete trace: the automation, and the movement that started it', async
     { what: 'automation', name: 'Evening light', at: new Date(END - 600_000 + 190).toISOString() },
     { what: 'change', entity: 'binary_sensor.hall_motion', name: 'Hall motion', deviceClass: 'motion', at: new Date(END - 600_000).toISOString(), from: 'off', to: 'on' },
   ] });
+  onlyReads(ha);
+});
+
+test('inside Home Assistant\'s panel the page reads the same answer through `ws`', async () => {
+  const e = evening(END), { ha, ask } = setup(e), c = new HaConnection(ha.url, FAKE_TOKEN), types: string[] = [];
+  await c.connect();
+  cleanups.push(() => c.close());
+  // as the panel answers: hass.callWS, its refusals with Home Assistant's code
+  const request = (async (op: string, { msg: { type, ...rest } }: any) => { expect(op).toBe('ws'); types.push(type); try { return await c.request(type, rest); } catch (x: any) { throw new HostError(x.haCode ?? 'error', x.message); } }) as any;
+  globalThis.location ??= { origin: 'http://ha.example' } as any;
+  for (const at of [new Date(END).toISOString(), e.at.expired]) expect(await panelWhy(request, HOUSE, LIGHT, Date.parse(at))).toEqual(await ask(LIGHT, at));
+  expect(types.filter((x) => !READ_ONLY.has(x))).toEqual([]);
+  await expect(panelReader(request).request('call_service', { domain: 'light', service: 'toggle' })).rejects.toThrow(/only reads/);
   onlyReads(ha);
 });
 

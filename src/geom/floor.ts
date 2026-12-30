@@ -269,6 +269,16 @@ class FloorBuilder {
     this.mitre();
     for (const w of this.walls) this.wall(w);
     for (const d of this.s.doors) if (d.form) this.formDoor(d); else this.door(d);
+    const locks = this.s.doors.filter((d) => d.lock).map((d) => ({ entity: d.lock, name: d.name, element: d.element ?? 'door:' + doorSlug(d.name),
+      point: [round((d.hinge[0] + d.free[0]) / 2, 3), round((d.hinge[1] + d.free[1]) / 2, 3), round(this.Z + d.height, 3)], ...(d.entity ? { contact: d.entity } : {}) }));
+    // the contacts of its windows: a door's is on its leaf, a window has no part of its own that moves
+    const contacts = this.walls.flatMap((w) => w.ops.filter((o) => o.entity).map((o) => {
+      const u = (o.a + o.b) / 2, r = rad(w.angle ?? 0), [x0, y0, x1, y1] = w.rect;
+      const [x, y] = w.arc ? arcPoint(w.arc, u) : w.angle != null ? [w.origin![0] + u * Math.cos(r), w.origin![1] + u * Math.sin(r)] : w.horiz ? [u, (y0 + y1) / 2] : [(x0 + x1) / 2, u];
+      return { entity: o.entity!, point: [round(x, 3), round(y, 3), round(this.Z + (o.head ?? this.HEAD), 3)] };
+    })).filter((c, i, all) => all.findIndex((x) => x.entity === c.entity) === i);
+    if (contacts.length) this.twin.contacts = contacts;
+    if (locks.length) this.twin.locks = locks;       // #970, additive
     this.done(this.W, { role: 'walls' });
     if (this.WO) this.done(this.WO, { role: 'walls', shell: 1 });
     this.done(this.F, { role: 'window', shell: 1 });
@@ -1384,7 +1394,8 @@ class FloorBuilder {
       const [x0, y0, x1, y1] = r.rects[0];
       this.twin.rooms.push({ key: r.key, area: r.area ?? null, label: r.name,
                              center: [round((x0 + x1) / 2, 3), round((y0 + y1) / 2, 3), round(this.Z, 3)],
-                             temperature: r.temperature ?? null, humidity: r.humidity ?? null });
+                             temperature: r.temperature ?? null, humidity: r.humidity ?? null,
+                             ...Object.fromEntries((['co2', 'pm25', 'voc'] as const).filter((k) => r[k]).map((k) => [k, r[k]])) });   // #970, additive
       this.bim.rooms.push({ key: r.key, area: r.area ?? null, label: r.name, rects: r.rects, src: r.src,
                             ...(r.points?.length ? { points: r.points } : {}) });
     }

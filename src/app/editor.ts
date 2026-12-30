@@ -12,6 +12,7 @@ import type { House } from '../core/spec.ts';
 import { plannedHouse } from '../core/part-states.ts';
 import { HouseDocument, type Path } from './document.ts';
 import { applyCommands, type EditCommand } from './commands.ts';
+import { unitUnder } from '../core/kitchen-run.ts';
 import { lampPairs } from '../core/ops/rest.ts';
 import { unknownMaterials, unknownMaterialText } from '../core/ops/material.ts';
 import { roofIndexOfSrc } from '../core/roof-level.ts';
@@ -992,6 +993,10 @@ export class Editor {
     if (!this.doc) return null;
     const planted = /^site\.plantings\[(\d+)\](#\d+)?$/.exec(String(extras.src ?? ''));     // a plant of a planting, or the planting
     if (planted) return this.plantingSel(Number(planted[1]));
+    if (Array.isArray(extras.over) && point) {      // a kitchen run's worktop (#944): the cabinet under the place that was clicked
+      const uid = unitUnder(this.doc.raw(), Number(this.doc.pathOf(String(extras.src))[1]), extras.over, point);
+      if (uid) return this.selectionFrom({ uid });
+    }
     if (extras.uid && extras.role !== 'electrical') {
       const uid = String(extras.uid);
       const hit = this.doc.findItem(uid) ?? (uid.includes('/') ? this.doc.findItem(uid.split('/')[0]) : null);

@@ -13,7 +13,8 @@ import { INK, WEIGHT } from './plan-style.ts';
 import { railingPlanSvg } from './plan-railing.ts';
 import { boatSymbol } from './plan-boat.ts';
 import { modelPlan, modelSymbol, PLAN_AS } from './plan-models.ts';
-import { kitchenUnitPlan } from '../geom/kitchen-unit.ts';
+import { kitchenUnitPlan, worktopPlan, type RunTop } from '../geom/kitchen-unit.ts';
+import { withWorktops } from '../geom/kitchen-counter.ts';
 
 function attr(value: string) {
   return String(value).replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
@@ -158,6 +159,7 @@ function tinted(symbol: string, color: string): string {
 }
 
 function furniture(it: Item, color?: string) {
+  if (it.run_top && it.run_top !== 'shared') return `<g data-worktop="${attr(String(it.run))}" data-over="${attr(JSON.stringify((it.run_top as RunTop).over))}" transform="translate(${it.at![0]} ${it.at![1]}) rotate(${Number(it.rot ?? 0)})">${worktopPlan(it.run_top as RunTop)}</g>`;   // #944
   const entry = CATALOGUE.find(e => e.type === it.type);
   const f = itemFootprint(it);
   if (!f) return '';
@@ -259,5 +261,5 @@ export function itemSvg(f: Floor, called?: WellWords, tint?: (it: Item) => strin
   const sort = (items: Item[]) => [...items].sort((a,b) =>
     Number(a.z ?? 0)-Number(b.z ?? 0) || Number(b.type==='rug')-Number(a.type==='rug'));
   return wellSvg(f, called) + balconySvg(f) + (f.railings ?? []).map((r) => railingPlanSvg(r, `data-uid="${attr(r.uid)}"`, INK)).join('') + `<g stroke="${INK}" stroke-opacity=".78" stroke-width="${WEIGHT.symbol}" stroke-linejoin="round" fill="none">` +
-    f.stairs.map(s => stair(s,f.height)).join('') + '<g class="plan-furniture">' + sort(f.furniture).map((it) => furniture(it, tint?.(it))).join('') + '</g><g class="plan-devices">' + sort(f.devices).map((it) => furniture(it)).join('') + '</g></g>';
+    f.stairs.map(s => stair(s,f.height)).join('') + '<g class="plan-furniture">' + sort(withWorktops(f.furniture) as Item[]).map((it) => furniture(it, tint?.(it))).join('') + '</g><g class="plan-devices">' + sort(f.devices).map((it) => furniture(it)).join('') + '</g></g>';
 }

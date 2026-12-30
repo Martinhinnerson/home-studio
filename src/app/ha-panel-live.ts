@@ -9,6 +9,10 @@
 //   live, never a garage door or a gate, nothing queued or retried), the service sent with hass.callService by the
 //   panel. Only Home Assistant administrators may enable it; anyone else observes.
 //
+// - panelEnergy: what the energy layer asks (#988): the Energy settings once, and a watch of its own beside Live's.
+// What a robot or a price service answers (#951, #988) comes through the panel's `reads`: this page names the keys, the
+// panel decides (src/ha/panel-reads.ts). Only a panel that lists 'reads' among its features is asked.
+//
 // No token ever reaches this page: the panel's session does everything.
 
 import { trimEntities } from '../ha/client.ts';
@@ -17,6 +21,10 @@ import { houseScenes, type RoomScene } from '../ha/scenes.ts';
 import { placesFrom, placesMessage, type Places } from '../ha/places.ts';
 import type { ActionResult, ActionSpec, StateEvent } from '../viewer/contract.ts';
 import { followedState } from '../ha/live.ts';
+import type { ReadResult } from '../ha/response-poll.ts';
+import { readKey } from '../core/response-services.ts';
+import type { PanelReadsAnswer } from '../ha/panel-reads.ts';
+import { sourcesFromPrefs, type EnergySources } from '../core/energy-model.ts';
 import { controllableEntities, createControl } from '../ha/control.ts';
 import { historyFrom, type HassState } from '../ha/panel-live.ts';
 import { HostError, type HostOp } from '../ha/panel-channel.ts';
@@ -27,7 +35,11 @@ import { t } from './i18n.ts';
 export type Request = <T = any>(op: HostOp, body?: Record<string, unknown>, timeoutMs?: number) => Promise<T>;
 export type OnPush = (cb: (m: any) => void) => () => void;
 
-export interface PanelLiveOptions { request: Request; onPush: OnPush; always?: string[]; retryMs?: number; timeoutMs?: number }
+export interface PanelLiveOptions { request: Request; onPush: OnPush; always?: string[]; retryMs?: number; timeoutMs?: number;
+  /** the energy layer's own watch, beside Live's: only for a panel that lists 'reads' (an older one has one watch) */
+  part?: 'energy';
+  /** does the panel take `reads`? */
+  reads?: () => Promise<boolean> }
 
 /** Live states from the panel's watch. Same interface as createHaLive. */
 export function createPanelLive(o: PanelLiveOptions): HaLive {
@@ -38,6 +50,8 @@ export function createPanelLive(o: PanelLiveOptions): HaLive {
   let status: LiveStatus = 'connecting', reason: string | null = null;
   let key = '', ids: string[] = [], watch: string | null = null, n = 0, closed = false;
   let retry: ReturnType<typeof setTimeout> | null = null;
+  const part = o.part ? { part: o.part } : {}, dataListeners = new Set<(r: ReadResult) => void>();
+  let house = '', asked: string[] = [], told = false, up = false, answers: Record<string, { at: string; response?: unknown }> = {};
 
   const emit = (e: StateEvent) => { for (const cb of [...listeners]) { try { cb(e); } catch { /* a listener's error is its own */ } } };
   const setStatus = (s: LiveStatus, why?: string) => {
@@ -55,17 +69,31 @@ export function createPanelLive(o: PanelLiveOptions): HaLive {
   const unwatch = () => {
     if (retry) clearTimeout(retry);
     retry = null;
-    if (watch) void o.request('unwatch', { watch }, 5000).catch(() => {});
-    watch = null;
+    if (watch) void o.request('unwatch', { watch, ...part }, 5000).catch(() => {});      // and what it asked for with it
+    watch = null; up = told = false;
   };
+  const heard = (r: ReadResult) => {
+    if (r.response !== undefined) { answers = { ...answers, [r.key]: { at: r.at, response: r.response } }; emit({ changed: {}, removed: [], status: sourceStatus(status) }); }
+    for (const cb of [...dataListeners]) { try { cb(r); } catch { /* a listener's error is its own */ } }
+  };
+  /** Tells the panel what this watch asks for now. A panel that does not take it is as before: no maps, no hours ahead. */
+  async function ask(): Promise<void> {
+    const me = watch, list = asked, still = () => me === watch && list === asked && up && !closed;
+    if (!me || !up || (!list.length && !told) || !await o.reads?.().catch(() => false) || !still()) return;
+    told = true;
+    const r = await o.request<PanelReadsAnswer>('reads', { watch: me, reads: list }, timeoutMs).catch(() => null);
+    if (still()) for (const x of r?.refused ?? []) heard({ key: x.key, at: new Date().toISOString(), error: x.why, ...(x.code ? { code: x.code } : {}) });
+  }
 
   async function open(): Promise<void> {
     const me = watch = `${tag}-${++n}`;
     try {
-      const snap = await o.request<{ entities: HassState[]; missing: string[] }>('watch', { watch: me, entities: ids }, timeoutMs);
+      const snap = await o.request<{ entities: HassState[]; missing: string[] }>('watch', { watch: me, entities: ids, ...part }, timeoutMs);
       if (me !== watch || closed) return;
       status = 'connected'; reason = null;
+      up = true;
       replace(snap);
+      void ask();
     } catch (e) {
       if (me !== watch || closed) return;
       const code = (e as HostError).code;
@@ -77,6 +105,10 @@ export function createPanelLive(o: PanelLiveOptions): HaLive {
   }
 
   const offPush = o.onPush((m) => {
+    if (m?.hs === 'read') {
+      if (watch && m.watch === watch && !closed && asked.includes(m.key)) heard({ key: m.key, at: String(m.at), ...(m.error !== undefined ? { error: String(m.error) } : { response: m.response }) });
+      return;
+    }
     if (m?.hs !== 'states' || !watch || m.watch !== watch || closed) return;
     if (m.status === 'disconnected') { setStatus('disconnected', 'closed'); return; }
     if (m.status === 'resynced') { status = 'resynced'; reason = null; replace(m.snapshot ?? {}); return; }
@@ -90,16 +122,22 @@ export function createPanelLive(o: PanelLiveOptions): HaLive {
   return {
     snapshot: () => ({ ...states }),
     subscribe(cb) { listeners.add(cb); return () => { listeners.delete(cb); }; },
-    onData: () => () => {},                    // Home Assistant's panel has no way to ask for these yet (#951)
+    answers: () => answers,
+    onData(cb) { dataListeners.add(cb); return () => { dataListeners.delete(cb); }; },
     get status() { return sourceStatus(status); },
     get connection() { return status; },
     get reason() { return reason; },
     get missing() { return [...missing]; },
-    setScope(house, entities) {
+    setScope(h, entities, reads = []) {
       if (closed) return;
+      const wanted = [...new Set(reads.map(readKey))].sort(), other = wanted.join() !== asked.join();
+      if (h !== house) answers = {};
+      else if (other) answers = Object.fromEntries(Object.entries(answers).filter(([k]) => wanted.includes(k)));
+      if (other) asked = wanted;
+      house = h;
       const next = [...new Set([...always, ...entities])].sort();
-      const k = `${house}\n${next.join(',')}`;
-      if (k === key) return;
+      const k = `${h}\n${next.join(',')}`;
+      if (k === key) { if (other) void ask(); return; }      // only what is asked changed: the watch goes on
       key = k; ids = next;
       unwatch();
       if (Object.keys(states).length) {       // never the old house's or an old binding's states under the new scope
@@ -111,7 +149,7 @@ export function createPanelLive(o: PanelLiveOptions): HaLive {
       emit({ changed: {}, removed: [], status: 'disconnected' });
       void open();
     },
-    close() { closed = true; unwatch(); offPush(); states = {}; missing = []; status = 'disconnected'; reason = 'closed'; listeners.clear(); },
+    close() { closed = true; unwatch(); offPush(); states = {}; missing = []; status = 'disconnected'; reason = 'closed'; listeners.clear(); dataListeners.clear(); },
   };
 }
 
@@ -186,6 +224,31 @@ export function createPanelActions(o: PanelActionsOptions): HaActions {
       if (r.outcome === 'denied' && /session|enabled/.test(String(r.reason ?? ''))) reset();
       return r.outcome;
     },
+  };
+}
+
+/** Does this panel do these? Asked once. */
+export function panelFeatures(request: Request): (name: string) => Promise<boolean> {
+  let p: Promise<string[]> | null = null;
+  return async (name) => (await (p ??= request<{ features?: string[] }>('features', {}, 10_000).then((f) => f?.features ?? [], () => { p = null; return []; }))).includes(name);
+}
+export const panelAdmin = (request: Request): Promise<boolean> => request<{ is_admin?: boolean }>('user', {}, 10_000).then((u) => u?.is_admin === true, () => false);
+
+/** The energy layer inside the panel (#988): Home Assistant's Energy settings, read once and only for an administrator, and
+ *  a watch of its own for the sensors the house does not bind, with the prices of the day. `live` is null for a panel that
+ *  has only one watch, and for anyone else: then the layer shows what the house file says, as before. */
+export function panelEnergy(request: Request, onPush: OnPush): { settings(): Promise<EnergySources | null>; live(): HaLive | null; homePrice: true } {
+  const has = panelFeatures(request);
+  let beside = false;
+  return {
+    homePrice: true,
+    async settings() {
+      if (!await panelAdmin(request)) { beside = false; return null; }
+      beside = await has('reads');
+      // refused, or the Energy dashboard was never set up: the house file alone
+      return request('ws', { msg: { type: 'energy/get_prefs' } }, 10_000).then(sourcesFromPrefs, () => null);
+    },
+    live: () => (beside ? createPanelLive({ request, onPush, always: [], part: 'energy', reads: () => has('reads') }) : null),
   };
 }
 

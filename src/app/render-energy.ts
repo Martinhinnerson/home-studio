@@ -2,12 +2,14 @@
 // or the made-up ones). It works only while the layer is on. With Home Assistant it reads which sensors are the home's
 // energy from the snapshot, once, and follows those the house does not bind itself on a stream of its own, which also asks
 // for the day's prices: one day at a time, at most once an hour, tomorrow's only when they are out. The house's own stream,
-// and any control on it, is never touched by this. Inside Home Assistant's panel only what the house file says is shown.
+// and any control on it, is never touched by this. Inside Home Assistant's panel the same
+// goes through the panel (panelEnergy in ha-panel-live.ts, #988); a panel too old for it shows what the house file says.
 import type { HouseViewer, StateMap, StateSource } from '../viewer/contract.ts';
 import { energyEntities, sourcesInHouse, type EnergySources, type EnergyState } from '../core/energy-model.ts';
-import { energyPicture, withHouseConsumers, type EnergyPicture } from '../core/energy-picture.ts';
-import { joinPrices, priceReads, priceStrip, pricesFrom, type PricePicture, type PricePoint } from '../core/price-strip.ts';
-import { parseRead, readKey } from '../core/response-services.ts';
+import { withHouseConsumers, type EnergyPicture } from '../core/energy-picture.ts';
+import { priceSensor, pricesOf, shownEnergy } from '../core/energy-shown.ts';
+import { priceReads, type PricePoint } from '../core/price-strip.ts';
+import { readKey } from '../core/response-services.ts';
 import { createHaLive, type HaLive } from './ha-live.ts';
 import type { ReadResult } from '../ha/response-poll.ts';
 
@@ -17,11 +19,21 @@ export interface EnergyShow {
   /** the states on show */
   states: StateSource | null;
   kind: 'simulated' | 'live' | 'history';
-  /** the house's name on the dev server; null inside Home Assistant's panel, where there is no server to ask */
+  /** the house's name on the dev server; null: made-up states, nothing to ask */
   house: string | null;
   now: number; timeZone?: string | undefined;
   /** the made-up prices of a simulated day */
   prices?: PricePoint[] | null;
+}
+
+/** Where the layer reads: the dev server's endpoints when nothing is given. */
+export interface EnergyHost {
+  /** the stream of the layer's own; null: there is none to be had */
+  live?(): HaLive | null;
+  settings?(): Promise<EnergySources | null>;
+  /** The price sensor of Home Assistant's Energy settings may be asked ahead for, too, not only the house file's. Then
+   *  nothing is asked before those settings are read: they are what allows it. */
+  homePrice?: boolean;
 }
 
 const has = (s: EnergySources) => !!(s.grid.length || s.solar.length || s.battery.length);
@@ -34,14 +46,6 @@ export async function readEnergySettings(doFetch: typeof fetch = fetch): Promise
     return r.ok ? (await r.json())?.energy ?? null : null;
   } catch { return null; }
 }
-
-/** The price part: now from the sensor, ahead from the answers. */
-export function pricePicture(now: EnergyNowPrice, points: PricePoint[], at: number, timeZone?: string): PricePicture | undefined {
-  if (!now) return undefined;                                                   // a fixed price or none: nothing to choose by
-  const strip = points.length ? priceStrip(points, at, { ...(timeZone ? { timeZone } : {}) }) : null;
-  return { now: now.value, unit: now.unit, ...(now.stale ? { stale: true } : {}), ...(strip ?? {}), ...(timeZone ? { timeZone } : {}) };
-}
-type EnergyNowPrice = { value: number | null; unit: string | null; stale?: boolean } | null;
 
 export class EnergyFeed {
   /** The last picture given to the viewer (tests read it). */
@@ -61,7 +65,7 @@ export class EnergyFeed {
   private frame: unknown = null;
 
   constructor(private readonly show: () => EnergyShow, private readonly on: () => boolean, private readonly drawn: () => void = () => {},
-    private readonly o: { live?: () => HaLive; settings?: () => Promise<EnergySources | null> } = {}) {}
+    private readonly o: EnergyHost = {}) {}
 
   /** Something changed: the layer, the states' source, the house or the view. */
   update(): void {
@@ -72,7 +76,7 @@ export class EnergyFeed {
     else if (s.house !== null && !this.asked) {
       this.asked = true;
       const turn = this.turn;                                                   // an answer from before a reset is another home's
-      void (this.o.settings ?? readEnergySettings)().then((v) => { if (this.turn === turn) { this.settings = v; this.update(); } });
+      void (this.o.settings?.() ?? readEnergySettings()).then((v) => { if (this.turn === turn) { this.settings = v; this.update(); } });
     }
     this.tick ??= setInterval(() => this.update(), 60_000);                     // ages, the hour, the day's new prices
     this.draw(s);
@@ -102,31 +106,26 @@ export class EnergyFeed {
     }
     const up = s.kind !== 'live' || (s.states?.status === 'live' && (!this.own || this.own.status !== 'stale' && this.own.status !== 'disconnected' || !Object.keys(own).length));
     // a replay holds changes only: how long a value has stood says nothing
-    const p = energyPicture(sources, states, { now: s.now, live: up, ...(s.kind === 'live' ? {} : { staleMs: Infinity }) });
-    const grid = sources.grid.find((g) => g.price !== undefined || g.fixedPrice !== undefined);
-    if (grid?.price) {
-      const x = states[grid.price], unit = x?.attributes?.unit_of_measurement, n = x && /^\s*[-+]?[\d.]+(e[-+]?\d+)?\s*$/i.test(x.state) ? Number(x.state) : NaN, value = Number.isFinite(n) ? n : null;
-      const price = pricePicture({ value, unit: typeof unit === 'string' && unit ? unit : null, stale: !up }, this.points(s, typeof unit === 'string' ? unit : null, value), s.now, s.timeZone);
-      if (price) p.price = price;
-    }
-    return p;
+    return shownEnergy(sources, states, { now: s.now, live: up, timeZone: s.timeZone, ...(s.kind === 'live' ? {} : { staleMs: Infinity }), ahead: (value, unit) => this.points(s, unit, value) });
   }
 
   private points(s: EnergyShow, unit: string | null, value: number | null): PricePoint[] {
     if (s.kind === 'simulated') return s.prices ?? [];
     if (s.kind === 'history') return [];                                        // the hours ahead of then are gone by
-    return joinPrices([...this.answers].flatMap(([key, a]) => { const r = parseRead(key); return r ? [pricesFrom(r.service, a, unit)] : []; }), s.now, value);
+    return pricesOf(this.answers, s.now, value, unit);
   }
 
   /** The stream of this layer's own: the sensors the house's stream does not have, and the prices of the house's sensor. */
   private follow(s: EnergyShow, sources: EnergySources | null): void {
-    if (s.house === null) return;
+    if (s.house === null || (this.o.homePrice && this.settings === undefined)) return;
     const main = s.states?.snapshot() ?? {}, ids = sources ? energyEntities(sources).filter((id) => !Object.hasOwn(main, id) || this.mine.has(id)) : [];
-    const price = s.raw?.energy?.grid?.price, reads = typeof price === 'string' && this.noPrices !== price ? priceReads(price, s.now, s.timeZone) : [];
+    const price = this.o.homePrice && sources ? priceSensor(sources) : s.raw?.energy?.grid?.price, reads = typeof price === 'string' && this.noPrices !== price ? priceReads(price, s.now, s.timeZone) : [];
     if (!ids.length && !reads.length) { this.closeOwn(); return; }
     if (s.states?.status !== 'live') return;                                    // not before the house's own states are there
     if (!this.own) {
-      const own = this.own = this.o.live?.() ?? createHaLive({ always: [] });
+      const own = this.o.live ? this.o.live() : createHaLive({ always: [] });
+      if (!own) return;
+      this.own = own;
       own.subscribe(() => {
         // the saved house does not name this price (yet): the sensors go on without it
         if (this.own === own && own.connection === 'disconnected' && own.reason === 'invalid' && !this.noPrices && typeof price === 'string') { this.noPrices = price; queueMicrotask(() => this.update()); }

@@ -84,6 +84,7 @@ export const SECTIONS: { id: string; label: string; level?: 'floor' | 'site'; fi
   { id: 'houses', label: msg('Houses on the plot'), level: 'site', find: at('.houses-list') },
   { id: 'kept-rules', label: msg('Kept rules') },
   { id: 'ha-links', label: msg('Links to Home Assistant') },
+  { id: 'people', label: msg('Who is in which room') },
   { id: 'plot:line', label: msg('Property line') },
   { id: 'plot:limits', label: msg('Limits on what may be built') },
   { id: 'plot:ground', label: msg('Slope of the plot') },

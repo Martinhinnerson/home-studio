@@ -24,7 +24,7 @@ export interface HaSnapshot { entities: HaEntity[]; areas: HaArea[]; fetchedAt: 
 /** What a field takes. 'area' picks an HA area id, the rest entity ids. */
 export type HaKind =
   | 'light' | 'contact' | 'temperature' | 'humidity' | 'motion' | 'moisture' | 'power' | 'media' | 'running'
-  | 'climate' | 'water' | 'sensor' | 'battery' | 'lift' | 'cover' | 'binary' | 'presence' | 'lock' | 'mower' | 'area' | 'any';
+  | 'co2' | 'pm25' | 'voc' | 'climate' | 'water' | 'sensor' | 'battery' | 'distance' | 'where' | 'person' | 'lift' | 'cover' | 'binary' | 'presence' | 'lock' | 'mower' | 'area' | 'any';
 
 /** 0: fits the field; 1: could fit (shown after); null: does not fit. Home Studio's own sensors fit nothing. */
 export function fit(kind: HaKind, e: Pick<HaEntity, 'domain' | 'device_class' | 'own'>): 0 | 1 | null {
@@ -39,8 +39,14 @@ export function fit(kind: HaKind, e: Pick<HaEntity, 'domain' | 'device_class' | 
     case 'moisture': return bin(['moisture']);
     case 'temperature': return sens('temperature');
     case 'humidity': return sens('humidity');
+    case 'co2': return sens('carbon_dioxide');
+    case 'pm25': return sens('pm25');
+    case 'voc': return d === 'sensor' ? (c === 'volatile_organic_compounds' || c === 'volatile_organic_compounds_parts' ? 0 : 1) : null;
     case 'power': return sens('power');
     case 'battery': return sens('battery');
+    case 'distance': return sens('distance');              // where a radar's target is (#967)
+    case 'where': return d === 'sensor' ? (c ? 1 : 0) : d === 'device_tracker' || d === 'input_select' || d === 'input_text' || d === 'select' ? 1 : null;   // the room somebody is in
+    case 'person': return d === 'person' ? 0 : d === 'device_tracker' ? 1 : null;
     case 'media': return d === 'media_player' ? 0 : null;
     case 'running': return d === 'binary_sensor' || d === 'switch' ? 0 : d === 'input_boolean' ? 1 : null;
     case 'climate': return d === 'climate' ? 0 : d === 'water_heater' ? 1 : null;
@@ -255,13 +261,17 @@ export function haFieldFor(raw: any, path: Path): { kind: HaKind; area: string |
   }
   if (floor && list === 'rooms' && path.length === 5) {
     if (key === 'area') return r('area', areaOf(parent));
-    if (key === 'temperature' || key === 'humidity') return r(key, areaOf(parent));
+    if (key === 'temperature' || key === 'humidity' || key === 'co2' || key === 'pm25' || key === 'voc') return r(key, areaOf(parent));
     return null;
   }
   if (floor && list === 'walls' && path.at(-2) === 'covering' && key === 'entity') return r('cover');
   // a door or window contact (an opening has no point of its own to find its room by)
   if (floor && list === 'walls' && path.includes('openings') && key === 'entity') return r('contact');
+  if (floor && list === 'walls' && path.includes('openings') && key === 'lock') return r('lock');
   if (path.includes('gates') && key === 'entity') return r('contact');
+  // a radar's targets and zones, and who is followed to a room (#967)
+  if (floor && list === 'motion' && (path.includes('targets') || path.includes('zones'))) return r(path.includes('zones') ? 'sensor' : 'distance', areaOf((floor.rooms ?? []).find((x: any) => x?.key === raw.floors[path[1] as number].motion?.[path[3] as number]?.room)));
+  if (path[0] === 'people') return key === 'where' ? r('where') : key === 'entity' ? r('person') : null;
   if (floor && list === 'motion' && key === 'entity') return r('motion', areaOf((floor.rooms ?? []).find((x: any) => x?.key === parent?.room)));
   const area = floor ? areaOf(roomAt(floor, spot(parent))) : null;
   if (floor && list === 'leaks' && key === 'entity') return r('moisture', area);

@@ -1,0 +1,49 @@
+{
+  "id": "curtains-floor",
+  "name": "Curtains to the floor",
+  "category": "Decor",
+  "size": [
+    1.884,
+    0.098,
+    2.47
+  ],
+  "facing": "n",
+  "roles": {
+    "fabric": "fabric",
+    "metal": "metal"
+  },
+  "default_materials": {
+    "fabric": "#e6dfd3",
+    "metal": "brass"
+  },
+  "materials": {
+    "fabric": {
+      "color": "#e6dfd3",
+      "rough": 0.7,
+      "role": "fabric"
+    },
+    "metal": {
+      "color": "#b8913f",
+      "rough": 0.35,
+      "metal": 0.8,
+      "role": "metal"
+    }
+  },
+  "copy_of": "",
+  "measured": false,
+  "source": "drawn for home-studio from usual sizes; no particular product",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {},
+  "words": "curtains drapes rod window pair gardiner gardinstång fönster längder",
+  "type": "box",
+  "z": 0,
+  "plan": "rail",
+  "main": "fabric",
+  "footprint": [
+    [0, 0, 0.316, 1],
+    [0.684, 0, 1, 1]
+  ]
+}

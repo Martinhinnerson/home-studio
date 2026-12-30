@@ -1,0 +1,33 @@
+# A made-up flat for the home styles (#976): a living room and a kitchen side by side under one long outer wall,
+# a window in each (the kitchen's blind linked to Home Assistant), tiles behind the kitchen worktop, a sofa, an
+# armchair marked confirmed, a rug, a TV and a dining table.
+house: Style flat
+floors:
+  - id: ground
+    z: 0
+    height: 2.5
+    walls:
+      - from: [0, 0]
+        to: [7, 0]
+        outer: true
+        openings:
+          - {type: window, offset: 1, width: 1.2}
+          - {type: window, offset: 5, width: 1, covering: {type: roller, material: "#c9c2b4", entity: cover.kitchen_blind}}
+      - {from: [7, 0], to: [7, 3], outer: true}
+      - from: [7, 3]
+        to: [0, 3]
+        outer: true
+        finish: {s: [{material: wall_tiles, z: [0.9, 1.5], offset: 0.2, width: 2.6}]}
+      - {from: [0, 3], to: [0, 0], outer: true}
+      - from: [4, 0]
+        to: [4, 3]
+        openings: [{type: open, offset: 1, width: 1}]
+    rooms:
+      - {key: living, name: Living room, rects: [[0, 0, 4, 3]], floor: wood_floor}
+      - {key: kitchen, name: Kitchen, rects: [[4, 0, 7, 3]], floor: floor_tiles}
+    furniture:
+      - {type: sofa, at: [2, 2.4], rot: 180, size: [2.2, 0.9], material: "#8d939a", name: Sofa}
+      - {type: armchair, at: [0.7, 1], material: "#a05030", name: Old armchair, confirmed: [size]}
+      - {type: rug, at: [2, 1.6], size: [2, 1.4], material: "#ddd2bf", name: Rug}
+      - {type: tv, at: [2, 0.2], size: [1.2], name: TV}
+      - {type: table, at: [5.5, 1.5], size: [1.2, 0.8, 0.74], material: walnut, name: Dining table}

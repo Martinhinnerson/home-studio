@@ -1,14 +1,14 @@
 // The editor's side of the Home Assistant panel's protocol (#409, #658): requests to the parent window (the integration's
 // "Home Studio" panel, ha-home-studio frontend/home-studio-panel.js), which answers them with the signed-in user's
 // session, and the messages it pushes by itself ({hs: 'host'}: Home Assistant's narrow changed; {hs: 'states'}: watched
-// states changed). No token ever reaches this page.
+// states changed; {hs: 'read'}: a service that only answers did). No token ever reaches this page.
 //
 // Both src/ha/panel-host.ts and the editor bundle (Render · Live) use this module. Request ids carry a random tag, so
 // two copies of it in one page (a build without a shared chunk) never take each other's answers.
 
 import { t } from '../app/i18n.ts';
 
-export type HostOp = 'ws' | 'publish' | 'user' | 'hello' | 'menu' | 'features' | 'watch' | 'unwatch' | 'service' | 'file-get' | 'file-put';
+export type HostOp = 'ws' | 'publish' | 'user' | 'hello' | 'menu' | 'features' | 'watch' | 'unwatch' | 'reads' | 'service' | 'file-get' | 'file-put';
 type Reply = { hs: 'res'; id: string | number; ok: boolean; result?: any; error?: { code: string; message: string; reason?: string } };
 
 export class HostError extends Error {
@@ -56,7 +56,7 @@ export function request<T = any>(op: HostOp, body: Record<string, unknown> = {},
   });
 }
 
-/** Messages the panel sends by itself ({hs: 'host'}, {hs: 'states'}). Returns the unsubscribe. */
+/** Messages the panel sends by itself (host, states, read). Returns the unsubscribe. */
 export function onPush(cb: (m: any) => void): () => void {
   install();
   pushes.add(cb);

@@ -162,6 +162,20 @@ describe('models of the house and the library', () => {
     expect(keys).toEqual(['#3355aa', '#aa0000']);          // wood -> frame (the model's default), glass -> fabric (the item's)
   });
 
+  // #987: a size of two numbers gives width and depth; the height stays the model's, not the type's catalogue height
+  test('lib:<id> with a size of two numbers keeps its model\'s height: a rug and a cabinet', async () => {
+    const dims = async (x: Partial<Item>) => { const b = (await buildThing(item(x), ctx({ z: 0 }))).nodes[0].mesh!.bounds()!; return [0, 1, 2].map((k) => +(b.max[k] - b.min[k]).toFixed(3)); };
+    expect(await dims({ type: 'rug', model: 'lib:rug-runner', size: [3, 0.9] })).toEqual([3, 0.9, 0.012]);
+    expect(await dims({ type: 'rug', model: 'lib:rug-runner', size: [3, 0.9, 0.02] })).toEqual([3, 0.9, 0.02]);
+    expect(await dims({ type: 'sideboard', model: 'lib:test-cabinet', size: [1.6, 0.45] })).toEqual([1.6, 0.45, 0.8]);
+    expect(await dims({ type: 'sideboard', model: 'lib:test-cabinet', size: [1.6] })).toEqual([1.6, 0.5, 0.8]);
+    expect(await dims({ type: 'sideboard', model: 'lib:test-cabinet' })).toEqual([1.2, 0.5, 0.8]);
+    // what the checks measure says the same
+    const { bodyOf } = await import('../src/geom/clearance.ts');
+    const body = bodyOf(item({ type: 'rug', model: 'lib:rug-runner', at: [0, 0], size: [3, 0.9] }), 'furniture', 'main')!;
+    expect(body.size).toEqual([3, 0.9, 0.012]);
+  });
+
   test('a missing model file says which', async () => {
     await expect(buildThing(item({ model: 'nope.glb' }), ctx())).rejects.toThrow('nope.glb');
   });

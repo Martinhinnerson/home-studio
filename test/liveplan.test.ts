@@ -130,6 +130,11 @@ const st = (state: string, attributes: any = {}, mins = 30) => ({ state, attribu
     expect(rounds.ROUNDS_PRESET_FIELDS.version).toBe(core.LIVEPLAN_PRESET_FIELDS.version);
   });
 
+  // every colour mode a lamp may have (light-colour.ts); a card from before #983 reads the first two only
+  const LAMPS: any[] = !core.lightColour ? [] : [{ color_mode: 'hs', hs_color: [210, 80] }, { color_mode: 'xy', xy_color: [0.3, 0.4] }, { color_mode: 'white', rgb_color: [255, 0, 0] },
+    { color_mode: 'color_temp', color_temp_kelvin: 4000, rgb_color: [255, 0, 0] }, { color_mode: 'rgbw', rgbw_color: [255, 0, 0, 128] }, { color_mode: 'rgbw', rgbw_color: [0, 0, 0, 128] },
+    { color_mode: 'rgbww', rgbww_color: [0, 0, 0, 200, 50], min_color_temp_kelvin: 2200, max_color_temp_kelvin: 6500 }, { color_mode: 'rgbww', rgbww_color: [200, 10, 0, 20, 50] }, { color_mode: 'rgb', rgb_color: [1, 2, 3], effect: 'candle' }];
+
   // ---- the E3 mirror must say what src/core/capabilities.ts says ----
   test('E3 parity: kinds, normalised states and allowed actions', () => {
     // #479 registered the cover services here; the card's mirror (its own repo) may not have them yet. A mirror
@@ -150,8 +155,8 @@ const st = (state: string, attributes: any = {}, mins = 30) => ({ state, attribu
     }
     if (core.CONTROL_SERVICES.light.turn_on.length === 1) registry.light.turn_on = ['brightness'];
     expect(core.CONTROL_SERVICES).toEqual(registry);
-    // #961 added these; only exactly these may be missing from a mirror that is behind
-    const kinds = E3.DEVICE_KINDS.filter((k) => core.CAPABILITIES[k] || !['battery', 'charger', 'solar'].includes(k));
+    // #961 and #970 added these; only exactly these may be missing from a mirror that is behind
+    const kinds = E3.DEVICE_KINDS.filter((k) => core.CAPABILITIES[k] || !['battery', 'charger', 'solar', 'lock', 'leak', 'presence', 'air'].includes(k));
     expect(Object.keys(core.CAPABILITIES).sort()).toEqual([...kinds].sort());
     for (const k of kinds) {
       const a = core.CAPABILITIES[k], b = E3.CAPABILITIES[k];
@@ -160,17 +165,17 @@ const st = (state: string, attributes: any = {}, mins = 30) => ({ state, attribu
     }
     const ids: [string, any][] = [['light.a', {}], ['binary_sensor.d', { device_class: 'door' }], ['binary_sensor.m', { device_class: 'motion' }],
       ['binary_sensor.w', { device_class: 'window' }], ['cover.c', { device_class: 'garage' }], ['climate.h', {}], ['sensor.t', {}], ['switch.s', {}]];
-    for (const [e, at] of ids) expect(core.kindOf(e, at)).toBe(E3.kindOf(e, at));
+    for (const [e, at] of ids) { const k = E3.kindOf(e, at); expect(core.kindOf(e, at)).toBe(k && kinds.includes(k) ? k : null); }
     const raws: Record<string, any[]> = {
-      light: [st('on', { brightness: 10 }), st('on', { rgb_color: [255, 0, 0] }), st('on', { color_temp_kelvin: 2700 }), st('off'), st('unavailable'), st('unknown'), st(''), null],
+      light: [...LAMPS.map((a) => st('on', a)), st('on', { brightness: 10 }), st('on', { rgb_color: [255, 0, 0] }), st('on', { color_temp_kelvin: 2700 }), st('off'), st('unavailable'), st('unknown'), st(''), null],
       contact: [st('on'), st('off'), st('unavailable'), null],
       cover: [st('open', { current_position: 40 }), st('opening'), st('closed'), st('open'), st('stopped'), st('open', { current_position: 0 })],
       climate: [st('heat', { hvac_action: 'heating', current_temperature: 20.5 }), st('cool', { hvac_action: 'cooling' }), st('off'), st('heat', { hvac_action: 'idle' })],
     };
     const opts = [{}, { connectionStale: true }, { staleAfterMs: 10 * 60e3, now: NOW }];
     for (const [k, list] of Object.entries(raws)) for (const r of list) for (const o of opts) {
-      // the card's mirror does not have a light's kelvin and effect yet (#964)
-      const known = ({ kelvin: _k, effect: _e, ...v }: any) => v;
+      // a card from before #983 does not have a light's kelvin and effect (#964)
+      const known = ({ kelvin: _k, effect: _e, ...v }: any) => (core.lightColour ? { ...v, kelvin: _k, effect: _e } : v);
       expect(known(core.normalise(k, r, o))).toEqual(known(E3.normalise(k as any, r, o)));
     }
     // the adapter keeps E3's answer for catalogue kinds

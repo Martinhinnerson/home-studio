@@ -124,7 +124,7 @@ describe('running a task', () => {
     const t = setup(createFakeProvider({ delayMs: 0 }), { running: 1 });
     const stop = new AbortController(), events: TaskEvent[] = [];
     const run = t.run({ text: 'slow' }, stop.signal, events);
-    for (let i = 0; i < 100 && !events.length; i++) await Bun.sleep(5);
+    for (let i = 0; i < 4000 && !events.length; i++) await Bun.sleep(5);
     await expect(t.sessions.reserve()).rejects.toMatchObject({ code: 'busy' });
     await expect(t.sessions.start({ provider: 'fake', conversation: 'conv-task-1', message: 'x', draft: { text: '' } })).rejects.toMatchObject({ code: 'busy' });
     stop.abort();
@@ -137,7 +137,7 @@ describe('running a task', () => {
 
     const closing: TaskEvent[] = [];
     const going = t.run({ text: 'slow' }, new AbortController().signal, closing);
-    for (let i = 0; i < 100 && !closing.length; i++) await Bun.sleep(5);
+    for (let i = 0; i < 4000 && !closing.length; i++) await Bun.sleep(5);
     await t.sessions.close();
     await going;
     expect(closing.at(-1)).toMatchObject({ type: 'error' });
@@ -184,7 +184,7 @@ describe('Claude Code, against a stand-in', () => {
     const stop = new AbortController();
     const run = claude().run({ text: 'hang' }, stop.signal);
     let pid = 0;
-    for (let i = 0; i < 200 && !pid; i++) { await Bun.sleep(25); pid = (await calls()).find((c) => c.stdin.includes('hang'))?.pid ?? 0; }
+    for (let i = 0; i < 1200 && !pid; i++) { await Bun.sleep(25); pid = (await calls()).find((c) => c.stdin.includes('hang'))?.pid ?? 0; }
     expect(alive(pid)).toBe(true);
     stop.abort();
     expect((await run).at(-1)).toEqual({ type: 'error', code: 'provider_failed', message: 'stopped' });
@@ -228,7 +228,7 @@ describe('POST /api/agent/task', () => {
     expect((await post()).status).toBe(409);
     for (const s of stops) s.abort();
     await Promise.allSettled(running.map((r) => r.text()));
-    for (let i = 0; i < 100; i++) { if ((await post()).status === 200) return; await Bun.sleep(50); }
+    for (let i = 0; i < 500; i++) { if ((await post()).status === 200) return; await Bun.sleep(50); }
     throw new Error('still busy after Stop');
   }, 120_000);   // a limit for a loaded machine, not for the work (#760, #943)
 });

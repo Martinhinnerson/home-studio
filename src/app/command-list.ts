@@ -342,6 +342,7 @@ export const WORDS: Record<string, string> = {
   'sit-on-ground': 'sit on ground|pad|settle|ställ på marken|markplatta|platå',
   'kept-rules': 'kept rules|distances kept|regler som hålls|avstånd som hålls',
   'ha-links': 'broken links|renamed entities|entities that are gone|trasiga kopplingar|omdöpta entiteter|entity|entities|entitet|enheter i home assistant',
+  people: 'people|persons|bluetooth presence|room presence|bermuda|espresense|who is home|personer|närvaro|vem är hemma|vem är i vilket rum|bluetooth',
   'plot:line': 'survey points|import plot|draw property line|inmätta punkter|importera tomt|rita tomtgräns|boundary|plot boundary|inmätning',
   'plot:limits': 'building rights|building regulations|setbacks|byggrätt|detaljplan|byggregler|largest area|max area|planning permission|bygglov',
   'plot:ground': 'slope|sloping plot|fall|corner heights|lutning|sluttning|hörnhöjder|terrain|retaining walls|terräng|stödmurar',

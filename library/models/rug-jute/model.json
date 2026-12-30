@@ -1,0 +1,42 @@
+{
+  "id": "rug-jute",
+  "name": "Rug, jute",
+  "category": "Decor",
+  "size": [
+    1.6,
+    2.3,
+    0.014
+  ],
+  "facing": "n",
+  "roles": {
+    "fabric": "fabric",
+    "fabric_dark": "fabric_dark"
+  },
+  "default_materials": {
+    "fabric": "#c2a77d"
+  },
+  "materials": {
+    "fabric": {
+      "color": "#c2a77d",
+      "rough": 0.7,
+      "role": "fabric"
+    },
+    "fabric_dark": {
+      "color": "#a7906c",
+      "rough": 0.7,
+      "role": "fabric_dark"
+    }
+  },
+  "copy_of": "",
+  "measured": false,
+  "source": "drawn for home-studio from usual sizes; no particular product",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {},
+  "words": "carpet jute sisal natural fibre braided matta jutematta sisal naturfiber",
+  "type": "rug",
+  "plan": "rug",
+  "main": "fabric"
+}

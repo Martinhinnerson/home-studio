@@ -151,6 +151,7 @@ async function main() {
   if (cmd === 'foundation') { process.exitCode = (await import('./foundation.ts')).runFoundation(rest); return; }
   if (cmd === 'scenario') { process.exitCode = await (await import('./scenario.ts')).runScenarioCli(rest); return; }
   if (cmd === 'automation') { process.exitCode = await (await import('./automation.ts')).runAutomation(rest); return; }
+  if (cmd === 'style') { process.exitCode = await (await import('./style.ts')).runStyle(rest); return; }
   if (cmd === 'kitchen') { process.exitCode = await (await import('./kitchen.ts')).runKitchen(rest); return; }
   if (cmd === 'quantities') { process.exitCode = await (await import('./quantities.ts')).runQuantities(rest); return; }
   if (cmd === 'materials') { process.exitCode = await (await import('./materials.ts')).runMaterials(rest); return; }

@@ -10,7 +10,7 @@
 
 import modelIndex from '../../library/models/index.json';
 import type { Floor, Item } from '../core/spec.ts';
-import { defaultSize } from './furniture.ts';
+import { defaultSize, fullSize } from './furniture.ts';
 import { TURN } from './furniture-library.ts';
 import { sz } from './furniture-shapes.ts';
 import type { V3 } from './mesh.ts';
@@ -30,7 +30,7 @@ export function modelLightPoints(item: Item): V3[] | null {
   const m = LIT.get(String(item.model ?? ''));
   if (!m || !Array.isArray(item.at)) return null;
   const natural = m.size as V3;
-  const { size } = defaultSize(item.type || 'box', item, item.size ? undefined : natural);
+  const { size } = defaultSize(item.type || 'box', item, fullSize(item.size) ? undefined : natural);
   const [w, d, h0] = sz(item, size[0], size[1], size[2]);
   const h = h0 ?? (w / natural[0]) * natural[2];
   const face = (typeof item.facing === 'string' ? item.facing : m.facing) ?? 's';

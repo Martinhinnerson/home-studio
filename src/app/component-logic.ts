@@ -6,7 +6,7 @@ import { applyComponent, COMPONENT_LOCAL_KEYS, componentHolders, COMPONENT_ID, K
 import { styleUses } from '../core/ops/component.ts';
 import { uidKey, uids } from '../core/normalize.ts';
 import { OPENING_STYLES, resolveStyles, SLIDES, styleIds } from '../geom/opening-styles.ts';
-import { FRONT_STYLES, KITCHEN_UNITS } from '../geom/kitchen-unit.ts';
+import { CORNER_KINDS, FRONT_STYLES, KITCHEN_UNITS } from '../geom/kitchen-unit.ts';
 import type { EditCommand } from './commands.ts';
 
 type Obj = Record<string, any>;
@@ -252,6 +252,7 @@ export function keyControl(key: string, value: unknown, ctx: KeyContext): KeyCon
   if (key === 'unit' && type === 'kitchen_unit') return { kind: 'enum', options: [...KITCHEN_UNITS] };
   if (key === 'front_style') return { kind: 'enum', options: [...FRONT_STYLES] };
   if (key === 'hinge' && type === 'kitchen_unit') return { kind: 'enum', options: ['left', 'right'] };
+  if (key === 'corner' && type === 'kitchen_unit') return { kind: 'enum', options: [...CORNER_KINDS] };
   if (key === 'door_style') return { kind: 'enum', options: ['sliding', 'hinged'] };
   if (key === 'kind' && (type === 'lamp' || (typeof value === 'string' && (LAMP_KINDS as readonly string[]).includes(value) && !(DEVICE_KINDS as readonly string[]).includes(value)))) return { kind: 'enum', options: LAMP_KINDS };
   if (key === 'kind' && typeof value === 'string' && (DEVICE_KINDS as readonly string[]).includes(value)) return { kind: 'enum', options: DEVICE_KINDS };

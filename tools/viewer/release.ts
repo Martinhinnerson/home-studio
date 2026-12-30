@@ -3,6 +3,7 @@
 // {viewerVersion, apiVersion, contract, editorCommit, files: {path: sha256}}. Fails when src/viewer/index.ts and
 // docs/viewer-contract.md disagree on the version. ha-home-studio takes the folder with card/vendor.py.
 //   out/release/viewer/house-viewer.js   (three external; the host rewrites the imports)
+//   out/release/viewer/house-live.js     (#983: energy, robots' reads, lamps, scenes and the panel's checks, src/ha/host-live.ts)
 //   out/release/studio/                  (editor, its build worker, the HA panel host, library models, example houses)
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -24,6 +25,7 @@ rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 run([process.execPath, 'build', 'src/viewer/index.ts', '--format', 'esm', '--target', 'browser', '--external', 'three', '--external', 'three/*',
   '--outfile', join(out, 'viewer/house-viewer.js')]);
+run([process.execPath, 'build', 'src/ha/host-live.ts', '--format', 'esm', '--target', 'browser', '--outfile', join(out, 'viewer/house-live.js')]);
 run([process.execPath, 'build', 'src/app/index.html', 'src/app/build-worker.ts', 'src/ha/panel-host.ts', '--outdir', join(out, 'studio'),
   '--target', 'browser', '--splitting', '--entry-naming', '[name].[ext]', '--minify']);
 nameFirstScripts(join(out, 'studio'));      // the editor's scripts and the Swedish texts are asked for together (#910)
