@@ -294,10 +294,21 @@ export const SUITES: Suite[] = [
   { name: 'viewer', script: 'viewer', secs: 105, limit: 300, weight: 4, paths: ['src/viewer/**', 'test/fixtures/viewer/**', 'test/browser/viewer.ts'] },
 ];
 
-/** Paths that change what every browser test does. Of package.json only what is outside `scripts`, and of this
- *  file only the rows that changed, count when the version before is known (tools/suite-table.ts). */
-export const EVERYTHING = ['test/browser/guard.ts', 'test/browser/build.ts', 'tools/browser-suites.ts', 'package.json', 'bun.lock', 'tsconfig.json',
-  'src/core/document.ts', 'src/core/document-entries.ts', 'src/core/document-check.ts'];   // every edit goes through these
+/** Paths that change what every browser test does: with one of them every suite runs. Of package.json only what is outside
+ *  `scripts` counts when the version before is known (tools/suite-table.ts). */
+export const EVERYTHING = ['package.json', 'bun.lock', 'tsconfig.json'];
+/** Paths that any suite may depend on, and that change in most rounds: the tests' guard and build, this table when its rows
+ *  cannot be compared, and what every edit goes through. They pick the rows of the other changed files plus CORE, not every
+ *  suite: the rest is left for the tag (`bun run tag` runs every suite), and said so (#1032). `--browser=all` runs all. */
+export const BROAD = ['test/browser/guard.ts', 'test/browser/build.ts', 'tools/browser-suites.ts',
+  'src/core/document.ts', 'src/core/document-entries.ts', 'src/core/document-check.ts'];
+/** The broad core: the suites whose rows cover most files, one or more for each part of the editor, each under about a minute.
+ *  Run with the smoke suites whenever a BROAD path changed, or a path that no row covers and that a browser may still read. */
+export const CORE = ['editor', 'bugs', 'basics', 'tools', 'materials', 'items', 'devmodel', 'parity', 'live', 'render', 'closet-doors', 'views', 'styles', 'ha',
+  'live-workspace', 'home-styles', 'dark-canvas', 'chat', 'house-settings', 'roof-level', 'designs', 'related', 'save-home', 'handbook', 'sheets', 'alternatives',
+  'kept-houses', 'scan-review', 'underlay-pdf', 'planting', 'swedish', 'drawing-export', 'studies', 'share-view'];
+/** Changed paths that no browser suite reads: notes, documents, the unit tests, settings of the tools around the repository. */
+const APART = [/^docs\//, /^tasks\//, /\.md$/, /^test\/[^/]+\.test\.ts$/, /^\.(github|agents|claude)\//, /^\.gitignore$/, /^LICENSE/];
 
 const rx = (glob: string): RegExp => {
   let out = '', i = 0;
@@ -312,8 +323,18 @@ const rx = (glob: string): RegExp => {
 };
 export const matches = (glob: string, path: string): boolean => rx(glob).test(path);
 
-/** The suites to run for the changed paths: the smoke suites, plus those whose globs match (or one named after the file). */
-export function select(changed: string[], all: boolean): Suite[] {
-  if (all || changed.some((p) => EVERYTHING.includes(p))) return SUITES;
-  return SUITES.filter((s) => s.smoke || changed.some((p) => s.paths.some((g) => matches(g, p)) || p === `test/browser/${s.script}.ts`));
+const covers = (s: Suite, p: string) => s.paths.some((g) => matches(g, p)) || p === `test/browser/${s.script}.ts`;
+/** The suites for the changed paths, and why. `run`: the smoke suites, those whose globs match (or that are named after the
+ *  file), and CORE when a BROAD path changed or one that no row covers (`unknown`; `known`: paths decided elsewhere, such as a
+ *  helper whose importing suites were added by the caller). `left`: the others, for the tag. An EVERYTHING path, or `all`: all. */
+export function choose(changed: string[], all: boolean, known: (path: string) => boolean = () => false): { run: Suite[]; left: Suite[]; broad: string[]; unknown: string[]; everything: string[] } {
+  const everything = changed.filter((p) => EVERYTHING.includes(p));
+  if (all || everything.length) return { run: SUITES, left: [], broad: [], unknown: [], everything };
+  const broad = changed.filter((p) => BROAD.includes(p));
+  const unknown = changed.filter((p) => !BROAD.includes(p) && !known(p) && !APART.some((r) => r.test(p)) && !SUITES.some((s) => covers(s, p)));
+  const core = broad.length || unknown.length ? new Set(CORE) : new Set<string>();
+  const run = SUITES.filter((s) => s.smoke || core.has(s.name) || changed.some((p) => covers(s, p)));
+  return { run, left: SUITES.filter((s) => !run.includes(s)), broad, unknown, everything };
 }
+/** The suites to run for the changed paths (`choose(...).run`). */
+export function select(changed: string[], all: boolean): Suite[] { return choose(changed, all).run; }

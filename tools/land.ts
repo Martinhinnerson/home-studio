@@ -1,8 +1,10 @@
-// bun run land <branch...> -m "message" [--browser[=all]]
+// bun run land <branch...> -m "message" [--browser[=all]] [--if-main <commit>]
 // Lands finished branches as one commit on LOCAL main (never pushes): squash-merges them in a temporary worktree of
 // current main, runs checkpoint's checks there, then fast-forwards main. The checkout that has main open is only ever
 // touched by that fast-forward, which is refused (nothing changed) when a file it would write is modified, staged or
 // untracked there. If main moves during the checks, the whole thing is done once more on the new main.
+// --if-main <commit>: refuse, changing nothing and running nothing, unless main is at that commit: for a branch whose checks
+// were run beforehand on that main (bun run check:land), so that a main that has moved does not start them all again unasked.
 // Exit codes: 0 landed, 1 conflict or failed check, 2 usage, 3 refused.
 import { lstatSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -13,6 +15,7 @@ import { checkTree } from './check-tree.ts';
 export class LandError extends Error { constructor(message: string, readonly code: 1 | 2 | 3) { super(message); } }
 export interface LandOptions {
   root: string; branches: string[]; message: string;
+  /** refuse unless main is at this commit (any name git knows it by) */ ifMain?: string;
   /** Checks the merged tree (a worktree whose index holds it). */
   check: (tree: string, changed: string[], base: string) => Promise<boolean>;
   log?: (s: string) => void;
@@ -77,6 +80,11 @@ export async function land(o: LandOptions): Promise<string> {
     if (!r.ok) throw new LandError(`no branch ${b}`, 2);
     return r.out.trim();
   });
+  if (o.ifMain) {
+    const want = git(root, 'rev-parse', '--verify', '--quiet', '--end-of-options', `${o.ifMain}^{commit}`);
+    if (!want.ok) throw new LandError(`--if-main: no commit ${o.ifMain}`, 2);
+    if (want.out.trim() !== head()) throw new LandError(`refused, nothing changed: main is at ${head().slice(0, 7)}, not at ${want.out.trim().slice(0, 7)} (--if-main). Merge main into the branch and check it again.`, 3);
+  }
   for (const w of worktrees(root)) if (w.branch && w.branch !== 'main' && o.branches.includes(w.branch)) {
     const n = lines(git(w.path, 'status', '--porcelain').out).length;
     if (n) log(`land: note: ${w.branch} has ${n} uncommitted file(s) in ${w.path}; they are not landed`);
@@ -88,6 +96,7 @@ export async function land(o: LandOptions): Promise<string> {
     return checkout;
   };
   for (let attempt = 1; attempt <= 2; attempt++) {
+    if (attempt > 1 && o.ifMain) throw new LandError('main moved during the checks; nothing changed (--if-main). Merge main into the branch and check it again.', 3);
     const base = head(), tmp = mkdtempSync(join(tmpdir(), 'hs-land-')), tree = join(tmp, 'tree'), t0 = Date.now();
     const cleanup = () => { git(root, 'worktree', 'remove', '--force', tree); rmSync(tmp, { recursive: true, force: true }); };
     const stop = () => { cleanup(); process.exit(130); };
@@ -119,17 +128,18 @@ export async function land(o: LandOptions): Promise<string> {
 
 if (import.meta.main) {
   const root = resolve(import.meta.dir, '..'), branches: string[] = [], argv = process.argv.slice(2);
-  let message = '', browser = false, all = false, bad = '';
+  let message = '', browser = false, all = false, bad = '', ifMain: string | undefined;
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '-m') message = argv[++i] ?? '';
     else if (a === '--browser') browser = true;
     else if (a === '--browser=all') browser = all = true;
+    else if (a === '--if-main') ifMain = argv[++i] || (bad = a, undefined);
     else if (a.startsWith('-')) bad = a;
     else branches.push(a);
   }
-  if (bad || !branches.length || !message) { console.error(`${bad ? `unknown flag ${bad}\n` : ''}usage: bun run land <branch...> -m "message" [--browser[=all]]`); process.exit(2); }
-  try { await land({ root, branches, message, check: (tree, changed, base) => checkTree({ from: tree, modules: mainModules(), changed, base, browser, all }) }); }
+  if (bad || !branches.length || !message) { console.error(`${bad ? `unknown flag ${bad}\n` : ''}usage: bun run land <branch...> -m "message" [--browser[=all]] [--if-main <commit>]`); process.exit(2); }
+  try { await land({ root, branches, message, ifMain, check: (tree, changed, base) => checkTree({ from: tree, modules: mainModules(), changed, base, browser, all }) }); }
   catch (e) { if (!(e instanceof LandError)) throw e; console.error(`land: ${e.message}`); process.exit(e.code); }
 
   /** This worktree's node_modules, else the main checkout's. */
