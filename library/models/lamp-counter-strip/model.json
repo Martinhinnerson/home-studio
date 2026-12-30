@@ -30,6 +30,18 @@
   "generator": "import-glb.ts (tools/library)",
   "imported": true,
   "triangles": 1016,
+  "light": [
+    [
+      -0.4,
+      0,
+      0.035
+    ],
+    [
+      0.4,
+      0,
+      0.035
+    ]
+  ],
   "footprint": [
     [0, 0, 0.2, 1],
     [0.8, 0, 1, 1]

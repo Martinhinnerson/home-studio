@@ -133,7 +133,7 @@ export class BareHost {
     this._config = bareConfig(opts);
     const div = () => doc.createElement('div');       // detached: the card's chips and buttons, never shown here
     this._msg = div(); this._msg.dataset.loading = '1';
-    this._people = div(); this._wxChip = div(); this._legend = div(); this._tLegend = div();
+    this._people = div(); this._wxChip = div(); this._legend = (opts.energyBox as unknown as HTMLElement) ?? div(); this._tLegend = div();
     this._gameEl = div(); this._useBtn = div(); this._lockBtn = div(); this._smartBtn = div(); this._powerBtn = div(); this._gameBtn = div();
     this._xrail = div(); this._xthumb = div(); this._xstops = [];
     this._buttons = [];

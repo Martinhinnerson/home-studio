@@ -35,5 +35,12 @@
   "author": "home-studio",
   "generator": "import-glb.ts (tools/library)",
   "imported": true,
-  "triangles": 160
+  "triangles": 160,
+  "light": [
+    [
+      0,
+      0,
+      0.217
+    ]
+  ]
 }

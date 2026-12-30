@@ -49,3 +49,20 @@ export function panToShow(thing: Span, free: Span, before: Span | null, margin =
   if (thing.bottom - thing.top > free.bottom - free.top - 2 * margin) return Math.max(0, thing.top - (free.top + free.bottom) / 2);
   return thing.bottom - free.bottom + margin;
 }
+
+/**
+ * How much of the view's head and foot is covered, for framing (#749, #942). `sheet`: what the raised sheet
+ * takes from the view's foot; `bars`: what floats over what is left, which the sheet has pushed up with it. A
+ * sheet that leaves too little to show anything in counts as not there. All in screen pixels.
+ */
+export function viewCover(view: Span, sheet: number, bars: Span[]): { top: number; bottom: number } {
+  const under = view.bottom - view.top - sheet < MIN_VIEW ? 0 : Math.max(0, sheet);
+  const foot = view.bottom - under, height = foot - view.top;
+  let top = 0, bottom = 0;
+  for (const b of under === sheet ? bars : []) {
+    if (b.bottom <= view.top || b.top >= foot) continue;
+    if ((b.top + b.bottom) / 2 > view.top + height / 2) bottom = Math.max(bottom, Math.min(foot - b.top + 8, height * 0.6));
+    else top = Math.max(top, Math.min(b.bottom - view.top + 8, height * 0.6));
+  }
+  return { top, bottom: under + bottom };
+}

@@ -177,6 +177,9 @@ function shadeOnce(m: Material): Material {
   return s;
 }
 
+/** How far a model of one's own is turned, by the way it faces as read, so that its front is north at rot 0. */
+export const TURN: Record<string, number> = { s: 180, n: 0, e: 90, w: -90 };
+
 /** Add a model to the mesh `out`, stretched to the box (item coordinates). paint: {role: material
  *  id or "#rrggbb"}; missing roles use the model's default_materials, then ROLE_DEFAULT.
  *  keep: draw the file's own materials (a house's own model made for it: the item's `keep_materials`).
@@ -187,7 +190,7 @@ export function place(out: Mesh, l: Loaded, model: string, box: [number, number,
   const [x0, y0, x1, y1, z0, z1] = box;
   const own = pathOf(model).own;
   const face = facing ?? l.info?.facing ?? 's';
-  const turn = own ? ({ s: 180, n: 0, e: 90, w: -90 } as Record<string, number>)[face] ?? 180 : 180;
+  const turn = own ? TURN[face] ?? 180 : 180;
   const mats = new Map<string, Material>();
   const mat = (role: string): Material => {
     let m = mats.get(role);

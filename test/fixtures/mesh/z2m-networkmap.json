@@ -1,0 +1,345 @@
+{
+ "data": {
+  "routes": false,
+  "type": "raw",
+  "value": {
+   "links": [
+    {
+     "depth": 1,
+     "deviceType": 1,
+     "linkquality": 180,
+     "lqi": 180,
+     "permitJoining": 0,
+     "relationship": 2,
+     "routes": [],
+     "rxOnWhenIdle": 1,
+     "source": {
+      "ieeeAddr": "0x00124b00000000c1",
+      "networkAddress": 6657
+     },
+     "sourceIeeeAddr": "0x00124b00000000c1",
+     "sourceNwkAddr": 6657,
+     "target": {
+      "ieeeAddr": "0x00124b00000000c0",
+      "networkAddress": 0
+     },
+     "targetIeeeAddr": "0x00124b00000000c0"
+    },
+    {
+     "depth": 1,
+     "deviceType": 1,
+     "linkquality": 20,
+     "lqi": 20,
+     "permitJoining": 0,
+     "relationship": 2,
+     "routes": [],
+     "rxOnWhenIdle": 1,
+     "source": {
+      "ieeeAddr": "0x00124b00000000c2",
+      "networkAddress": 6658
+     },
+     "sourceIeeeAddr": "0x00124b00000000c2",
+     "sourceNwkAddr": 6658,
+     "target": {
+      "ieeeAddr": "0x00124b00000000c0",
+      "networkAddress": 0
+     },
+     "targetIeeeAddr": "0x00124b00000000c0"
+    },
+    {
+     "depth": 1,
+     "deviceType": 2,
+     "linkquality": 140,
+     "lqi": 140,
+     "permitJoining": 0,
+     "relationship": 1,
+     "routes": [],
+     "rxOnWhenIdle": 0,
+     "source": {
+      "ieeeAddr": "0x00124b00000000c3",
+      "networkAddress": 11009
+     },
+     "sourceIeeeAddr": "0x00124b00000000c3",
+     "sourceNwkAddr": 11009,
+     "target": {
+      "ieeeAddr": "0x00124b00000000c0",
+      "networkAddress": 0
+     },
+     "targetIeeeAddr": "0x00124b00000000c0"
+    },
+    {
+     "depth": 0,
+     "deviceType": 0,
+     "linkquality": 150,
+     "lqi": 150,
+     "permitJoining": 0,
+     "relationship": 2,
+     "routes": [],
+     "rxOnWhenIdle": 1,
+     "source": {
+      "ieeeAddr": "0x00124b00000000c0",
+      "networkAddress": 0
+     },
+     "sourceIeeeAddr": "0x00124b00000000c0",
+     "sourceNwkAddr": 0,
+     "target": {
+      "ieeeAddr": "0x00124b00000000c1",
+      "networkAddress": 6657
+     },
+     "targetIeeeAddr": "0x00124b00000000c1"
+    },
+    {
+     "depth": 1,
+     "deviceType": 1,
+     "linkquality": 90,
+     "lqi": 90,
+     "permitJoining": 0,
+     "relationship": 2,
+     "routes": [],
+     "rxOnWhenIdle": 1,
+     "source": {
+      "ieeeAddr": "0x00124b00000000c2",
+      "networkAddress": 6658
+     },
+     "sourceIeeeAddr": "0x00124b00000000c2",
+     "sourceNwkAddr": 6658,
+     "target": {
+      "ieeeAddr": "0x00124b00000000c1",
+      "networkAddress": 6657
+     },
+     "targetIeeeAddr": "0x00124b00000000c1"
+    },
+    {
+     "depth": 1,
+     "deviceType": 2,
+     "linkquality": 30,
+     "lqi": 30,
+     "permitJoining": 0,
+     "relationship": 1,
+     "routes": [],
+     "rxOnWhenIdle": 0,
+     "source": {
+      "ieeeAddr": "0x00124b00000000c4",
+      "networkAddress": 11010
+     },
+     "sourceIeeeAddr": "0x00124b00000000c4",
+     "sourceNwkAddr": 11010,
+     "target": {
+      "ieeeAddr": "0x00124b00000000c1",
+      "networkAddress": 6657
+     },
+     "targetIeeeAddr": "0x00124b00000000c1"
+    },
+    {
+     "depth": 1,
+     "deviceType": 2,
+     "linkquality": 200,
+     "lqi": 200,
+     "permitJoining": 0,
+     "relationship": 1,
+     "routes": [],
+     "rxOnWhenIdle": 0,
+     "source": {
+      "ieeeAddr": "0x00124b00000000c7",
+      "networkAddress": 11013
+     },
+     "sourceIeeeAddr": "0x00124b00000000c7",
+     "sourceNwkAddr": 11013,
+     "target": {
+      "ieeeAddr": "0x00124b00000000c1",
+      "networkAddress": 6657
+     },
+     "targetIeeeAddr": "0x00124b00000000c1"
+    },
+    {
+     "depth": 0,
+     "deviceType": 0,
+     "linkquality": 30,
+     "lqi": 30,
+     "permitJoining": 0,
+     "relationship": 2,
+     "routes": [],
+     "rxOnWhenIdle": 1,
+     "source": {
+      "ieeeAddr": "0x00124b00000000c0",
+      "networkAddress": 0
+     },
+     "sourceIeeeAddr": "0x00124b00000000c0",
+     "sourceNwkAddr": 0,
+     "target": {
+      "ieeeAddr": "0x00124b00000000c2",
+      "networkAddress": 6658
+     },
+     "targetIeeeAddr": "0x00124b00000000c2"
+    },
+    {
+     "depth": 1,
+     "deviceType": 1,
+     "linkquality": 120,
+     "lqi": 120,
+     "permitJoining": 0,
+     "relationship": 2,
+     "routes": [],
+     "rxOnWhenIdle": 1,
+     "source": {
+      "ieeeAddr": "0x00124b00000000c1",
+      "networkAddress": 6657
+     },
+     "sourceIeeeAddr": "0x00124b00000000c1",
+     "sourceNwkAddr": 6657,
+     "target": {
+      "ieeeAddr": "0x00124b00000000c2",
+      "networkAddress": 6658
+     },
+     "targetIeeeAddr": "0x00124b00000000c2"
+    },
+    {
+     "depth": 1,
+     "deviceType": 2,
+     "linkquality": 110,
+     "lqi": 110,
+     "permitJoining": 0,
+     "relationship": 1,
+     "routes": [],
+     "rxOnWhenIdle": 0,
+     "source": {
+      "ieeeAddr": "0x00124b00000000c5",
+      "networkAddress": 11011
+     },
+     "sourceIeeeAddr": "0x00124b00000000c5",
+     "sourceNwkAddr": 11011,
+     "target": {
+      "ieeeAddr": "0x00124b00000000c2",
+      "networkAddress": 6658
+     },
+     "targetIeeeAddr": "0x00124b00000000c2"
+    },
+    {
+     "depth": 1,
+     "deviceType": 2,
+     "linkquality": 85,
+     "lqi": 85,
+     "permitJoining": 0,
+     "relationship": 1,
+     "routes": [],
+     "rxOnWhenIdle": 0,
+     "source": {
+      "ieeeAddr": "0x00124b00000000c6",
+      "networkAddress": 11012
+     },
+     "sourceIeeeAddr": "0x00124b00000000c6",
+     "sourceNwkAddr": 11012,
+     "target": {
+      "ieeeAddr": "0x00124b00000000c2",
+      "networkAddress": 6658
+     },
+     "targetIeeeAddr": "0x00124b00000000c2"
+    }
+   ],
+   "nodes": [
+    {
+     "failed": [],
+     "friendlyName": "Coordinator",
+     "ieeeAddr": "0x00124b00000000c0",
+     "lastSeen": 1797501600000,
+     "networkAddress": 0,
+     "type": "Coordinator"
+    },
+    {
+     "definition": {
+      "description": "A made-up device",
+      "model": "MADE-UP-1",
+      "supports": "linkquality",
+      "vendor": "Example"
+     },
+     "failed": [],
+     "friendlyName": "Hall plug",
+     "ieeeAddr": "0x00124b00000000c1",
+     "lastSeen": 1797501540000,
+     "networkAddress": 6657,
+     "type": "Router"
+    },
+    {
+     "definition": {
+      "description": "A made-up device",
+      "model": "MADE-UP-1",
+      "supports": "linkquality",
+      "vendor": "Example"
+     },
+     "failed": [],
+     "friendlyName": "Bed lamp",
+     "ieeeAddr": "0x00124b00000000c2",
+     "lastSeen": 1797501480000,
+     "networkAddress": 6658,
+     "type": "Router"
+    },
+    {
+     "definition": {
+      "description": "A made-up device",
+      "model": "MADE-UP-1",
+      "supports": "linkquality",
+      "vendor": "Example"
+     },
+     "friendlyName": "Front door",
+     "ieeeAddr": "0x00124b00000000c3",
+     "lastSeen": 1797501420000,
+     "networkAddress": 11009,
+     "type": "EndDevice"
+    },
+    {
+     "definition": {
+      "description": "A made-up device",
+      "model": "MADE-UP-1",
+      "supports": "linkquality",
+      "vendor": "Example"
+     },
+     "friendlyName": "Hall motion",
+     "ieeeAddr": "0x00124b00000000c4",
+     "lastSeen": 1797501360000,
+     "networkAddress": 11010,
+     "type": "EndDevice"
+    },
+    {
+     "definition": {
+      "description": "A made-up device",
+      "model": "MADE-UP-1",
+      "supports": "linkquality",
+      "vendor": "Example"
+     },
+     "friendlyName": "Bath leak",
+     "ieeeAddr": "0x00124b00000000c5",
+     "lastSeen": 1797501300000,
+     "networkAddress": 11011,
+     "type": "EndDevice"
+    },
+    {
+     "definition": {
+      "description": "A made-up device",
+      "model": "MADE-UP-1",
+      "supports": "linkquality",
+      "vendor": "Example"
+     },
+     "friendlyName": "Bedroom climate",
+     "ieeeAddr": "0x00124b00000000c6",
+     "lastSeen": 1797501240000,
+     "networkAddress": 11012,
+     "type": "EndDevice"
+    },
+    {
+     "definition": {
+      "description": "A made-up device",
+      "model": "MADE-UP-1",
+      "supports": "linkquality",
+      "vendor": "Example"
+     },
+     "friendlyName": "Garage button",
+     "ieeeAddr": "0x00124b00000000c7",
+     "lastSeen": 1797501180000,
+     "networkAddress": 11013,
+     "type": "EndDevice"
+    }
+   ]
+  }
+ },
+ "status": "ok"
+}

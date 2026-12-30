@@ -1,5 +1,6 @@
 // #331: the pure index and ranking of the Ctrl/⌘+K box's house results.
 import { describe, expect, test } from 'bun:test';
+import { cpuNow } from './cpu-time.ts';
 import { HouseDocument } from '../src/core/document.ts';
 import { buildIndex, grouped, search, type Index } from '../src/app/house-search.ts';
 
@@ -116,14 +117,14 @@ test('a keystroke in a house of 2000 things stays under 16 ms', () => {
   const built = performance.now() - t0;
   const queries = ['l', 'la', 'lamp', 'lamp room 1', 'chair 12', 'chr', 'floor 2 lamp', 'light.made', 'xyzzy'];
   for (const q of queries) search(i, q);
-  // the slowest of them, each at its best: other programs on the machine may stop any one run, so a slow one is
-  // tried again, up to 60 times. A search that is really slow is slow every time.
+  // the slowest of them, each at its best, in processor time (test/cpu-time.ts): the clock also counts the time other
+  // programs have the machine, and failed landings that way. A search that is really slow is slow every time.
   const best = (q: string): number => {
     let low = Infinity;
     for (let n = 0; n < 5 || (n < 60 && low >= 16); n++) {
-      t0 = performance.now();
+      t0 = cpuNow();
       search(i, q);
-      low = Math.min(low, performance.now() - t0);
+      low = Math.min(low, cpuNow() - t0);
     }
     return low;
   };

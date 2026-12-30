@@ -5,6 +5,7 @@
 import type { P2 } from '../spec.ts';
 import type { GuideEntry } from '../placement-guide.ts';
 import { DEVICE_KINDS, LINE_LAMPS, OpError, POINT_LAMPS } from '../edit-ops.ts';
+import { panelsCommand } from '../energy-places.ts';
 import { suggestLooks, type Look } from '../device-looks.ts';
 import { uidKey, uids } from '../normalize.ts';
 import { lampPairs, surfaceUnder } from './rest.ts';
@@ -37,7 +38,7 @@ export interface Placement {
 
 /** Why a device cannot go there; the message is for the CLI, `reason` for the editor's own words. */
 export class PlaceError extends OpError {
-  constructor(message: string, field: string, readonly reason: 'floor' | 'no-room' | 'no-door' | 'window' | 'has-contact' | 'has-temperature' | 'has-humidity') { super(message, field); }
+  constructor(message: string, field: string, readonly reason: 'floor' | 'no-room' | 'no-door' | 'window' | 'has-contact' | 'has-temperature' | 'has-humidity' | 'no-roof') { super(message, field); }
 }
 
 /** How far a click may be from a door for its contact (metres). */
@@ -104,6 +105,11 @@ export function placeCommands(raw: any, entry: GuideEntry, target: PlaceTarget):
       if (!Object.keys(fields).length) throw new PlaceError(`room ${roomKey} already reads its humidity from ${room.humidity}`, 'at', 'has-humidity');
       return { ...base, commands: [{ op: 'room.set', room: roomKey, floor, ...fields }] };
     }
+    case 'panels': {
+      const c = panelsCommand(raw, entry.entity, p as P2);
+      if (!c) throw new PlaceError('the house has no sloping roof for solar panels', 'at', 'no-roof');
+      return { ...base, commands: [c] };
+    }
     default:
       return { ...base, commands: [{ op: 'device.add', floor, kind: entry.kind, at: p, entity: entry.entity, name: entry.name }] };
   }
@@ -153,7 +159,7 @@ function placeLook(raw: any, f: any, floor: string, entry: GuideEntry, look: Loo
     const from: P2 = line && !target.to ? [r3(at[0] - 0.5), at[1]] : at;
     const where = to ? { points: [from, to] } : POINT_LAMPS.includes(look.lamp) ? { points: [at] } : { at };
     return {
-      commands: [{ op: 'lamp.add', floor, kind: look.lamp, ...where, ...(on ? { z } : {}), ...(face ? { out: side(...face.n) } : {}), ...named }],
+      commands: [{ op: 'lamp.add', floor, kind: look.lamp, ...where, ...(on ? { z } : {}), ...(face ? { out: side(...face.n) } : {}), ...named, ...(look.lamp === 'strip' && entry.segments ? { segments: entry.segments } : {}) }],
       box: { at: from, rot: face ? wrap(Math.atan2(-face.n[0], face.n[1]) * 180 / Math.PI) : 0, size: look.size, z, ...(to ? { to } : {}), ...(on ? { on: on.name } : {}) },
     };
   }
@@ -173,7 +179,9 @@ function placeLook(raw: any, f: any, floor: string, entry: GuideEntry, look: Loo
     };
   }
   const kind = look.kind ?? ((DEVICE_KINDS as readonly string[]).includes(entry.kind) ? entry.kind : 'meter');
-  return { box, commands: [{ op: 'device.add', floor, kind, ...shape, ...named }] };
+  const keys = Object.fromEntries((look.keys ?? []).flatMap((k) => (entry.keys?.[k] ? [[k, entry.keys[k]]] : [])));
+  const tags = look.keys?.includes('tags') && entry.tags ? { tags: entry.tags } : {};
+  return { box, commands: [{ op: 'device.add', floor, kind, ...shape, ...named, ...keys, ...tags }] };
 }
 
 /** The command that draws a placed lamp or device as `look`, where it stands and with its entity. */

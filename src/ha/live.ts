@@ -5,11 +5,14 @@
 
 import { HaConnection, HaError } from './client.ts';
 import type { HaConfig } from './config.ts';
+import type { ServiceData } from './light-control.ts';
 import { isEntityId } from './match.ts';
+import { mapAttributes } from '../core/robot-adapters/vacuum-map.ts';
 
 export type LiveStatus = 'connected' | 'stale' | 'disconnected' | 'auth-failed' | 'resynced';
 export interface LiveState { entity_id: string; state: string; attributes: Record<string, unknown>; last_changed: string; last_updated: string }
-export interface LiveEvent { event: 'status' | 'snapshot' | 'state'; data: any }
+/** `data`: what a service answered (#951, src/ha/response-poll.ts). */
+export interface LiveEvent { event: 'status' | 'snapshot' | 'state' | 'data'; data: any }
 
 /** Entity domains that may be asked for as `<domain>.*` (the card picks the weather by itself). */
 export const WILDCARD_DOMAINS = new Set(['weather', 'person', 'sun']);
@@ -17,13 +20,15 @@ export const MAX_SCOPE = 600;
 
 const COMMON = ['friendly_name', 'device_class', 'unit_of_measurement', 'icon', 'entity_picture', 'supported_features'];
 const BY_DOMAIN: Record<string, string[]> = {
-  light: ['brightness', 'rgb_color', 'color_temp_kelvin', 'color_mode', 'xy_color', 'hs_color'],
+  light: ['brightness', 'rgb_color', 'color_temp_kelvin', 'color_mode', 'xy_color', 'hs_color',
+    'rgbw_color', 'rgbww_color', 'effect', 'effect_list', 'supported_color_modes', 'min_color_temp_kelvin', 'max_color_temp_kelvin'],
   cover: ['current_position', 'position', 'current_tilt_position'],
   climate: ['hvac_action', 'temperature', 'current_temperature', 'hvac_modes', 'preset_mode'],
   media_player: ['media_title', 'media_artist', 'app_name', 'volume_level', 'source', 'is_volume_muted', 'group_members'],
   weather: ['temperature', 'temperature_unit', 'humidity', 'pressure', 'wind_speed', 'wind_bearing', 'wind_gust_speed',
     'cloud_coverage', 'visibility', 'precipitation_unit', 'wind_speed_unit', 'apparent_temperature', 'dew_point', 'uv_index', 'ozone'],
   sun: ['elevation', 'azimuth', 'rising', 'next_dawn', 'next_dusk', 'next_midnight', 'next_noon', 'next_rising', 'next_setting'],
+  device_tracker: ['source_type', 'latitude', 'longitude', 'gps_accuracy', 'direction'],   // a mower on the plot (#950)
   person: ['source', 'latitude', 'longitude', 'gps_accuracy', 'user_id'],
   sensor: ['state_class', 'last_reset'],
   binary_sensor: [],
@@ -40,6 +45,15 @@ export function compactState(s: any): LiveState {
   for (const [k, v] of Object.entries(s?.attributes ?? {})) if (allowed.has(k)) attributes[k] = v;
   const now = new Date().toISOString();
   return { entity_id: id, state: String(s?.state ?? ''), attributes, last_changed: String(s?.last_changed ?? now), last_updated: String(s?.last_updated ?? s?.last_changed ?? now) };
+}
+
+/** The state of an entity the open house names, for its page: as compactState, and with a vacuum's own map when it has one
+ *  (#954). Such a camera's picture address is left out: it carries an access token. Only here, not in the snapshot of all
+ *  entities: maps are large, and nobody asked for the others'. */
+export function followedState(s: any): LiveState {
+  const out = compactState(s), map = mapAttributes(out.entity_id, s?.attributes);
+  if (map) { if (out.entity_id.startsWith('camera.')) delete out.attributes.entity_picture; Object.assign(out.attributes, map); }
+  return out;
 }
 
 export interface Scope { exact: Set<string>; domains: Set<string> }
@@ -68,6 +82,8 @@ export interface LiveOptions {
   reconnectMs?: number[];     // back-off steps
   timeoutMs?: number;
   connection?: (c: HaConfig) => HaConnection;
+  /** Called after an entity's state changed (its id), and after the connection or the pages did (no id). */
+  onChange?: (entity?: string) => void;
 }
 
 /** The shared live connection. `add` registers a page; the returned function removes it. */
@@ -84,10 +100,11 @@ export function createLiveHub(o: LiveOptions) {
   const setStatus = (s: LiveStatus, extra: Record<string, unknown> = {}) => {
     status = s;
     each((c) => emit(c, { event: 'status', data: { status: s, at: new Date().toISOString(), ...extra } }));
+    o.onChange?.();
   };
   const snapshotFor = (c: LiveClient) => {
     const entities: LiveState[] = [], missing: string[] = [];
-    for (const [id, s] of states) if (inScope(c.scope, id)) entities.push(compactState(s));
+    for (const [id, s] of states) if (inScope(c.scope, id)) entities.push(followedState(s));
     for (const id of c.scope.exact) if (!states.has(id)) missing.push(id);
     entities.sort((a, b) => a.entity_id.localeCompare(b.entity_id));
     return { entities, missing: missing.sort(), fetchedAt: new Date().toISOString() };
@@ -134,8 +151,9 @@ export function createLiveHub(o: LiveOptions) {
         if (s) states.set(id, s); else states.delete(id);
         each((cl) => {
           if (!inScope(cl.scope, id)) return;
-          emit(cl, { event: 'state', data: s ? compactState(s) : { entity_id: id, removed: true } });
+          emit(cl, { event: 'state', data: s ? followedState(s) : { entity_id: id, removed: true } });
         });
+        o.onChange?.(id);
       },
     };
     try {
@@ -195,10 +213,24 @@ export function createLiveHub(o: LiveOptions) {
     },
     /** An entity's device class as reported now: '' without one, undefined when it has no state. */
     deviceClass(entity: string): string | undefined { const s = states.get(entity); return s ? String(s.attributes?.device_class ?? '') : undefined; },
+    /** A lamp's state as reported now, with all its attributes (#965). */
+    lamp(entity: string): { state?: unknown; attributes?: Record<string, unknown> } | undefined { return states.get(entity); },
     /** Sends one registered control command over the live socket; see HaConnection.callService. Never retried. */
-    callService(domain: string, service: string, data: { entity_id: string; brightness?: number }, timeoutMs?: number): Promise<void> {
+    callService(domain: string, service: string, data: ServiceData, timeoutMs?: number): Promise<void> {
       if (!conn?.open) return Promise.reject(new HaError('not connected to Home Assistant', 'connect'));
       return conn.callService(domain, service, data, timeoutMs);
+    },
+    /** An entity's state as reported now; undefined when it has none. */
+    stateOf(entity: string): string | undefined { const s = states.get(entity); return s ? String(s.state ?? '') : undefined; },
+    /** Asks one listed service for its answer over the live socket; see HaConnection.readService. Never retried. */
+    readService(domain: string, service: string, data: Record<string, string>, timeoutMs?: number): Promise<unknown> {
+      return conn?.open ? conn.readService(domain, service, data, timeoutMs) : Promise.reject(new HaError('not connected to Home Assistant', 'connect'));
+    },
+    /** An entity's registry row (which integration it is of); null when it has none. */
+    async registryEntry(entity: string): Promise<any | null> {
+      if (!conn?.open) throw new HaError('not connected to Home Assistant', 'connect');
+      const rows = await conn.request('config/entity_registry/list');
+      return (Array.isArray(rows) ? rows : []).find((r) => r?.entity_id === entity) ?? null;
     },
     /** For tests: is anything still running? */
     get active() { return !!(conn || hb || retry); },

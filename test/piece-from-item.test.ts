@@ -82,7 +82,7 @@ describe('a built-in type opens as what it draws', () => {
     expect(worst(now, was)).toBeLessThan(0.015);
     const sum = (m: Mesh) => tris(m).reduce((n, x) => n + area(x.t), 0);
     expect(Math.abs(sum(now) / sum(was) - 1)).toBeLessThan(0.03);
-  }, 20000);
+  }, 120_000);   // a limit for a loaded machine, not for the work (#760, #943)
 });
 
 test('alike parts: four legs are one mirrored part, cushions stay parts of their own, fins repeat', () => {

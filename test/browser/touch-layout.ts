@@ -361,7 +361,52 @@ async function review(v: Awaited<ReturnType<typeof open>>, width: number, touch:
   await page.waitForFunction(() => (window as any).studio.ed.raw.floors[0].furniture[0].at[0] === 4);
 }
 
+/** The cut floor's box on screen, and the part of the view above the sheet. */
+const framed = (page: Page) => page.evaluate(() => {
+  const vp = (window as any).studio.vp, r = vp.el.getBoundingClientRect(), b = vp.modelBox(true), z0 = vp.floorZ();
+  const z1 = z0 + (vp.mode === 'plan' ? 0 : vp.floors[vp.floor].cut);      // as it is drawn: the walls cut
+  const pts = [b.min.x, b.max.x].flatMap((x) => [b.min.y, b.max.y].flatMap((y) => [z0, z1].map((z) => vp.toScreen([x, y, z]) as [number, number])));
+  const xs = pts.map((p) => r.left + p[0]), ys = pts.map((p) => r.top + p[1]);
+  return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys),
+    view: { left: r.left, right: r.right, top: r.top, bottom: Math.min(r.bottom, document.querySelector('#panel')!.getBoundingClientRect().top) } };
+});
+async function inSight(page: Page, what: string): Promise<void> {
+  await frames(page);
+  const f = await framed(page), v = f.view, height = v.bottom - v.top;
+  assert.ok(f.left >= v.left - 1 && f.right <= v.right + 1 && f.top >= v.top - 1 && f.bottom <= v.bottom + 1, `${what}: the house is all above the sheet: ${JSON.stringify(f)}`);
+  assert.ok(Math.abs((f.top + f.bottom) / 2 - (v.top + v.bottom) / 2) < height * 0.2, `${what}: in the middle of what is seen: ${JSON.stringify(f)}`);
+  assert.ok((f.right - f.left) > (v.right - v.left) * 0.4 || (f.bottom - f.top) > height * 0.4, `${what}: and not small: ${JSON.stringify(f)}`);
+}
+
+/** With the sheet raised, going to 3D and Fit frame the house in the part of the view still seen (#942). */
+async function framing(): Promise<void> {
+  const v = await open(390, 844, true);
+  const { page, go, shot } = v;
+  await go();
+  const handle = page.locator('#sheet-handle');
+  await handle.tap();
+  await sizeOfSheet(page, 'half');
+  await page.locator('#frame').tap();
+  await inSight(page, 'plan, fitted');
+  await page.locator('#views button[data-view=floor]').tap();
+  await page.waitForFunction(() => (window as any).studio.vp.mode === 'floor');
+  await page.waitForTimeout(500);                        // the glide from the plan
+  await inSight(page, '3D, entered');
+  await shot('framed-3d');
+  await page.evaluate(() => (window as any).studio.vp.panBy(3, -3));
+  await page.locator('#frame').tap();
+  await inSight(page, '3D, fitted');
+  // the sheet down again: Fit takes the whole view back
+  await handle.press('ArrowDown');
+  await sizeOfSheet(page, 'small');
+  await page.locator('#frame').tap();
+  await inSight(page, '3D, sheet down');
+  await v.context.close();
+  console.log('framing above the sheet: ok');
+}
+
 try {
+  await framing();
   { // phone
     const v = await open(390, 844, true);
     const { page, go, at, tap, drag, target, shot } = v;

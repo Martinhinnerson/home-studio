@@ -15,14 +15,17 @@ import { lightingView } from './lighting-overlay.ts';
 import { runoffView } from './runoff-overlay.ts';
 import { located, SectionStudy, SoundStudy, SunStudy, type SunDate } from './study-cards.ts';
 import { EarthStudy, HeatStudy, RadioStudy } from './study-estimates.ts';
+import { meshOf } from './mesh-data.ts';
+import { MeshStudy } from './study-mesh.ts';
 import { el, studied } from './study-view.ts';
+import { SolarStudyCard, type SunTime } from './solar-study.ts';
 
 export interface StudiesDeps extends Going {
   setTool: (name: string) => void;
   /** something is being drawn or dragged */
   busy: () => boolean;
-  /** the Realistic view: its date is the sun study's date */
-  realistic: { date: string };
+  /** the Realistic view: its date is the sun study's date, and its time the solar panels' */
+  realistic: { date: string; minutes: number };
 }
 
 interface Study {
@@ -77,10 +80,15 @@ export class Studies {
       const box = dateBox();
       if (box) { box.value = d; box.dispatchEvent(new Event('change')); }
     } };
+    const time: SunTime = { get: () => deps.realistic.minutes, set: (m) => {
+      deps.realistic.minutes = m;
+      const box = document.querySelector<HTMLInputElement>('#realistic-bar [data-real=time]');
+      if (box) { box.value = String(m); box.dispatchEvent(new Event('input')); }
+    } };
     const audioBox = () => document.querySelector<HTMLInputElement>('[data-audio-layer]');
-    const sun = new SunStudy(ed, date, () => openSection(deps, 'place-on-map')), light = lightingView(ed), coverage = coverageView(ed), runoff = runoffView(ed);
+    const toMap = () => openSection(deps, 'place-on-map'), sun = new SunStudy(ed, date, toMap), solar = new SolarStudyCard(ed, date, time, toMap), light = lightingView(ed), coverage = coverageView(ed), runoff = runoffView(ed);
     const sound = new SoundStudy(ed, { on: () => !!audioBox()?.checked, set: () => audioBox()?.click() });
-    const heat = new HeatStudy(ed), radio = new RadioStudy(ed), earth = new EarthStudy(ed);
+    const heat = new HeatStudy(ed), radio = new RadioStudy(ed), earth = new EarthStudy(ed), mesh = new MeshStudy(ed);
     const sections = new SectionStudy(ed, deps.setTool);
     const check = new CheckStudy(ed), areas = new AreasStudy(ed), pages = (id: string) => () => document.getElementById(id)!.click();
     const plan = () => t('shown on the plan'), house = () => studied(ed), floor = () => house()?.floors[ed.vp.floor];
@@ -94,6 +102,7 @@ export class Studies {
       { id: 'areas', command: 'areas', name: t('Areas|house'), needs: {}, icon: 'rooms', view: areas, set: (on) => areas.set(on), where: () => t('shown'), lacks: () => (house()?.floors.some((f) => f.rooms.length) ? '' : t('no rooms yet')) },
       { id: 'renovation', command: 'menu-renovation', button: 'menu-renovation', name: t('Renovation and timeline'), needs: {}, icon: 'plan', set: pages('menu-renovation'), where: () => '' },
       { id: 'sun', command: 'sun-hours', name: t('Sun hours by window'), needs: {}, icon: 'sun', view: sun, set: (on) => sun.set(on), where: () => t('shown'), lacks: () => (located(house()) ? '' : t('no place on the map')) },
+      { id: 'solar', command: 'solar-yield', name: t('Solar panels: shade and yield'), needs: {}, icon: 'solar', view: solar, set: (on) => solar.set(on), where: () => t('shown'), lacks: () => (!house()?.site.roofs.some((r) => r.solar?.length) ? t('no solar panels yet') : located(house()) ? '' : t('no place on the map')) },
       { id: 'light', command: 'light-levels', name: t('Light levels'), needs: PLAN, icon: 'devices', view: light, set: (on) => light.set(on), where: plan, lacks: () => (floor()?.lamps.length ? '' : t('no lamps here')) },
       { id: 'coverage', command: 'coverage', name: t('What sensors and cameras see'), needs: PLAN, icon: 'eye', view: coverage, set: (on) => coverage.set(on), where: plan, lacks: () => (sensors() ? '' : t('no sensors here')) },
       { id: 'sound', command: 'layer:audio', name: t('Sound: speakers and listening places'), needs: { ...PLAN, drawn: true }, icon: 'speaker', view: sound, set: (on) => sound.set(on), where: plan,
@@ -103,6 +112,8 @@ export class Studies {
         state: () => { const n = house()?.sections?.length ?? 0; return n ? tn(n, '{n} section line', '{n} section lines') : ''; } },
       { id: 'heat', command: 'heat-loss', name: t('Heat loss per room'), needs: {}, icon: 'heat', view: heat, set: (on) => heat.set(on), where: () => t('shown'), lacks: () => (house()?.floors.some((f) => f.rooms.length) ? '' : t('no rooms yet')) },
       { id: 'radio', command: 'radio-reach', name: t('Wi-Fi, Zigbee and Thread reach'), needs: PLAN, icon: 'wifi', view: radio, set: (on) => radio.set(on), where: plan, lacks: () => (hasRadio(house()) ? '' : t('no radios placed')) },
+      // the real links, from a map the person brings in (#968)
+      { id: 'mesh', command: 'mesh-links', name: t('Zigbee links, as reported'), needs: PLAN, icon: 'mesh', view: mesh, set: (on) => mesh.set(on), where: plan, lacks: () => { const m = this.open ? meshOf(ed) : null; return m?.ready && !m.map ? t('no map yet') : ''; } },
       { id: 'earth', command: 'cut-fill', name: t('Cut and fill'), needs: { level: 'site', view: 'plan' }, icon: 'earth', view: earth, set: (on) => earth.set(on), where: plan, lacks: () => (house()?.site.terrain ? '' : t('no heights on the plot')) },
     ];
     this.build();

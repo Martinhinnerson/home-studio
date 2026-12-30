@@ -16,6 +16,7 @@
 // so no subscription of its own is opened and nothing is left behind when the panel goes.
 
 import { CONTROL_SERVICES } from './client.ts';
+import { checkedData, lightRefusal } from './light-control.ts';
 
 export interface HassState { entity_id: string; state: string; attributes?: Record<string, unknown>; last_changed?: string; last_updated?: string }
 export type HassStates = Record<string, HassState | undefined>;
@@ -131,21 +132,20 @@ export function createStateWatch(o: { watch: string; entities: unknown; post(m: 
   };
 }
 
-/** May the panel call this service? Only the registered ones (lights; window coverings), on one entity of the watch,
- *  of the service's own domain, with no data but entity_id and a whole brightness 0–255 where it takes one. */
-export function serviceAllowed(scope: WatchScope | null, domain: unknown, service: unknown, data: unknown): string | null {
+/** May the panel call this service? Only the registered ones, on one entity of the watch and of the service's own domain,
+ *  with no data but what light-control.ts checks. `states` (hass.states): a lamp's colour, warmth or effect must be one it
+ *  has now (#965), and a scene must exist; the editor has checked that it is in the area of one of the house's rooms. */
+export function serviceAllowed(scope: WatchScope | null, domain: unknown, service: unknown, data: unknown, states: HassStates = {}): string | null {
   if (typeof domain !== 'string' || typeof service !== 'string') return 'name the domain and the service';
   const fields = CONTROL_SERVICES[domain]?.[service];
   if (!fields) return `${domain}.${service} is not a service Home Studio calls`;
   const d = data as Record<string, unknown> | null;
   if (!d || typeof d !== 'object' || typeof d.entity_id !== 'string' || !d.entity_id.startsWith(domain + '.')) return `${domain}.${service} needs one ${domain} entity`;
-  for (const [k, v] of Object.entries(d)) {
-    if (k === 'entity_id') continue;
-    if (!fields.includes(k)) return `${domain}.${service} takes no ${k}`;
-    if (k === 'brightness' && (typeof v !== 'number' || !Number.isInteger(v) || v < 0 || v > 255)) return 'brightness must be a whole number from 0 to 255';
-  }
+  const { entity_id, ...given } = d as { entity_id: string }, clean = checkedData(`${domain}.${service}`, fields, given);
+  if (typeof clean === 'string') return clean;
+  if (domain === 'scene') return ENTITY_ID.test(entity_id) && Object.hasOwn(states, entity_id) ? null : 'Home Assistant has no such scene';
   if (!scope || !inScope(scope, d.entity_id)) return `${d.entity_id} is not shown live`;
-  return null;
+  return domain === 'light' ? lightRefusal(clean, states[d.entity_id]) : null;
 }
 
 /** HA's compressed history/history_during_period answer as {entity_id: [{state, at}]} (the dev server's GET

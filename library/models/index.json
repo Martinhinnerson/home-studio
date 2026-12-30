@@ -1653,6 +1653,30 @@
       "keep_materials": true
     },
     {
+      "id": "electricity-meter",
+      "name": "Electricity meter",
+      "category": "Tech",
+      "size": [
+        0.18,
+        0.09,
+        0.27
+      ],
+      "facing": "n",
+      "model": "lib:electricity-meter",
+      "thumb": "models/electricity-meter/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "dark": "dark",
+        "metal": "metal"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "meter energy power grid elmätare mätare el",
+      "type": "box",
+      "z": 1.3,
+      "plan": "meter"
+    },
+    {
       "id": "entry-storage",
       "name": "Built-in bench with storage, entrance",
       "category": "Storage",
@@ -2106,6 +2130,31 @@
       "plan": "chair"
     },
     {
+      "id": "home-battery",
+      "name": "Home battery",
+      "category": "Tech",
+      "size": [
+        0.75,
+        0.15,
+        1.1
+      ],
+      "facing": "n",
+      "model": "lib:home-battery",
+      "thumb": "models/home-battery/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "dark": "dark",
+        "Gauge": "gauge"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "keep_materials": true,
+      "words": "battery storage solar energy wall batteri energilager solel",
+      "type": "box",
+      "z": 0.3,
+      "plan": "battery"
+    },
+    {
       "id": "home-gym",
       "name": "Home gym corner, rubber mat and rack",
       "category": "Living",
@@ -2290,7 +2339,14 @@
       },
       "licence": "CC0-1.0",
       "measured": true,
-      "keep_materials": true
+      "keep_materials": true,
+      "light": [
+        [
+          0,
+          0,
+          0.3
+        ]
+      ]
     },
     {
       "id": "lamp-ceiling-round",
@@ -2332,6 +2388,18 @@
       "footprint": [
         [0, 0, 0.2, 1],
         [0.8, 0, 1, 1]
+      ],
+      "light": [
+        [
+          -0.4,
+          0,
+          0.035
+        ],
+        [
+          0.4,
+          0,
+          0.035
+        ]
       ]
     },
     {
@@ -2352,6 +2420,13 @@
       },
       "licence": "CC0-1.0",
       "measured": false,
+      "light": [
+        [
+          0.114,
+          0,
+          0.373
+        ]
+      ],
       "keep_materials": true,
       "words": "work lamp adjustable arm arbetslampa skrivbordslampa",
       "type": "box",
@@ -2381,6 +2456,13 @@
       "footprint": [
         [0, 0, 0.267, 1]
       ],
+      "light": [
+        [
+          0.576,
+          0,
+          1.291
+        ]
+      ],
       "keep_materials": true,
       "words": "standing lamp curved living room båglampa golvlampa",
       "type": "box",
@@ -2409,6 +2491,13 @@
       "footprint": [
         [0, 0, 1, 0.5],
         [0.333, 0.5, 0.667, 1]
+      ],
+      "light": [
+        [
+          0,
+          -0.04,
+          1.37
+        ]
       ],
       "keep_materials": true,
       "words": "tripod standing lamp living room stativlampa golvlampa",
@@ -2493,7 +2582,14 @@
       },
       "licence": "CC0-1.0",
       "measured": true,
-      "keep_materials": true
+      "keep_materials": true,
+      "light": [
+        [
+          0,
+          0,
+          0.2
+        ]
+      ]
     },
     {
       "id": "lamp-pendant-dome",
@@ -2514,6 +2610,13 @@
       },
       "licence": "CC0-1.0",
       "measured": false,
+      "light": [
+        [
+          0,
+          0,
+          0.1
+        ]
+      ],
       "keep_materials": true,
       "words": "hanging ceiling lamp kitchen island dining taklampa pendel kökslampa matbord",
       "type": "box",
@@ -2538,6 +2641,23 @@
       },
       "licence": "CC0-1.0",
       "measured": false,
+      "light": [
+        [
+          -0.29,
+          0,
+          0.31
+        ],
+        [
+          0,
+          0,
+          0.09
+        ],
+        [
+          0.29,
+          0,
+          0.22
+        ]
+      ],
       "keep_materials": true,
       "words": "hanging ceiling lamp glass balls dining taklampa pendel glob matbord",
       "type": "box",
@@ -2563,6 +2683,13 @@
       },
       "licence": "CC0-1.0",
       "measured": false,
+      "light": [
+        [
+          0,
+          0.127,
+          1.301
+        ]
+      ],
       "keep_materials": true,
       "words": "standing adjustable lamp armchair läslampa golvlampa",
       "type": "box",
@@ -2586,7 +2713,29 @@
       },
       "licence": "CC0-1.0",
       "measured": true,
-      "keep_materials": true
+      "keep_materials": true,
+      "light": [
+        [
+          -1.5,
+          0,
+          0.005
+        ],
+        [
+          -0.5,
+          0,
+          0.005
+        ],
+        [
+          0.5,
+          0,
+          0.005
+        ],
+        [
+          1.5,
+          0,
+          0.005
+        ]
+      ]
     },
     {
       "id": "lamp-star",
@@ -2606,7 +2755,14 @@
       },
       "licence": "CC0-1.0",
       "measured": true,
-      "keep_materials": true
+      "keep_materials": true,
+      "light": [
+        [
+          0,
+          0,
+          0.217
+        ]
+      ]
     },
     {
       "id": "lamp-table-shade",
@@ -2882,6 +3038,31 @@
       "mirror": "handed"
     },
     {
+      "id": "nas",
+      "name": "Network storage (NAS)",
+      "category": "Tech",
+      "size": [
+        0.2,
+        0.23,
+        0.18
+      ],
+      "facing": "n",
+      "model": "lib:nas",
+      "thumb": "models/nas/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "dark": "dark",
+        "metal": "metal",
+        "soft": "soft"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "nas storage disk backup server lagring hårddisk säkerhetskopia",
+      "type": "box",
+      "z": 0.75,
+      "plan": "nas"
+    },
+    {
       "id": "nest-tables",
       "name": "Nest of two tables",
       "category": "Living",
@@ -2903,6 +3084,30 @@
       "type": "table",
       "plan": "model",
       "mirror": "handed"
+    },
+    {
+      "id": "network-switch",
+      "name": "Network switch",
+      "category": "Tech",
+      "size": [
+        0.44,
+        0.199,
+        0.044
+      ],
+      "facing": "n",
+      "model": "lib:network-switch",
+      "thumb": "models/network-switch/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "dark": "dark",
+        "soft": "soft"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "switch network ethernet lan ports nätverk nätverksväxel portar",
+      "type": "box",
+      "z": 0.75,
+      "plan": "switchbox"
     },
     {
       "id": "office-chair",
@@ -3471,6 +3676,33 @@
       "plan": "round"
     },
     {
+      "id": "printer-3d",
+      "name": "3D printer",
+      "category": "Tech",
+      "size": [
+        0.435,
+        0.4,
+        0.48
+      ],
+      "facing": "n",
+      "model": "lib:printer-3d",
+      "thumb": "models/printer-3d/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "metal": "metal",
+        "Bed": "bed",
+        "Gauge": "gauge"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "keep_materials": true,
+      "words": "printer print maker workshop desk skrivare 3d utskrift verkstad",
+      "type": "box",
+      "z": 0.74,
+      "plan": "printer",
+      "mirror": "handed"
+    },
+    {
       "id": "record-disc",
       "name": "Vinyl record",
       "category": "Decor",
@@ -3651,6 +3883,32 @@
       "words": "sandbox children play sand barn lek",
       "type": "box",
       "plan": "sandpit",
+      "mirror": "handed"
+    },
+    {
+      "id": "server-rack",
+      "name": "Server rack",
+      "category": "Tech",
+      "size": [
+        0.6,
+        0.6,
+        1.2
+      ],
+      "facing": "n",
+      "model": "lib:server-rack",
+      "thumb": "models/server-rack/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "metal": "metal",
+        "dark": "dark",
+        "soft": "soft"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "words": "server rack network cabinet homelab serverrack nätverksskåp nätverk",
+      "type": "box",
+      "z": 0,
+      "plan": "server",
       "mirror": "handed"
     },
     {
@@ -4002,6 +4260,31 @@
       "plan": "model"
     },
     {
+      "id": "solar-inverter",
+      "name": "Solar inverter",
+      "category": "Tech",
+      "size": [
+        0.45,
+        0.18,
+        0.55
+      ],
+      "facing": "n",
+      "model": "lib:solar-inverter",
+      "thumb": "models/solar-inverter/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "dark": "dark",
+        "Gauge": "gauge"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "keep_materials": true,
+      "words": "inverter solar panels pv energy växelriktare solceller solel",
+      "type": "box",
+      "z": 1.1,
+      "plan": "inverter"
+    },
+    {
       "id": "sun-lounger",
       "name": "Sun lounger",
       "category": "Garden",
@@ -4301,6 +4584,33 @@
       "words": "umbrella holder hallway paraply hall",
       "type": "box",
       "plan": "round",
+      "mirror": "handed"
+    },
+    {
+      "id": "ups",
+      "name": "UPS (backup power)",
+      "category": "Tech",
+      "size": [
+        0.15,
+        0.38,
+        0.22
+      ],
+      "facing": "n",
+      "model": "lib:ups",
+      "thumb": "models/ups/thumb.webp",
+      "roles": {
+        "frame": "frame",
+        "dark": "dark",
+        "metal": "metal",
+        "Gauge": "gauge"
+      },
+      "licence": "CC0-1.0",
+      "measured": false,
+      "keep_materials": true,
+      "words": "ups backup power battery uninterruptible reservkraft avbrottsfri strömförsörjning batteri",
+      "type": "box",
+      "z": 0,
+      "plan": "battery",
       "mirror": "handed"
     },
     {

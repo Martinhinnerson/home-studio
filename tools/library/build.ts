@@ -60,7 +60,7 @@ export function infoOf(g: Generator, size: [number, number, number]) {
     copy_of: m.copy_of, measured: m.measured, source: m.source,
     variants: m.variants ?? {}, licence: 'CC0-1.0', author: m.author,
     generator: 'model.ts (home-studio mesh kernel)', parameters: g.defaults,
-    words: m.words, type: m.type, z: m.z, plan: m.plan, main: m.main, keep_materials: m.keep_materials,
+    words: m.words, type: m.type, z: m.z, plan: m.plan, main: m.main, keep_materials: m.keep_materials, light: m.light,
   };
 }
 
@@ -129,14 +129,14 @@ export async function buildAll(only: string[] = []): Promise<string[]> {
     }
     const footprint = await withFootprint(id);
     index.push({ id: info.id, name: info.name, category: info.category, size: info.size, facing: info.facing, model: 'lib:' + id,
-      thumb: `models/${id}/thumb.webp`, roles: info.roles, licence: info.licence, measured: info.measured, ...(footprint ? { footprint } : {}),
+      thumb: `models/${id}/thumb.webp`, roles: info.roles, licence: info.licence, measured: info.measured, ...(footprint ? { footprint } : {}), ...(info.light ? { light: info.light } : {}),
       ...(g.meta.words ? { ...(info.keep_materials ? { keep_materials: true } : {}), words: info.words, type: info.type, z: info.z, plan: info.plan, mirror: g.meta.mirror ?? mirrorOf(mesh) } : {}) });
   }
   for (const id of await importedIds()) {
     const footprint = await withFootprint(id);
     const info = JSON.parse(await Bun.file(join(MODELS, id, 'model.json')).text());
     index.push({ id, name: info.name, category: info.category, size: info.size, facing: info.facing, model: 'lib:' + id,
-      thumb: `models/${id}/thumb.webp`, roles: info.roles, licence: info.licence, measured: info.measured, ...(info.keep_materials ? { keep_materials: true } : {}), ...(footprint ? { footprint } : {}) });
+      thumb: `models/${id}/thumb.webp`, roles: info.roles, licence: info.licence, measured: info.measured, ...(info.keep_materials ? { keep_materials: true } : {}), ...(footprint ? { footprint } : {}), ...(info.light ? { light: info.light } : {}) });
   }
   index.sort((a, b) => String(a.id).localeCompare(String(b.id)));
   const kenney = kenneyJson(await kenneyFootprints());

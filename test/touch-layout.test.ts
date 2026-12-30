@@ -1,7 +1,7 @@
 // #219: which pointer does what beside a pen, the phone sheet's heights, and how far the view moves.
 import { expect, test } from 'bun:test';
 import { PEN_RECENT_MS, PenTouch } from '../src/app/pen-touch.ts';
-import { nearestSize, nextSize, panToShow, readSizes, sheetHeight } from '../src/app/sheet-logic.ts';
+import { nearestSize, nextSize, panToShow, readSizes, sheetHeight, viewCover } from '../src/app/sheet-logic.ts';
 
 test('without a pen fingers draw, pan and pinch as before', () => {
   const s = new PenTouch();
@@ -63,4 +63,15 @@ test('the view moves just enough, and only for what the sheet grows over', () =>
   expect(panToShow({ top: 150, bottom: 650 }, half, null)).toBe(0);
   expect(panToShow({ top: -300, bottom: 900 }, half, full)).toBe(0);
   expect(panToShow({ top: 380, bottom: 760 }, half, null)).toBe(130);
+});
+
+test('framing keeps to the part of the view above a raised sheet (#942)', () => {
+  const view = { top: 50, bottom: 750 };
+  expect(viewCover(view, 0, [])).toEqual({ top: 0, bottom: 0 });                       // desktop, sheet down
+  expect(viewCover(view, 300, [])).toEqual({ top: 0, bottom: 300 });
+  // the tool bar rides on the sheet: still at the foot, though above the middle of the whole view
+  expect(viewCover(view, 450, [{ top: 240, bottom: 290 }])).toEqual({ top: 0, bottom: 450 + 68 });
+  expect(viewCover(view, 0, [{ top: 690, bottom: 740 }])).toEqual({ top: 0, bottom: 68 });
+  expect(viewCover(view, 300, [{ top: 60, bottom: 100 }])).toEqual({ top: 58, bottom: 300 });
+  expect(viewCover(view, 680, [{ top: 20, bottom: 60 }])).toEqual({ top: 0, bottom: 0 });   // a full sheet: nothing to fit into
 });

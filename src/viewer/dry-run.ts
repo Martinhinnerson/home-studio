@@ -11,9 +11,14 @@ export function dryRunState(opt: boolean | undefined, search: string, stored: st
   return { pinned, on: pinned || stored === 'on' };
 }
 
+/** What an action would carry besides its entity: "rgb_color 255, 0, 64"; '' for nothing (#965). */
+export const actionDetail = (data: Record<string, unknown>): string =>
+  Object.entries(data).filter(([k, v]) => k !== 'entity_id' && v !== undefined).map(([k, v]) => `${k} ${Array.isArray(v) ? v.join(', ') : String(v)}`).join('; ');
+
 /** "Dry run: no command sent (light.turn_on light.x)" */
 export function dryRunNote(a: { domain: string; service: string; data: { entity_id: string } }): string {
-  return `Dry run: no command sent (${a.domain}.${a.service} ${a.data.entity_id})`;
+  const more = actionDetail(a.data);
+  return `Dry run: no command sent (${a.domain}.${a.service} ${a.data.entity_id}${more ? `: ${more}` : ''})`;
 }
 
 /** The guard: a dry run answers 'dry-run' and never reaches the adapter. */

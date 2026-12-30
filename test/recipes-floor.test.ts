@@ -177,7 +177,7 @@ test('CLI: a dry run and every refusal leave the file byte-identical; --write ap
   expect(readFileSync(file, 'utf8')).toBe(after);
   expect(run('room-devices', '--room', 'living', '--devices', 'lamp,socket:2', '--write', '--expect', done.body.revision).status).toBe(0);
   rmSync(dir, { recursive: true, force: true });
-}, 30000);
+}, 120_000);   // a limit for a loaded machine, not for the work (#760, #943)
 
 // ---- the built walls --------------------------------------------------------------------------------------------
 

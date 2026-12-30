@@ -1,0 +1,51 @@
+{
+  "id": "network-switch",
+  "name": "Network switch",
+  "category": "Tech",
+  "size": [
+    0.44,
+    0.199,
+    0.044
+  ],
+  "facing": "n",
+  "roles": {
+    "frame": "frame",
+    "dark": "dark",
+    "soft": "soft"
+  },
+  "default_materials": {
+    "frame": "#4a4e55",
+    "dark": "#111215",
+    "soft": "#3ddc84"
+  },
+  "materials": {
+    "frame": {
+      "color": "#4a4e55",
+      "rough": 0.7,
+      "role": "frame"
+    },
+    "dark": {
+      "color": "#111215",
+      "rough": 0.7,
+      "role": "dark"
+    },
+    "soft": {
+      "color": "#3ddc84",
+      "rough": 0.7,
+      "role": "soft"
+    }
+  },
+  "copy_of": "",
+  "measured": false,
+  "source": "drawn for home-studio from usual sizes; no particular product",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {},
+  "words": "switch network ethernet lan ports nätverk nätverksväxel portar",
+  "type": "box",
+  "z": 0.75,
+  "plan": "switchbox",
+  "main": "frame"
+}

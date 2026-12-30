@@ -8,6 +8,8 @@ import { gambrelOf } from '../geom/gambrel.ts';
 import { gableShape } from '../geom/gable-shape.ts';
 import { boxOnSite } from '../core/frame.ts';
 import { exportHidden } from '../core/hidden.ts';
+import { robotsOf } from '../core/robot-house.ts';
+import { houseCameras } from '../core/camera-view.ts';
 import { twinElectrical } from '../core/electrical.ts';
 import type { Floor, House, Roof } from '../core/spec.ts';
 import { onRoomFloor } from '../geom/stairwell.ts';
@@ -442,6 +444,7 @@ export function makeTwin(house: House, floors: FloorBuild[],
       const d: Obj = { entity: x.entity_id, kind: x.kind, floor: f.key, object: n.name };
       if (x.uid) d.uid = x.uid;
       if (x.presence) d.presence = x.presence;            // a car: shown while this tracker is home
+      if (x.progress) { d.progress = x.progress; if (x.remaining) d.remaining = x.remaining; }   // a printer (#981)
       twin.devices.push(d);
     });
     const building = house.floors.find((h) => h.id === f.key)?.building;
@@ -461,6 +464,12 @@ export function makeTwin(house: House, floors: FloorBuild[],
       if (g[k]) grid[k] = (g[k] as unknown[]).map(num);
     twin.grid = grid;
   }
+  if (house.energy) {                                  // which sensors are the home's energy (#959), for the card: energySources(prefs, twin)
+    const roofs = (house.site.roofs ?? []).flatMap((r) => (r.solar ?? []).map((p, k) => [`${r.name}.solar[${k}]`, p.src] as const));
+    twin.energy = { ...house.energy, ...(house.energy.solar ? { solar: house.energy.solar.map((s) => ({ ...s, ...(s.roof ? { roof: roofs.find(([name]) => name === s.roof)?.[1] ?? s.roof } : {}) })) } : {}) };
+  }
+  const cameras = houseCameras(house, base?.key);     // #969, additive: only a house with a camera has it
+  if (cameras.length) twin.cameras = cameras;
   if (house.car) twin.car = { ...house.car, floor: (house.car as Obj).floor ?? base?.key };
   const rain = extra.rain === undefined ? rainRoof(house, floors) : extra.rain;
   twin.site = makeSite(house, floors, rain, extra.context);
@@ -473,6 +482,8 @@ export function makeTwin(house: House, floors: FloorBuild[],
   if (hid) twin.hidden = hid;
   const elec = twinElectrical(house);   // wall-hosted points and circuits (#232); left out without any
   if (elec) twin.electrical = elec;
+  const robots = robotsOf(house);   // mowers and vacuums that are followed (#948); left out without any
+  if (robots.length) twin.robots = robots;
   twin.elements = insideAreas(makeElements(bim, house.language || 'en'), house);
   twin.walls = makeWalls(bim);
   return twin;

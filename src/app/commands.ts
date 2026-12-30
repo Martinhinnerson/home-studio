@@ -2,6 +2,8 @@
 // file through applyCommands. Each operation is parsed, applied to the document and checked; a failing
 // operation throws CommandError (with its index), and the caller drops the staged text, so a batch is
 // all or nothing. Wall, opening and room operations live in src/core/edit-ops.ts.
+import { setSegments } from '../core/ops/strip-segments.ts';
+import type { Segment } from '../core/strip-segments.ts';
 import { relink } from './links-logic.ts';
 import { turnSeat } from '../core/ops/audio-turn.ts';
 import { lenText } from '../core/display-units.ts';
@@ -28,6 +30,7 @@ import * as blockOps from '../core/ops/block.ts';
 import * as voidOps from '../core/ops/void.ts';
 import * as gardenOps from '../core/ops/garden.ts';
 import * as railingOps from '../core/ops/railing.ts';
+import * as kitchenOps from '../core/ops/kitchen.ts';
 import * as plantingOps from '../core/ops/planting.ts';
 import * as wellOps from '../core/ops/stairwell.ts';
 import * as underlayOps from '../core/ops/underlay.ts';
@@ -35,6 +38,7 @@ import * as itemOps from '../core/ops/item.ts';
 import { ITEM_REPLACE_FIELDS, replaceItem } from '../core/ops/item-replace.ts';
 import * as groupOps from '../core/ops/group.ts';
 import * as selectOps from '../core/ops/select.ts';
+import { ENERGY_COMMANDS, setEnergy } from '../core/ops/energy.ts';
 import * as settings from '../core/ops/settings.ts';
 import { OpError } from '../core/edit-ops.ts';
 import * as foundationOps from '../core/ops/foundation.ts';
@@ -111,6 +115,7 @@ export type EditCommand = Base & (
   | { op: 'site.set'; [setting: string]: unknown }
   | { op: 'foundation.set'; [setting: string]: unknown }
   | { op: 'grid.set' | 'car.set' | 'twin.set'; [key: string]: unknown }
+  | { op: 'energy.set'; [key: string]: unknown }
   | { op: 'floor.add'; id: string; z?: Len; height?: Len; name?: string; facade?: string | false }
   | floorOps.FloorCommand
   | FloorCopy
@@ -134,8 +139,8 @@ export type EditCommand = Base & (
   | { op: 'room.rename'; room: string; floor?: string; name: string }
   | { op: 'room.set'; room: string; floor?: string; name?: string; material?: string | null; ceiling?: string | null; area?: string | null; temperature?: string | null; humidity?: string | null; ha?: 'none' | null; counts_as?: 'living' | 'secondary' | 'none' | null }
   | { op: 'room.delete'; room: string; floor?: string; drop_refs?: boolean }
-  | { op: 'lamp.add'; floor: string; kind?: string; at?: Pt; points?: Pt[]; entity?: string; z?: Len; out?: string; name?: string; watts?: number; color?: number[]; sag?: number; mesh?: false; light?: string; entity_down?: string; aim?: number[]; h?: number; lumens?: number; lm_m?: number; kelvin?: number; beam?: number; profile?: string | [number, number][]; dir?: string }
-  | { op: 'lamp.set'; id: string; kind?: string; at?: Pt; points?: Pt[]; entity?: string | null; z?: Len | null; out?: string | null; name?: string | null; watts?: number | null; drop_refs?: boolean; ha?: 'none' | null; color?: number[] | null; sag?: number | null; mesh?: false | null; light?: string | null; entity_down?: string | null; aim?: number[] | null; h?: number | null; lumens?: number | null; lm_m?: number | null; kelvin?: number | null; beam?: number | null; profile?: string | [number, number][] | null; dir?: string | null }
+  | { op: 'lamp.add'; segments?: (string | Segment)[]; floor: string; kind?: string; at?: Pt; points?: Pt[]; entity?: string; z?: Len; out?: string; name?: string; watts?: number; color?: number[]; sag?: number; mesh?: false; light?: string; entity_down?: string; aim?: number[]; h?: number; lumens?: number; lm_m?: number; kelvin?: number; beam?: number; profile?: string | [number, number][]; dir?: string }
+  | { op: 'lamp.set'; segments?: (string | Segment)[] | null; id: string; kind?: string; at?: Pt; points?: Pt[]; entity?: string | null; z?: Len | null; out?: string | null; name?: string | null; watts?: number | null; drop_refs?: boolean; ha?: 'none' | null; color?: number[] | null; sag?: number | null; mesh?: false | null; light?: string | null; entity_down?: string | null; aim?: number[] | null; h?: number | null; lumens?: number | null; lm_m?: number | null; kelvin?: number | null; beam?: number | null; profile?: string | [number, number][] | null; dir?: string | null }
   | { op: 'lamp.delete'; id: string; drop_refs?: boolean }
   | { op: 'device.add'; floor: string; kind: string; type?: string; model?: string; at: Pt; rot?: number; entity?: string; name?: string; size?: Len[]; z?: Len; [extra: string]: unknown }
   | { op: 'device.set'; id: string; kind?: string; type?: string; model?: string | null; at?: Pt; rot?: number | null; entity?: string | null; name?: string | null; size?: Len[] | null; z?: Len | null; drop_refs?: boolean; [extra: string]: unknown }
@@ -156,6 +161,7 @@ export type EditCommand = Base & (
   | sheetOps.SheetCommand
   | { op: 'feature.add' | 'feature.set' | 'feature.push' | 'feature.rotate' | 'feature.delete' | 'gate.add' | 'gate.set' | 'gate.delete' | 'ground.add'; feature?: string; gate?: string; [field: string]: unknown }
   | { op: 'railing.add' | 'railing.set' | 'railing.delete' | 'railing.split' | 'railing.cut' | 'railing.join' | 'railing.point' | 'railing.free'; railing?: string; [field: string]: unknown }
+  | { op: 'kitchen.add' | 'kitchen.set' | 'kitchen.move' | 'kitchen.remove' | 'kitchen.style' | 'kitchen.layout'; [field: string]: unknown }   // #939
   | { op: 'roof.add' | 'roof.set'; roof?: string; [field: string]: unknown }
   | { op: 'roof.delete'; roof: string }
   | { op: 'roof.move' | 'roof.turn' | 'roof.copy'; roof: string; [field: string]: unknown }
@@ -208,6 +214,7 @@ export const COMMANDS: { op: string; fields: string[]; summary: string; example:
   { op: 'rule.set', fields: ['rule', 'level', 'limit'], summary: 'change a design rule of this house (home-studio rules --list): level error|warning|off, limit the number it goes by (a length, or a share from 0 to 1); null puts back the usual', example: '{"op":"rule.set","rule":"walkway","level":"error","limit":"70 cm"}' },
   { op: 'floor.set', fields: ['floor', ...Object.keys(settings.FLOOR_FIELDS)], summary: 'set a floor\'s name, z, height, facade (material, #rrggbb or false), facade_from (plinth start), corner_boards ({material, width}, true or false: over the house\'s, whatever its facade is), cut, ceiling (knee height or {knee, slope, across, from, to, flat}), buildup (layers [{name, thickness, material}] top-down), buildup_zones ([{name, rect or points, buildup}]) and wall/door/window defaults; null removes a key', example: '{"op":"floor.set","floor":"ground","facade":"brick","facade_from":"1.8 m","ceiling":{"knee":0.85}}' },
   { op: 'grid.set', fields: [...settings.GRID_KEYS], summary: 'the main fuse box for the power-flow overlay: sensor (entity), at [x,y,z], floor, street, entry; null removes a key', example: '{"op":"grid.set","sensor":"sensor.grid_power","at":[2,1,1.4],"floor":"basement"}' },
+  ...ENERGY_COMMANDS,
   { op: 'car.set', fields: ['name', 'charger_mode', 'presence', 'windows', 'doors', 'label', 'cable', 'floor'], summary: 'extra data of the car device: name, charger_mode, presence, windows, doors, label [x,y,z], cable [[x,y,z],...], floor; null removes a key', example: '{"op":"car.set","name":"Car","presence":"device_tracker.car","cable":[[1,2,1],[3,2,0.5]]}' },
   { op: 'twin.set', fields: ['path', 'value'], summary: 'other data passed to the viewer as it is: path (dotted, e.g. mower.zones) and value (null removes it)', example: '{"op":"twin.set","path":"mower.zones","value":[1,2]}' },
   { op: 'site.set', fields: [...settings.SITE_FIELDS], summary: 'set the site\'s grade, plot [x0,y0,x1,y1], ground (material or false), geo {lat, lon, north_deg, anchor} (where the house is on the earth: lat/lon in WGS84 degrees of the model point anchor [x, y], default 0,0; north_deg the compass bearing of +y; keys given merge into what is there; null removes the position), datum (the height above the sea of the house\'s zero, z = 0, in metres; survey points that have heights win over it), within {outline, floors, on_floor, floor_height, ground_height, plinth, roof, windows, color, name, guessed} (the building an apartment is in, drawn round it as context: the ground then follows from on_floor and grade goes away; keys given merge), center, outdoor_center, lift, latitude, longitude (old names: they update geo when it exists); null removes a key (roofs and features have their own commands)', example: '{"op":"site.set","grade":-0.8,"ground":false,"plot":[-5,-5,20,15]}' },
@@ -235,8 +242,8 @@ export const COMMANDS: { op: string; fields: string[]; summary: string; example:
   { op: 'room.rename', fields: ['room', 'floor', 'name'], summary: 'change the display name (key and HA area stay)', example: '{"op":"room.rename","room":"living_room","name":"Lounge"}' },
   { op: 'room.set', fields: ['room', 'floor', ...roomOps.ROOM_SET_FIELDS], summary: 'ha "none": no Home Assistant area (null removes); change a room\'s name, floor material, ceiling material, HA area, temperature and humidity entities, and buildup (its floor layers [{name, thickness, material}] top-down, over the floor\'s); counts_as living, secondary or none in the area totals (null removes all but name)', example: '{"op":"room.set","room":"living_room","material":"oak","area":"living_room"}' },
   { op: 'room.delete', fields: ['room', 'floor', 'drop_refs'], summary: 'delete a room (drop_refs to lose its area, sensors and motion entries)', example: '{"op":"room.delete","room":"living_room"}' },
-  { op: 'lamp.add', fields: ['floor', 'kind', 'at', 'points', 'entity', 'z', 'out', 'name', 'watts', ...ops.LAMP_EXTRA_KEYS], summary: `add a lamp: kind ${ops.LAMP_KINDS.join('|')}; at [x, y], or points for ${ops.POINT_LAMPS.join(', ')}; out (n|s|e|w) for ${ops.FACING_LAMPS.join(', ')}; entity a light (may come later); color [r,g,b] 0-1; sag (string); entity_down: the lower light of a ${ops.TWO_LIGHT_LAMPS.join('/')} fitting (entity is the upper); mesh false: only the light (no kind; points [x,y,z], light POINT|SPOT, aim); spot: a garden spike spotlight (h, aim); strip: an LED strip along points. Light output: lumens (each fitting), kelvin, beam (degrees) or profile; a strip lm_m, dir up|down|out (dir out faces the side in out). Alias names it`, example: '{"op":"lamp.add","floor":"ground","kind":"ceiling","at":[3,2],"entity":"light.living_room","as":"lamp"}' },
-  { op: 'lamp.set', fields: ['id', 'kind', 'at', 'points', 'entity', 'z', 'out', 'name', 'watts', 'drop_refs', 'ha', ...ops.LAMP_EXTRA_KEYS], summary: 'ha "none": no Home Assistant entity (null removes); change a lamp (the keys of lamp.add; null removes a key; removing its entity needs drop_refs). Changing kind between at and points kinds converts them', example: '{"op":"lamp.set","id":"ground:lamp:living_room","kind":"pendant","z":1.6}' },
+  { op: 'lamp.add', fields: ['floor', 'kind', 'at', 'points', 'entity', 'z', 'out', 'name', 'watts', ...ops.LAMP_EXTRA_KEYS, 'segments'], summary: `add a lamp: kind ${ops.LAMP_KINDS.join('|')}; at [x, y], or points for ${ops.POINT_LAMPS.join(', ')}; out (n|s|e|w) for ${ops.FACING_LAMPS.join(', ')}; entity a light (may come later); segments (strip): the lights of its parts, [light.a, light.b] or [{entity, from, to}] (0 to 1); color [r,g,b] 0-1; sag (string); entity_down: the lower light of a ${ops.TWO_LIGHT_LAMPS.join('/')} fitting (entity is the upper); mesh false: only the light (no kind; points [x,y,z], light POINT|SPOT, aim); spot: a garden spike spotlight (h, aim); strip: an LED strip along points. Light output: lumens (each fitting), kelvin, beam (degrees) or profile; a strip lm_m, dir up|down|out (dir out faces the side in out). Alias names it`, example: '{"op":"lamp.add","floor":"ground","kind":"ceiling","at":[3,2],"entity":"light.living_room","as":"lamp"}' },
+  { op: 'lamp.set', fields: ['id', 'kind', 'at', 'points', 'entity', 'z', 'out', 'name', 'watts', 'drop_refs', 'ha', ...ops.LAMP_EXTRA_KEYS, 'segments'], summary: 'ha "none": no Home Assistant entity (null removes); change a lamp (the keys of lamp.add; null removes a key; removing its entity needs drop_refs). Changing kind between at and points kinds converts them', example: '{"op":"lamp.set","id":"ground:lamp:living_room","kind":"pendant","z":1.6}' },
   { op: 'lamp.delete', fields: ['id', 'drop_refs'], summary: 'delete a lamp (drop_refs to lose its light)', example: '{"op":"lamp.delete","id":"ground:lamp:living_room","drop_refs":true}' },
   { op: 'device.add', fields: ['floor', 'kind', 'type', 'model', 'at', 'rot', 'entity', 'name', 'size', 'z', ...ops.DEVICE_EXTRA_KEYS], summary: `add a device (model lib:<id> or a .glb draws it with that model instead): kind ${ops.DEVICE_KINDS.join('|')}; type the furniture it is drawn as (default from the kind: ${Object.entries(ops.DEVICE_TYPE).map(([k, t]) => k + ' ' + t).join(', ')}, else box); the viewer's keys of its kind (alert, remaining, status, steam, presence, lock, tap, boost, supply, hot_water, label, lift, slide ...) and its paint (material, frame ...). A camera takes fov (degrees), range (m) and facing (degrees ccw from east)`, example: '{"op":"device.add","floor":"ground","kind":"screen","at":[3,0.2],"entity":"media_player.tv","as":"tv"}' },
   { op: 'device.set', fields: ['id', 'kind', 'type', 'model', 'at', 'rot', 'entity', 'name', 'size', 'z', 'drop_refs', 'ha', ...ops.DEVICE_EXTRA_KEYS], summary: 'ha "none": no Home Assistant entity (null removes); change a device (model lib:<id> or a .glb; the keys of device.add; null removes a key; removing its entity needs drop_refs)', example: '{"op":"device.set","id":"ground:tv:tv","entity":"media_player.living_room"}' },
@@ -270,6 +277,7 @@ export const COMMANDS: { op: string; fields: string[]; summary: string; example:
   ...voidOps.VOID_COMMANDS,   // #475
   ...gardenOps.GARDEN_COMMANDS,
   ...railingOps.RAILING_COMMANDS,   // #762
+  ...kitchenOps.KITCHEN_COMMANDS,   // #939
   ...plantingOps.PLANTING_COMMANDS,
   ...materialOps.MATERIAL_COMMANDS,
   ...componentOps.COMPONENT_COMMANDS,   // #222
@@ -582,6 +590,7 @@ class Run {
         return push(c.op, { ...r, ...settings.seedHouse(doc, { language: c.language, defaults: c.defaults }) });
       }
       case 'grid.set': case 'car.set': case 'twin.set': { const { op: _o, as: _a, ...fields } = c; return push(c.op, settings.setViewerData(doc, c.op.slice(0, -4) as 'grid' | 'car' | 'twin', fields)); }
+      case 'energy.set': { const { op: _o, as: _a, ...fields } = c; return push(c.op, setEnergy(doc, fields)); }
       case 'house.set': return push(c.op, settings.setHouse(doc, { name: c.name, language: c.language, defaults: c.defaults, corner_boards: c.corner_boards }));
       case 'inspect.ignore': return push(c.op, settings.setIgnore(doc, c.key, c.on));
       case 'ha.relink': {
@@ -831,6 +840,7 @@ class Run {
         const fi = ops.floorIndex(raw(), this.str(c.floor, 'floor'));
         const r = ops.addLamp(doc, fi, { kind: c.kind === undefined && c.mesh === false ? undefined : this.str(c.kind, 'kind'), at: this.optPt(c.at, 'at'), points: lampPoints(c) ?? this.pts(c.points, 'points'), entity: this.optStr(c.entity, 'entity'),
           z: this.optLen(c.z, 'z', true), out: this.optStr(c.out, 'out'), name: this.optStr(c.name, 'name'), watts: this.optLen(c.watts, 'watts'), ...lampExtra(c) });
+        if (c.segments !== undefined) setSegments(doc, r.id, c.segments);
         push(c.op, r);
         return this.bind(c, { kind: 'item', id: r.id });
       }
@@ -841,6 +851,7 @@ class Run {
         }
         const r = ops.setLamp(doc, this.itemOrAlias(c.id), { kind: c.kind === undefined ? undefined : this.str(c.kind, 'kind'), at: this.optPt(c.at, 'at'), points: lampPoints(c) ?? this.pts(c.points, 'points'),
           entity: this.optStr(c.entity, 'entity'), z: this.optNullLen(c.z, 'z', true), out: this.optStr(c.out, 'out'), name: this.optStr(c.name, 'name'), watts: this.optNullLen(c.watts, 'watts'), ...lampExtra(c), dropRefs: this.bool(c.drop_refs, 'drop_refs') });
+        if (c.segments !== undefined) setSegments(doc, r.id, c.segments, this.bool(c.drop_refs, 'drop_refs'));
         push(c.op, r);
         this.rebind(r.from, r.id);
         return this.bind(c, { kind: 'item', id: r.id });
@@ -937,6 +948,13 @@ class Run {
         if ((c.op === 'railing.split' || c.op === 'railing.cut') && r.change.new) shift(r.target!.i, 1);
         push(c.op, r.change);
         return r.target && this.bind(c, r.target);
+      }
+      case 'kitchen.add': case 'kitchen.set': case 'kitchen.move': case 'kitchen.remove': case 'kitchen.style': case 'kitchen.layout': {   // #939
+        const cmd = c.id === undefined ? c : { ...c, id: this.itemId(c.id) };
+        const r = kitchenOps.kitchenCommand(doc, cmd as kitchenOps.KitchenCommand, (v, f, signed) => this.len(v, f, signed));
+        push(c.op, r.change);
+        if (c.op === 'kitchen.remove') { for (const [k, t] of this.aliases) if (t.kind === 'item' && t.id === cmd.id) this.aliases.delete(k); return; }
+        return r.id ? this.bind(c, { kind: 'item', id: r.id }) : undefined;
       }
       case 'planting.add': case 'planting.set': case 'planting.erase': case 'planting.override': case 'planting.delete':
         return push(c.op, plantingOps.plantingCommand(doc, c as plantingOps.PlantingCommand, (v, f, signed) => this.len(v, f, signed)));

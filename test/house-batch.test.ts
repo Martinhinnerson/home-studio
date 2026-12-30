@@ -95,6 +95,7 @@ describe('what changed, as operations', () => {
     ['the garden', (d) => d.set(['site', 'features', 0, 'points'], [[10, 0], [15, 0], [15, 4], [10, 4]]), ['feature.set']],
     ['the site', (d) => d.set(['site', 'geo'], { lat: 10, lon: 20 }), ['site.set']],
     ['the floor height', (d) => d.set([f, 1, 'height'], 2.6), ['floor.set']],
+    ['the home\'s energy (#959)', (d) => d.set(['energy'], { grid: { power: 'sensor.net' }, battery: [{ soc: 'sensor.level' }] }), ['energy.set']],
     ['the name of the house', (d) => d.set(['house'], 'Another name'), ['house.set']],
   ];
   for (const [name, change, ops] of kinds) test(name, () => { expect(whole(change).map((o) => o.op).sort()).toEqual([...ops].sort()); });

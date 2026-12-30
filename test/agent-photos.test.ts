@@ -130,5 +130,5 @@ describe('photos reach the agent', () => {
     expect(line.message.content[0].source).toEqual({ type: 'base64', media_type: 'image/jpeg', data: photo().data });
     expect(line.message.content[1].text).toEndWith('plan it');
     expect(JSON.parse(await readFile(join(folder, 'mcp.json'), 'utf8'))).toEqual(mcpConfig(join(folder, 'house'), undefined, undefined, { ...PHOTO_RULES_ENV }));
-  }, 20_000);
+  }, 120_000);   // a limit for a loaded machine, not for the work (#760, #943)
 });

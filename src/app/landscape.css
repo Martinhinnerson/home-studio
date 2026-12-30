@@ -109,6 +109,7 @@
   #viewport .render-panel { top: 8px; right: 8px; bottom: 8px; left: auto; width: min(290px, 55%); height: auto; }
   #viewport .render-floors { top: 8px; }
   #viewport .render-floors:has(.bgroup) { max-height: calc(100% - 70px); }
+  #viewport .render-stage:not(.walking) .render-canvas .hv-camera { margin: 0 calc(min(290px, 55cqw) + 8px) 0 0; }
   #viewport .render-canvas .hv-season { bottom: 8px; max-width: calc(100% - min(290px, 55%) - 32px); }
   #viewport .render-stage:not(.walking) .render-state { top: auto; bottom: 8px; left: 8px; right: calc(min(290px, 55%) + 16px); transform: none; width: auto; min-width: 0; max-width: none; }
   #viewport .render-stage:not(.walking) .render-canvas .hv-season { bottom: 74px; }

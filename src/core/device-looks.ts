@@ -24,6 +24,8 @@ export interface Look {
   wall?: boolean;
   /** Stands on the furniture under it, when there is some (core/ops/rest.ts); `z` is for where there is none. */
   rest?: boolean;
+  /** The entity keys of the device this look shows the state of (#961): filled in by "Place devices". */
+  keys?: readonly string[];
   /** Catalogue thumbnail id (library/thumbs), when one shows it. */
   thumb?: string;
 }
@@ -90,7 +92,15 @@ const DEFS: Record<string, LookDef> = {
   'device:small-box': device({ type: 'box', size: [0.1, 0.05, 0.1], sized: true, z: 1.4, wall: true }),
   'device:siren': device({ type: 'cylinder', size: [0.12, 0.12, 0.08], sized: true, z: 2.1 }),
   'device:panel': device({ kind: 'meter', type: 'box', model: 'lib:electrical-panel', size: [0.154, 0.608, 0.85], z: 0.8, thumb: 'lib:electrical-panel' }),
-  'device:ev-charger': device({ kind: 'charger', type: 'box', model: 'lib:ev-charger', size: [0.175, 0.28, 0.4], z: 1, thumb: 'lib:ev-charger' }),
+  'device:ev-charger': device({ kind: 'charger', type: 'box', model: 'lib:ev-charger', sized: true, size: [0.175, 0.28, 0.4], z: 1, thumb: 'lib:ev-charger', keys: ['power', 'soc'] }),
+  'device:home-battery': device({ kind: 'battery', type: 'box', model: 'lib:home-battery', sized: true, size: [0.75, 0.15, 1.1], z: 0.3, wall: true, thumb: 'lib:home-battery', keys: ['soc', 'power'] }),
+  'device:inverter': device({ kind: 'inverter', type: 'box', model: 'lib:solar-inverter', sized: true, size: [0.45, 0.18, 0.55], z: 1.1, wall: true, thumb: 'lib:solar-inverter', keys: ['power', 'status'] }),
+  'device:3d-printer': device({ kind: 'running', type: 'box', model: 'lib:printer-3d', sized: true, size: [0.45, 0.4, 0.48], z: 0.74, rest: true, thumb: 'lib:printer-3d', keys: ['progress', 'remaining', 'status'] }),
+  'device:server-rack': device({ kind: 'running', type: 'box', model: 'lib:server-rack', sized: true, size: [0.6, 0.6, 1.2], z: 0, thumb: 'lib:server-rack', keys: ['tags'] }),
+  'device:nas': device({ kind: 'running', type: 'box', model: 'lib:nas', sized: true, size: [0.2, 0.23, 0.18], z: 0.75, rest: true, thumb: 'lib:nas', keys: ['tags'] }),
+  'device:network-switch': device({ kind: 'running', type: 'box', model: 'lib:network-switch', sized: true, size: [0.44, 0.2, 0.044], z: 0.75, rest: true, thumb: 'lib:network-switch', keys: ['tags'] }),
+  'device:ups': device({ kind: 'battery', type: 'box', model: 'lib:ups', sized: true, size: [0.15, 0.38, 0.22], z: 0, thumb: 'lib:ups', keys: ['soc', 'status', 'tags'] }),
+  'device:power-meter': device({ kind: 'meter', type: 'box', model: 'lib:electricity-meter', sized: true, size: [0.18, 0.09, 0.27], z: 1.3, wall: true, thumb: 'lib:electricity-meter', keys: ['power'] }),
   'device:car': device({ kind: 'car', type: 'car', model: 'lib:car-electric', size: [2.2, 4.715, 1.55], z: 0, thumb: 'lib:car-electric' }),
   'device:mower': device({ kind: 'mower', type: 'box', model: 'lib:robot-mower', size: [0.61, 0.66, 0.26], z: 0, thumb: 'lib:robot-mower' }),
   'device:mower-dock': device({ kind: 'mower', type: 'box', model: 'lib:robot-mower-dock', size: [0.7, 0.6, 0.35], z: 0, thumb: 'lib:robot-mower-dock' }),
@@ -109,6 +119,8 @@ export interface LookQuestion {
   entity: string;
   entityName?: string;
   deviceClass?: string;
+  /** A look the entities themselves speak for (a home battery by its capacity): it comes first. */
+  hint?: string;
 }
 
 /** Lower case words without diacritics (an entity id has `golvlampa` for "Golvlampa" but `vagglampa` for "Vägglampa"). */
@@ -181,9 +193,21 @@ const RUNNING_RULES: Rule[] = [
 const METER_RULES: Rule[] = [
   r(`ev|charger|wallbox|laddbox(?:en)?|laddare[n]?`, 'device:ev-charger'),
   r(`car|bil(?:en)?`, 'device:car'),
-  r(`electrical panel|fuse ?box|elcentral(?:en)?|elmatare[n]?|meter`, 'device:panel'),
+  r(`home ?batter\w*|powerwall|\w*batteri(?:et|er|erna)?|batter(?:y|ies)`, 'device:home-battery'),
+  r(`\w*inverter[sn]?|\w*vaxelriktar\w*`, 'device:inverter'),
+  r(`electrical panel|fuse ?box|elcentral(?:en)?`, 'device:panel'),
+  r(`\w*elmatare[n]?|p1|meter`, 'device:power-meter', 'device:panel'),
   r(`siren(?:en)?`, 'device:siren'),
   r(`thermostat|termostat(?:en)?`, 'device:thermostat'),
+];
+
+/** The things of a home lab (#971), by the words their integrations use; asked for appliances and for plain devices. */
+const TECH_RULES: Rule[] = [
+  r(`3d ?printers?|\\w*printer[n]?|\\w*skrivare[n]?|octoprint|bambu|prusa`, 'device:3d-printer'),
+  r(`ups(?:en)?|avbrottsfri\\w*`, 'device:ups'),
+  r(`nas(?:en)?`, 'device:nas'),
+  r(`network switch|natverksswitch(?:en)?|poe switch|ethernet switch`, 'device:network-switch'),
+  r(`rack(?:et)?|server ?rack|serverskap(?:et)?|server(?:n)?`, 'device:server-rack'),
 ];
 
 const matching = (rules: Rule[], text: string) => rules.filter(([p]) => p.test(text)).flatMap(([, ids]) => ids);
@@ -220,14 +244,14 @@ export function suggestLooks(q: LookQuestion): Look[] {
     case 'running': {
       const byDomain = domain === 'vacuum' ? ['device:vacuum'] : domain === 'fan' ? ['device:fan', 'device:ceiling-fan'] : domain === 'humidifier' ? ['device:dehumidifier'] : [];
       const lit = domain === 'switch' && LIGHTS.test(text) ? [...matching(LAMP_RULES, text), 'lamp:floor', 'lamp:table', 'lamp:ceiling'] : [];
-      const named = matching(RUNNING_RULES, text);
+      const named = matching([...TECH_RULES, ...RUNNING_RULES], text);
       // a fan's or a vacuum's words refine its domain (a ceiling fan), a switch's say what is on it
-      ids = [...lit, ...named.filter((id) => !byDomain.length || byDomain.includes(id)), ...byDomain, ...(byDomain.length ? [] : named), 'device:plug', 'device:washer', 'device:fan'];
+      ids = [...(q.hint ? [q.hint] : []), ...lit, ...named.filter((id) => !byDomain.length || byDomain.includes(id)), ...byDomain, ...(byDomain.length ? [] : named), 'device:plug', 'device:washer', 'device:fan'];
       break;
     }
     case 'meter': {
       const byDomain = domain === 'siren' ? ['device:siren'] : [];
-      ids = [...byDomain, ...matching(METER_RULES, text), 'device:small-box', 'device:panel', 'device:siren'];
+      ids = [...(q.hint ? [q.hint] : []), ...byDomain, ...matching([...TECH_RULES, ...METER_RULES], text), 'device:small-box', 'device:panel', 'device:siren'];
       break;
     }
     case 'mower': ids = [...matching([r(`dock|station(?:en)?|laddstation(?:en)?`, 'device:mower-dock')], text), 'device:mower', 'device:mower-dock']; break;
@@ -235,4 +259,21 @@ export function suggestLooks(q: LookQuestion): Look[] {
     default: return [];
   }
   return [...new Set(ids)].slice(0, 6).map((id) => LOOKS[id]!);
+}
+
+const techLook = (model: unknown): Look | undefined => (typeof model === 'string' ? Object.values(LOOKS).find((l) => l.keys && l.model === model) : undefined);
+/** What a linked piece drawn as this model is, for the technical things (#981): a home battery's is 'battery'. */
+export const pieceKind = (model: unknown): string | undefined => techLook(model)?.kind;
+
+/** The kinds that show entity keys whatever they are drawn as. */
+const KIND_KEYS: Record<string, readonly string[]> = { battery: ['soc', 'power'], charger: ['power', 'soc'], inverter: ['power', 'status'] };
+const TECH_KEYS = ['soc', 'power', 'progress', 'remaining', 'status'];
+
+/** The entity fields Properties shows for a placed thing (#981), and whether it takes readings (`tags`). Nothing for
+ *  a thing that is no technical one and has no readings. A look's keys go before its kind's: a UPS has no power
+ *  field of its own, its draw is not the battery's charging. */
+export function techFields(thing: { model?: unknown; kind?: unknown; tags?: unknown; [k: string]: unknown }): { keys: string[]; tags: boolean } {
+  const own = techLook(thing.model)?.keys ?? (Object.hasOwn(KIND_KEYS, String(thing.kind)) ? KIND_KEYS[String(thing.kind)] : undefined);
+  if (!own && !Array.isArray(thing.tags)) return { keys: [], tags: false };
+  return { keys: TECH_KEYS.filter((k) => own?.includes(k) || thing[k] !== undefined), tags: true };
 }

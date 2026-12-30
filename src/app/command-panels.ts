@@ -3,6 +3,7 @@
 // and presses or focuses the control that is there; nothing is done a second way. Names to search by: command-list.ts.
 import type { AddCommand, CommandDeps } from './command-list.ts';
 import { startLineUp } from './align-map.ts';
+import { followedRobots, startAlignRobot } from './align-robot-open.ts';
 import { openFind } from './find.ts';
 import { studiesOf } from './studies.ts';
 import { onlyView } from './view-compare.ts';
@@ -148,6 +149,8 @@ export function panelCommands(deps: CommandDeps, add: AddCommand): void {
   add('map', t('View'), t('Map and neighbours'), () => { openShow(); return reveal(() => one('#around-menu'), 'input:not(:disabled), button'); }, { needs: ed.vp.mode === 'plan' && !ed.vp.site ? three : {} });
 
   add('line-up', t('House'), t('Line up with the map'), () => startLineUp(ed), { reason: noHouse });      // it goes where it needs to, or to Place on the map first (#763)
+
+  add('align-robot', t('House'), t('Line up the robot\'s map'), () => startAlignRobot(ed), { words: t('mower vacuum robot map calibrate dock'), reason: noHouse || (followedRobots(ed).length ? '' : t('No mower or vacuum in this house says where it is yet.')) });   // #953
 
   // --- Saved views ---
   const film = (sel: string, press: boolean) => () => {

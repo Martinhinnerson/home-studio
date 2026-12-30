@@ -9,7 +9,9 @@ import type { ModelMeta } from './types.ts';
 export { bend, tube, Mesh };
 export type { V2, V3, Material };
 
-type Role = 'frame' | 'frame_dark' | 'fabric' | 'fabric_dark' | 'soft' | 'metal' | 'soft_metal' | 'dark' | 'glass' | 'plant' | 'lamp';
+type Role = 'frame' | 'frame_dark' | 'fabric' | 'fabric_dark' | 'soft' | 'metal' | 'soft_metal' | 'dark' | 'glass' | 'plant' | 'lamp' | 'gauge' | 'bed';
+/** Parts the viewer finds by their material's name: a lamp's glow, a charge bar or status light, a printer's bed. */
+const NAMED: Partial<Record<Role, string>> = { lamp: 'Glow', gauge: 'Gauge', bed: 'Bed' };
 export type Paint = Record<Role, Material>;
 /** What a piece says of itself. `paint`: a material id or #rrggbb for each role it uses; the first is what `material`
  *  paints. The rest is as in ModelMeta. */
@@ -20,6 +22,10 @@ export interface PieceSays {
   mirror?: 'diagonal';
   /** a lamp keeps its own colours, so that its shade can glow */
   lamp?: boolean;
+  /** keeps its own colours and material names, for the parts the viewer finds by name (`gauge`, `bed`) */
+  keep?: boolean;
+  /** where its light is, when that is not the middle of its box at three quarters of its height (ModelMeta.light) */
+  light?: [number, number, number][];
 }
 
 const colours = new Materials({});
@@ -30,7 +36,7 @@ export function piece<D extends Record<string, unknown> = Record<string, never>>
   const roles = Object.keys(says.paint) as Role[], main = roles[0]!;
   const p = {} as Paint, materials: ModelMeta['materials'] = {};
   for (const r of roles) {
-    const from = says.paint[r]!, look = colours.get(from), name = r === 'lamp' ? 'Glow' : r;
+    const from = says.paint[r]!, look = colours.get(from), name = NAMED[r] ?? r;
     p[r] = { key: r, name, color: look.color, rough: look.rough, metal: look.metal, alpha: 1, extras: {} };
     materials[name] = { color: look.color, rough: look.rough, ...(look.metal ? { metal: look.metal } : {}), role: r };
   }
@@ -43,7 +49,7 @@ export function piece<D extends Record<string, unknown> = Record<string, never>>
     id: says.id, name: says.name, category: says.category, facing: 'n', copy_of: '', measured: false,
     source: 'drawn for home-studio from usual sizes; no particular product', author: 'home-studio', materials,
     default_materials: Object.fromEntries(roles.map((r) => [r, says.paint[r]!])),
-    sv: says.sv, words: says.words, type: says.type, z: says.z, plan: says.plan, mirror: says.mirror, main, ...(says.lamp ? { keep_materials: true } : {}),
+    sv: says.sv, words: says.words, type: says.type, z: says.z, plan: says.plan, mirror: says.mirror, main, ...(says.lamp || says.keep ? { keep_materials: true } : {}), ...(says.light ? { light: says.light } : {}),
   };
   const build = (over: Partial<D> = {}): Mesh => {
     const m = new Mesh();

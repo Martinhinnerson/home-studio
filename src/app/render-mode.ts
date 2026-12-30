@@ -8,10 +8,13 @@
 // Leaving disposes the viewer and the worker; the editor (selection, floor, camera, dirty state,
 // undo history) was never touched, and Render writes nothing to the house file, history or autosave.
 
+import { followProblem, robotsOf } from '../core/robot-house.ts';
+import { robotReads, type ReadRequest } from '../core/response-services.ts';
 import { openHouseSettings } from './house-settings-ways.ts';
 import { floorGroups } from './building-floors.ts';
 import { buildingName } from './building-view.ts';
-import type { Editor } from './editor.ts';
+import { automationStart } from './automation-from.ts';
+import type { Editor, Selection } from './editor.ts';
 import type { ReadFile } from '../io/contracts.ts';
 import type { CameraState, HouseViewer, LensChoice, TwinLayer, ViewerError, ViewerModule, WallChoice } from '../viewer/contract.ts';
 import { buildId } from '../export/twin.ts';
@@ -20,7 +23,12 @@ import { PairBuilder, withLibrary, type Pair } from './render-build.ts';
 import { SimulatedStates } from './render-sim.ts';
 import { simAdapter, simSelect } from './render-sim-tap.ts';
 import { withSimThings } from './sim-things.ts';
+import { SimRobots } from './sim-robots.ts';
 import { isSimId } from '../core/sim-ids.ts';
+import { EnergyFeed, showsEnergy } from './render-energy.ts';
+import { simEnergy, simPrices } from './sim-energy.ts';
+import { meshView, networkOf, onMesh } from './mesh-data.ts';
+import { ageText, meshLegend } from './study-mesh.ts';
 import { simPanel, syncBoxes } from './render-panel.ts';
 import { AutomationTry } from './render-automation.ts';
 import { sunPlace, sunSection, type SunSection } from './render-sun.ts';
@@ -29,19 +37,21 @@ import { viewerModule, viewerKind } from './render-viewer.ts';
 import { GRAPHICS, graphicsFrom, graphicsOptions, levelInUse, loweredBecause, type Graphics } from './render-graphics.ts';
 import { WalkMode } from './walk-mode.ts';
 import type { WalkAt } from '../viewer/walk.ts';
-import { LiveSession, haAvailability, houseKey, panelBackend, type HaAvailability } from './render-live.ts';
+import { solarLine } from './solar-live.ts';
+import { haAvailability, type HaAvailability } from './ha-availability.ts';
+import { LiveSession, houseKey, panelBackend } from './render-live.ts';
 import { inPanel } from '../ha/panel-channel.ts';
 import { houseEntities } from './ha-live.ts';
 import { initialState } from './live-state.ts';
 import { StatusElement } from './render-state.ts';
-import { sunPosition } from '../core/solar.ts';
+import { sunPosition, zonedTime } from '../core/solar.ts';
 import { neighbours } from '../build.ts';
 import { aroundDistance, contextReach } from '../viewer/around.ts';
 import { distanceRow } from './around-distance.ts';
 import { neighbourFileVersion } from './neighbour-file.ts';
 import { onWithinMode, withinMode } from './within-mode.ts';
 import { mapCredit, surroundingsKey, surroundingsOptions, surroundingsSection } from './render-map.ts';
-import { msg, t } from './i18n.ts';
+import { msg, t, tn } from './i18n.ts';
 import { rendered } from './render-shown.ts';
 import { alternativeChoices, chooseShownControls, showAlternativeFile } from './alternatives-panel.ts';
 import type { House } from '../core/spec.ts';
@@ -128,6 +138,20 @@ export class RenderMode {
   private fromEditor = false;
   /** The twin layers on (#242); kept across rebuilds while Render is open. */
   layers: TwinLayer[] = ['lighting'];
+  /** The home's energy (#960): made for the viewer while its layer is on. */
+  readonly energy = new EnergyFeed(() => {
+    const ed = this.host.ed, live = this.source === 'live' ? this.live : null, sim = this.sim, at = live?.history?.position;
+    const base = { raw: ed.raw, viewer: this.shown ? this.viewer : null };
+    if (live) return { ...base, states: live.viewStates, kind: at != null ? 'history' as const : 'live' as const, house: inPanel() ? null : this.houseKey(), now: at ?? Date.now(), timeZone: live.zone };
+    const timeZone = sim?.place.timeZone;
+    return { ...base, states: sim, kind: 'simulated' as const, house: null, now: sim?.now().getTime() ?? Date.now(), timeZone,
+      prices: sim ? simPrices(zonedTime(sim.settings.date, 0, timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone)) : null };
+  }, () => this.active && this.layers.includes('energy'), () => this.drawEnergy());
+
+  /** Mowers and vacuums as they drive (#949): their layer is there only for a house that has one, and on until it is
+   *  switched off. The made-up ones of Simulated. */
+  private robotsOn = true;
+  robots: SimRobots | null = null;
   /** The simulated season (#455); kept across rebuilds while Render is open. */
   season: SeasonChoice = 'off';
   private seasonUi: SeasonSection | null = null;
@@ -137,43 +161,51 @@ export class RenderMode {
   private automationHouse = '';
 
   constructor(private host: RenderHost) {
+    onMesh(() => { if (this.active && this.viewer) this.drawNetwork(); });
     onWithinMode(() => this.viewer?.setBuilding?.(withinMode()));       // the building round the home, at once (#917)
-    // a change to the draft while Render is shown (an autosave restore, a script): build again
-    host.ed.on((what) => {
-      // another alternative shown, or back to the house (#820): build what is shown now
-      if (what === 'status' && this.active && this.drawnAlt !== host.ed.alternative) { this.drawAlternative(); void this.rebuild(); return; }
-      if (what !== 'doc' || !this.active) return;
-      // another house opened: Live (its stream and any control) ends; the person chooses Live again
-      if (this.live && this.houseKey() !== this.liveHouse) {
-        this.setSource('simulated', t('Another house was opened, so Home Assistant states were closed and control turned off.'));
-        if (inPanel()) this.setSource('live');             // the real states of the house now open (#840); control stays off
-      }
-      else {
-        // the same name, but the draft was replaced by another load: control ends
-        if (this.live && host.ed.source !== this.liveSource) { this.liveSource = host.ed.source; this.live.interrupt(t('Control turned off: the house was loaded again.')); }
-        this.live?.rescope(this.entities());
-      }
-      void this.rebuild();
-    });
-    // While Render is shown the editor's keys do nothing; Escape leaves. Keys typed into the Render
-    // panel stay there (the stage stops them before the editor's window listener sees them).
-    window.addEventListener('keydown', (e) => {
-      if (!this.active) return;
-      if (e.key === 'Escape') {
-        e.preventDefault(); e.stopImmediatePropagation();
-        const dlg = this.stage?.querySelector<HTMLDialogElement>('dialog[open]') ?? document.querySelector<HTMLDialogElement>('dialog[data-ask-dialog][open]');
-        if (dlg) dlg.close();                                  // Escape closes the dialog, then the inspector, the walk, then Render
-        else if (!this.live?.closeInspect() && !this.automation?.stopPointing()) { if (this.walking.active || (this.wanted && this.fromEditor)) this.leaveWalk(); else this.leave(); }
-        return;
-      }
-      if (this.walking.key(e)) return;
-      if (!this.walking.active && this.host.view.key(e)) { e.preventDefault(); e.stopImmediatePropagation(); return; }
-      const t = e.target as HTMLElement | null;
-      if (t && this.stage?.contains(t)) return;
-      const typing = t?.closest?.('input, select, textarea');
-      if (typing && !(e.ctrlKey || e.metaKey)) return;
-      e.stopImmediatePropagation();
-    }, true);
+    document.addEventListener('visibilitychange', () => this.live?.rescope(undefined, this.reads()));      // a page nobody sees asks nothing
+  }
+
+  // render-open.ts hears the house and the keys, and passes both on
+  // a change to the draft while Render is shown (an autosave restore, a script): build again
+  edited(what: 'doc' | 'selection' | 'model' | 'status'): void {
+    // another alternative shown, or back to the house (#820): build what is shown now
+    if (what === 'status' && this.active && this.drawnAlt !== this.host.ed.alternative) { this.drawAlternative(); void this.rebuild(); return; }
+    if (what !== 'doc' || !this.active) return;
+    // another house opened: Live (its stream and any control) ends; the person chooses Live again
+    if (this.live && this.houseKey() !== this.liveHouse) {
+      this.setSource('simulated', t('Another house was opened, so Home Assistant states were closed and control turned off.'));
+      if (inPanel()) this.setSource('live');             // the real states of the house now open (#840); control stays off
+    }
+    else {
+      // the same name, but the draft was replaced by another load: control ends
+      if (this.live && this.host.ed.source !== this.liveSource) { this.liveSource = this.host.ed.source; this.live.interrupt(t('Control turned off: the house was loaded again.')); }
+      this.live?.rescope(this.entities(), this.reads());
+    }
+    this.energy.update();
+    void this.rebuild();
+  }
+
+  // While Render is shown the editor's keys do nothing; Escape leaves. Keys typed into the Render
+  // panel stay there (the stage stops them before the editor's window listener sees them).
+  key(e: KeyboardEvent): void {
+    if (!this.active) return;
+    if (e.key === 'Escape') {
+      e.preventDefault(); e.stopImmediatePropagation();
+      const dlg = this.stage?.querySelector<HTMLDialogElement>('dialog[open]') ?? document.querySelector<HTMLDialogElement>('dialog[data-ask-dialog][open]');
+      const camera = this.stage?.querySelector<HTMLElement>('.hv-camera .close');
+      if (dlg) dlg.close();                                  // Escape closes the dialog, then a camera's box (#969), the inspector, the walk, then Render
+      else if (camera) camera.click();
+      else if (!this.live?.closeInspect() && !this.automation?.stopPointing()) { if (this.walking.active || (this.wanted && this.fromEditor)) this.leaveWalk(); else this.leave(); }
+      return;
+    }
+    if (this.walking.key(e)) return;
+    if (!this.walking.active && this.host.view.key(e)) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+    const t = e.target as HTMLElement | null;
+    if (t && this.stage?.contains(t)) return;
+    const typing = t?.closest?.('input, select, textarea');
+    if (typing && !(e.ctrlKey || e.metaKey)) return;
+    e.stopImmediatePropagation();
   }
 
   get builds(): number { return this.builder?.started ?? 0; }
@@ -209,6 +241,11 @@ export class RenderMode {
     this.setSource('simulated');
     this.wantedAutomation = { id };
     this.startAutomation();
+  }
+  /** The same from what is selected in the editor, or why that cannot be. */
+  automateFrom(s: Selection | null): void {
+    const got = automationStart(this.host.ed, s);
+    if (typeof got === 'string') this.automate(got); else this.host.ed.toast(got.why);
   }
   private wantedAutomation: { id: string | null } | null = null;
   private startAutomation(): void {
@@ -324,10 +361,12 @@ export class RenderMode {
     this.session++;
     this.drawnAlt = undefined;
     this.walking.leave();
+    this.robotsOn = true;
     this.wanted = null;
     this.wantedAutomation = null;
     this.fromEditor = false;
     this.closeLive();
+    this.energy.stop(); this.energy.reset();
     this.source = 'simulated';
     this.viewer?.dispose();
     this.viewer = null;
@@ -335,6 +374,8 @@ export class RenderMode {
     cancelAnimationFrame(this.seasonFrame);
     this.automation?.left();                             // the draft stays for the next time
     this.simEl = null;
+    this.robots?.stop();
+    this.robots = null;
     this.builder?.dispose();
     this.builder = null;
     if (this.url) URL.revokeObjectURL(this.url);
@@ -391,6 +432,8 @@ export class RenderMode {
         h('label', { class: 'r' }, t('Graphics'), graphics),
         h('p', { class: 'render-quality muted', role: 'status', hidden: '' }, ''),
         this.layerButtons(),
+        h('div', { class: 'render-energy', role: 'group', 'aria-label': t('The home\'s energy now'), hidden: '' }, h('div', { class: 'energy-list' }), h('p', { class: 'muted', hidden: '' })),
+        h('div', { class: 'render-network', hidden: '' }),
         h('div', { class: 'render-surroundings' }),
         h('div', { class: 'render-controls' })),
       h('div', { class: 'render-msg', role: 'status' }, t('Building the draft…')));
@@ -438,7 +481,10 @@ export class RenderMode {
     const names: [TwinLayer, string, string][] = [['lighting', t('Lighting'), t('Lamps glow as their states say')],
       ['temperature', t('Temperature'), t('Each room\'s own sensor, with unit and time; rooms without one show nothing')],
       ['availability', t('Availability'), t('Marks devices that are unavailable, unknown or stale')],
-      ['problems', t('Problems'), t('Marks devices with a problem and groups those with one shared cause')]];
+      ['problems', t('Problems'), t('Marks devices with a problem and groups those with one shared cause')],
+      ['energy', t('Energy'), t('Where the electricity goes now: solar panels, battery, the grid and what uses it')],
+      ['robots', t('Robots'), t('Where mowers and vacuums are, where they have driven and where they will drive')],
+      ['network', t('Zigbee links|layer'), t('Which device talks through which, from the radio map brought in under Studies')]];
     const box = h('div', { class: 'seg render-layers', role: 'group', 'aria-label': t('Layers') },
       ...names.map(([id, text, title]) => {
         const b = h('button', { type: 'button', 'data-layer': id, title, 'aria-pressed': String(this.layers.includes(id)), class: this.layers.includes(id) ? 'on' : '' }, text);
@@ -450,17 +496,55 @@ export class RenderMode {
 
   /** Switch Render's twin layers (and the viewer's). */
   setLayers(layers: TwinLayer[]): void {
+    if (this.hasRobots) { this.robotsOn = layers.includes('robots'); this.live?.rescope(undefined, this.reads()); }
     this.viewer?.setLayers?.(layers);
     this.layers = this.viewer?.getLayers?.() ?? layers;
     this.drawLayers();
+    this.energy.update();
+  }
+
+  /** The energy layer's list, or what is missing for it. */
+  private drawEnergy(): void {
+    if (!this.stage) return;
+    const box = this.q('.render-energy'), on = this.layers.includes('energy'), p = box.querySelector('p')!;
+    box.hidden = !on;
+    const none = on && !this.energy.picture && !this.host.ed.raw?.grid;
+    p.hidden = !none;
+    p.textContent = none ? t('No energy sensors are known. Choose them in Home Assistant under Settings ▸ Dashboards ▸ Energy.') : '';
+  }
+
+  private get hasRobots(): boolean { return !!(this.twin?.robots as unknown[] | undefined)?.length || !!this.robots?.rounds.length; }
+
+  /** The robots' layer comes and goes with the robots: what the viewer lists is what is on. */
+  private syncLayers(): void {
+    const now = this.viewer?.getLayers?.();
+    if (now && now.join() !== this.layers.join()) this.layers = now;
+    this.drawLayers();
+  }
+
+  /** The radio map of the house (#968), drawn by the viewer's network layer. */
+  private hasNetwork = false;
+  private drawNetwork(): void {
+    const view = this.drawn ? meshView(this.host.ed, this.drawn) : null, map = view && networkOf(view);
+    this.hasNetwork = !!map;
+    this.viewer?.setNetwork?.(map);
+    this.drawLayers();
+    const box = this.q('.render-network');
+    box.replaceChildren(...(map ? [meshLegend(), h('p', { class: 'muted' }, [ageText(view!.map), ...(view!.where.unplaced.length ? [tn(view!.where.unplaced.length, '{n} device is not placed', '{n} devices are not placed')] : [])].join(' · '))] : []));
   }
 
   private drawLayers(): void {
+    const robots = this.stage?.querySelector<HTMLElement>('.render-layers [data-layer=robots]');
+    if (robots) robots.hidden = !this.hasRobots;
+    const network = this.stage?.querySelector<HTMLElement>('.render-layers [data-layer=network]');
+    if (network) { network.hidden = !this.hasNetwork; this.q('.render-network').hidden = !this.hasNetwork || !this.layers.includes('network'); }
     for (const b of this.stage?.querySelectorAll<HTMLButtonElement>('.render-layers button') ?? []) {
       const on = this.layers.includes(b.dataset.layer as TwinLayer);
+      if (b.dataset.layer === 'energy') b.hidden = !on && this.source !== 'live' && !showsEnergy(this.host.ed.raw);
       b.classList.toggle('on', on);
       b.setAttribute('aria-pressed', String(on));
     }
+    this.drawEnergy();
   }
 
   /** The picture quality really drawn (the viewer may lower it), under the Graphics menu. */
@@ -581,8 +665,12 @@ export class RenderMode {
       for (const [id, s] of Object.entries(before)) if (sim.state(id) && !id.startsWith('sun.') && !id.startsWith('weather.')) sim.set(id, s.state, s.attributes);
     }
     this.sim = sim;
+    simEnergy(sim, this.host.ed.raw);
+    sim.onSky = () => void simEnergy(sim, this.host.ed.raw);
     this.simEl = null;
     this.twin = pair.twin;
+    this.robots?.stop();
+    this.robots = new SimRobots(this.drawn, () => sim.now(), (tracks) => { if (this.source === 'simulated') { this.viewer?.setRobotTracks?.(tracks); this.syncLayers(); } }, this.robots);
     const live = this.source === 'live' ? this.live : null;
     const canvas = this.q('.render-canvas');
     canvas.replaceChildren();
@@ -592,18 +680,21 @@ export class RenderMode {
       ...look, features: { ...look.features, ...(around.neighbours === false && { neighbours: false }), ...(around.decorations && { decorations: around.decorations }), building: withinMode() }, map: around.map, ...(around.around !== undefined && { around: around.around }),
       model: { glbUrl: this.url, twin: pair.twin, buildId: expect },
       states: live ? live.viewStates : sim, actions: live ? (live.controlOn ? live.adapter : undefined) : this.simActions,
-      strict: true, place, now: () => (this.source === 'live' ? new Date() : sim.now()), layers: this.layers,
-      problemsBox: this.q('.render-problems'),
+      pictures: { still: async (id, signal) => this.live?.still(id, signal) ?? null },
+      strict: true, place, now: () => (this.source === 'live' ? new Date() : sim.now()), layers: [...this.layers.filter((l) => l !== 'robots'), ...(this.robotsOn ? ['robots' as const] : [])],
+      problemsBox: this.q('.render-problems'), energyBox: this.q('.energy-list'), ...(this.energy.picture ? { energy: this.energy.picture } : {}),
       walls: this.host.view.walls(), lens: this.host.view.lens(),
       camera: this.camera ? { ...this.camera, floor: this.floor } : this.floor !== 'all' ? { floor: this.floor } : undefined,
     });
     this.viewer = v;
     this.mounts++;
-    v.on('layers', (e) => { if (this.viewer === v) { this.layers = e.layers; this.drawLayers(); } });
+    this.drawNetwork();
+    v.on('layers', (e) => { if (this.viewer === v) { this.layers = e.layers; this.drawLayers(); this.energy.update(); } });
     v.on('select', (e) => { if (this.viewer === v) this.tapped(v, e); });
     // walking, "use" on a TV asks for its details: simulated, it switches it (#836)
     v.on('request', (r) => { if (this.viewer === v && r.type === 'more-info' && this.walking.active) this.tapped(v, { entityId: r.entityId, elementId: null }); });
     v.on('profile', () => { if (this.viewer === v) this.drawQuality(); });
+    if (!live) this.robots.start();
     live?.attach(v);
     try {
       await v.ready;
@@ -620,12 +711,16 @@ export class RenderMode {
     this.shownView = view;
     this.shownPair = pair;
     this.message(null);
+    this.syncLayers();
     this.applySeason();
+    this.drawLayers();
+    this.energy.update();
     const alt = rendered(this.host.ed)?.alternative;
     this.buildInfo = (alt ? t('Alternative “{name}”, build {expect} · {ms} ms', { name: alt, expect, ms: Math.round(pair.ms) }) : t('Draft build {expect} · {ms} ms', { expect, ms: Math.round(pair.ms) })) + (this.kind === 'stub' ? t(' · preview renderer') : '');
     this.drawQuality();
     this.drawSource();
     this.drawSurroundings();
+    this.floor = v.getCamera().floor;                    // where the viewer starts by itself, its lowest floor, is its own to say (#982)
     this.floors(pair.twin.floors as Record<string, { name?: string }>, v);
     this.drawWalk();
     this.startWalk();
@@ -649,6 +744,17 @@ export class RenderMode {
 
   /** The house name the dev server knows the draft by. */
   houseKey(): string { return houseKey(this.host.ed.source?.label, this.host.ed.source?.name); }
+  /** What the robots on screen may be asked (#952, #955): only while their layer is on and the page is in sight, and only
+   *  those that can then be shown: a vacuum whose map is not lined up is left in peace. */
+  private reads(): ReadRequest[] {
+    const { house, raw } = this.host.ed;
+    if (!this.robotsOn || document.hidden || !house) return [];
+    try {
+      const seen = new Set(robotsOf(house).filter((r) => !followProblem(house, r)).map((r) => r.track.entity ?? r.entity));
+      return robotReads(raw).filter((r) => seen.has(r.entity));
+    } catch { return []; }
+  }
+
   private entities(): string[] { try { return houseEntities(this.host.ed.raw); } catch { return []; } }
 
   /** Is Live available (a configured connection on the dev server)? Never contacts Home Assistant itself. */
@@ -687,23 +793,29 @@ export class RenderMode {
         covers: () => (Array.isArray(this.twin?.devices) ? this.twin!.devices as { entity?: string; kind?: string }[] : []).filter((d) => d.kind === 'covering').flatMap((d) => (d.entity ? [d.entity] : [])),
         others: () => (Array.isArray(this.twin?.devices) ? this.twin!.devices as { entity?: string }[] : []).flatMap((d) => (d.entity && !isSimId(d.entity) ? [d.entity] : [])),
         lamps: () => {
-          const ls = Array.isArray(this.twin?.lamps) ? this.twin!.lamps as { entity?: string }[] : [];
-          return [...new Set(ls.map((l) => l.entity).filter((x): x is string => !!x && !isSimId(x)))].map((entity) => ({ entity, label: entity }));
+          const ls = Array.isArray(this.twin?.lamps) ? this.twin!.lamps as { entity?: string; main?: string }[] : [];
+          return [...new Set(ls.flatMap((l) => [l.main, l.entity]).filter((x): x is string => !!x && !isSimId(x)))].map((entity) => ({ entity, label: entity }));
         },
         controlChanged: (on) => { if (this.viewer && this.live) this.viewer.setActions(on ? this.live.adapter : null); },
         changed: () => this.drawStatus(),
-        sourceChanged: () => { if (this.live) this.viewer?.setStates(this.live.viewStates); },
-        instanceChanged: (url) => { this.ha = { ok: true, url }; this.drawSource(); },
+        also: () => this.energy.entities,
+        sourceChanged: () => { if (this.live) this.viewer?.setStates(this.live.viewStates); this.energy.update(); },
+        instanceChanged: (url) => { this.ha = { ok: true, url }; this.energy.reset(); this.drawSource(); },
+        solarAt: (states, ms) => solarLine(this.drawn, this.host.ed.source, states, ms),
         sunAt: (ms) => {
           const place = sunPlace(this.drawn?.site), sun = sunPosition(new Date(ms), place.latitude, place.longitude), iso = new Date(ms).toISOString();
           return { entity_id: 'sun.sun', state: sun.elevation > 0 ? 'above_horizon' : 'below_horizon',
             attributes: { elevation: sun.elevation, azimuth: sun.azimuth, rising: sun.azimuth < 180 }, last_changed: iso, last_updated: iso };
         },
-      }, inPanel() ? panelBackend(() => this.host.ed.raw) : undefined);     // inside Home Assistant's panel (#658)
+      }, inPanel() ? panelBackend(() => this.host.ed.raw) : undefined, this.reads());     // inside Home Assistant's panel (#658)
       if (this.viewer) this.live.attach(this.viewer);
     }
     this.viewer?.setStates(this.live ? this.live.viewStates : this.sim);
     this.viewer?.setActions(this.live ? null : this.simActions);
+    if (this.live) { this.robots?.stop(); this.viewer?.setRobotTracks?.(null); } else this.robots?.start();
+    this.energy.reset();
+    this.drawLayers();
+    this.energy.update();
     this.applySeason();                                  // a season is simulated only: Live shows the real states
     this.drawSource(notice);
   }
@@ -789,7 +901,9 @@ export class RenderMode {
     });
     // an automation draft is of the house's own things, and kept beside the house: not tried on an alternative (#820)
     const auto = this.host.ed.alternative ? h('p', { class: 'muted render-alt-auto' }, t('Automation drafts are tried on the house itself. Go back to the house to try one.')) : this.automation.el;
-    return simPanel(sim, this.sun.el, this.seasonUi.el, auto);
+    const panel = simPanel(sim, this.sun.el, this.seasonUi.el, auto);
+    if (this.robots?.el) panel.querySelector('.render-states')!.append(this.robots.el);
+    return panel;
   }
 
   private floors(floors: Record<string, { name?: string }>, v: HouseViewer): void {

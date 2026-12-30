@@ -1,9 +1,7 @@
 // Walk in Render (#586): the bar (room, keys, Leave), the touch pad and the keys around the viewer's game mode
 // (src/viewer/walk.ts). Render owns it: it starts and leaves it, and hands it the keys.
 
-import { toSite } from '../core/frame.ts';
 import { startWalk, stopWalk, walkPlace, type WalkAt } from '../viewer/walk.ts';
-import type { Editor } from './editor.ts';
 import { msg, t } from './i18n.ts';
 import { h } from './panel.ts';
 
@@ -11,18 +9,6 @@ import { h } from './panel.ts';
 msg('Open {name}'); msg('Close {name}'); msg('Turn on {name}'); msg('Turn off {name}'); msg('Show {name}');
 
 const hasTouch = () => matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
-
-/** Where the editor's 3D view looks from: the floor shown, the spot in the middle and the way the camera looks. */
-export function editorPlace(ed: Editor): WalkAt | undefined {
-  const vp = ed.vp, placed = vp.placedAs;
-  // world x, z = house x, -y; while a building with a place of its own is open these are its own metres (#603)
-  const site = (x: number, z: number): [number, number] => (placed ? toSite(placed, [x, -z]) as [number, number] : [x, -z]);
-  const target = vp.controls.target, from = vp.camera.position;
-  const [x, y] = site(target.x, target.z), [cx, cy] = site(from.x, from.z);
-  const turned = vp.mode !== 'plan' && Math.hypot(x - cx, y - cy) > 0.3;
-  return { floor: vp.site ? undefined : ed.house?.floors[vp.floor]?.id, x, y,
-    heading: turned ? ((Math.atan2(x - cx, y - cy) * 180) / Math.PI + 360) % 360 : undefined };
-}
 
 export class WalkMode {
   private core: any = null;

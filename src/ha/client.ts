@@ -2,9 +2,13 @@
 // device and entity registries, and follows state_changed: `send` refuses every message type outside
 // READ_ONLY. The one exception is `callService`, a separate explicit path that sends only the registered
 // services of CONTROL_SERVICES (lights, task #82; window coverings, #479); src/ha/control.ts decides when it may be used.
+// The other is `readService` (#951): the services that only answer, RESPONSE_SERVICES in src/core/response-services.ts;
+// src/ha/response-poll.ts decides when.
 
 import { isOwnEntity } from '../core/own-entities.ts';
-import type { HaArea, HaEntity, HaSnapshot } from './match.ts';
+import { responseMessage } from '../core/response-services.ts';
+import { checkedData, LIGHT_DATA, type ServiceData } from './light-control.ts';
+import { isEntityId, type HaArea, type HaEntity, type HaSnapshot } from './match.ts';
 
 /** The only messages this client ever sends. */
 export const READ_ONLY = new Set(['auth', 'get_states', 'config/area_registry/list', 'config/device_registry/list',
@@ -12,6 +16,7 @@ export const READ_ONLY = new Set(['auth', 'get_states', 'config/area_registry/li
   // the full snapshot (task #278, src/ha/snapshot-source.ts): stock commands, no App or custom integration
   'get_config', 'get_services', 'config/floor_registry/list', 'config/label_registry/list',
   'history/history_during_period', 'recorder/statistics_during_period', 'recorder/list_statistic_ids',
+  'energy/get_prefs',        // which statistics and sensors the Energy dashboard is made of (#959): grid, solar, batteries, consumers
   // "why did this change?" (task #284, src/ha/why.ts). All three only read what is already recorded:
   'logbook/get_events',      // logbook entries of a period: each change with the person, run or service named as its cause
   'trace/contexts',          // which automation and script runs still have a trace: {context id: {domain, item_id, run_id}}
@@ -24,15 +29,18 @@ export const READ_EVENTS = new Set(['state_changed', 'area_registry_updated', 'd
 /** The registered control actions: the only services the explicit control path ever sends. Per entity domain,
  *  the service names and the data each may carry (besides entity_id). Everything else is refused. */
 export const CONTROL_SERVICES: Record<string, Record<string, readonly string[]>> = {
-  light: { toggle: [], turn_on: ['brightness'], turn_off: [] },
+  light: { toggle: [], turn_on: LIGHT_DATA, turn_off: [] },          // colour, warmth and effect: #965, light-control.ts
   cover: { open_cover: [], close_cover: [], stop_cover: [] },   // window coverings only (control.ts)
   // on and off only (#836), never with data of their own
   switch: { toggle: [], turn_on: [], turn_off: [] },
   fan: { toggle: [], turn_on: [], turn_off: [] },
   media_player: { toggle: [], turn_on: [], turn_off: [] },
   input_boolean: { toggle: [], turn_on: [], turn_off: [] },
+  scene: { turn_on: [] },                                       // of the house's rooms only (#965, control.ts), no data
 };
 export const CONTROL_TIMEOUT_MS = 5000;
+/** A read that goes on to a robot or a cloud service takes its time. */
+export const RESPONSE_TIMEOUT_MS = 30_000;
 
 /** The Home Studio integration's publish commands (#409, ha-home-studio studio.py), sent only by `studioRequest` for
  *  `home-studio publish --target ha` (#378). `activate` switches the published house; nothing else here writes. */
@@ -112,19 +120,32 @@ export class HaConnection {
   /** The separate control path: sends `call_service` for a registered service of CONTROL_SERVICES and nothing
    *  else (`send` above still refuses it). Resolves when HA reports success; rejects on failure or after
    *  `timeoutMs` (code 'timeout': sent, no answer). Never retried. */
-  callService(domain: string, service: string, data: { entity_id: string; brightness?: number }, timeoutMs = CONTROL_TIMEOUT_MS): Promise<void> {
+  callService(domain: string, service: string, data: ServiceData, timeoutMs = CONTROL_TIMEOUT_MS): Promise<void> {
     const extras = CONTROL_SERVICES[domain]?.[service];
-    const keys = Object.keys(data);
-    if (!extras || !this.open || typeof data.entity_id !== 'string' || !data.entity_id.startsWith(domain + '.')
-      || keys.some((k) => k !== 'entity_id' && !extras.includes(k))
-      || (data.brightness !== undefined && !(Number.isInteger(data.brightness) && data.brightness >= 0 && data.brightness <= 255))) {
+    const { entity_id, ...given } = data, clean = extras ? checkedData(`${domain}.${service}`, extras, given) : '';
+    if (typeof clean === 'string' || !this.open || !isEntityId(entity_id) || !entity_id.startsWith(domain + '.')) {
       return Promise.reject(new HaError(`refused to call ${domain}.${service}: not a registered control action`, 'protocol'));
     }
     const id = this.next++;
     return new Promise((ok, fail) => {
       const timer = setTimeout(() => { this.pending.delete(id); fail(new HaError('Home Assistant did not answer the command in time', 'timeout')); }, timeoutMs);
       this.pending.set(id, { ok: () => { clearTimeout(timer); ok(); }, fail: (e) => { clearTimeout(timer); fail(e); } });
-      try { this.ws!.send(JSON.stringify({ id, type: 'call_service', domain, service, service_data: data })); }
+      try { this.ws!.send(JSON.stringify({ id, type: 'call_service', domain, service, service_data: { entity_id, ...clean } })); }
+      catch (e) { clearTimeout(timer); this.pending.delete(id); fail(e as Error); }
+    });
+  }
+
+  /** Asks one service of RESPONSE_SERVICES for its answer, and nothing else: responseMessage builds the whole message from
+   *  checked text, so a refusal sends nothing. Resolves with the `response` part. Never retried. */
+  readService(domain: string, service: string, data: Record<string, string>, timeoutMs = RESPONSE_TIMEOUT_MS): Promise<unknown> {
+    const m = responseMessage(domain, service, data);
+    if ('refused' in m) return Promise.reject(new HaError(`refused to read: ${m.refused}`, 'protocol'));
+    if (!this.open) return Promise.reject(new HaError('not connected to Home Assistant', 'connect'));
+    const id = this.next++;
+    return new Promise((ok, fail) => {
+      const timer = setTimeout(() => { this.pending.delete(id); fail(new HaError('Home Assistant did not answer in time', 'timeout')); }, timeoutMs);
+      this.pending.set(id, { ok: (v) => { clearTimeout(timer); ok(v?.response ?? null); }, fail: (e) => { clearTimeout(timer); fail(e); } });
+      try { this.ws!.send(JSON.stringify({ id, ...m })); }
       catch (e) { clearTimeout(timer); this.pending.delete(id); fail(e as Error); }
     });
   }

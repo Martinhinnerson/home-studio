@@ -23,8 +23,11 @@ export interface SimEntities {
   leaks: { entity: string; label: string; floor: string }[];
   /** window coverings on cover entities (#479) */
   covers: { entity: string; label: string; floor: string }[];
+  /** what cameras see (#969), and the cameras themselves */
+  sees: { entity: string; label: string; text: string; floor: string }[];
+  cameras: { entity: string; label: string; floor: string }[];
   /** TVs, speakers, machines and the like (#836): switched by a tap */
-  devices: { entity: string; label: string; floor: string; kind: string }[];
+  devices: { entity: string; label: string; floor: string; kind: string; progress?: string; remaining?: string }[];
 }
 
 /** The twin's device kinds a tap may switch in the simulation (not the car or the mower). */
@@ -40,7 +43,7 @@ export function simEntities(twin: Twin): SimEntities {
   const once = <T extends { entity: string }>(list: T[]): T[] => list.filter((x) => x.entity && !seen.has(x.entity) && seen.add(x.entity));
   const rooms = new Map(rows(twin.rooms).map((r) => [str(r.key), str(r.label) || str(r.key)]));
   return {
-    lamps: once(rows(twin.lamps).map((l) => ({ entity: str(l.entity), label: nice(str(l.entity)), floor: str(l.floor) }))),
+    lamps: once(rows(twin.lamps).flatMap((l) => (l.main ? [l.main, l.entity] : [l.entity]).map((e) => ({ entity: str(e), label: nice(str(e)), floor: str(l.floor) })))),
     openings: once(rows(twin.devices).filter((d) => d.kind === 'door' || d.kind === 'window' || d.kind === 'slide')
       .map((d) => ({ entity: str(d.entity), label: str(d.object).replace(/^(Door|Window) /, '').replace(d.kind === 'slide' ? / door \d+$/ : /$^/, '') || nice(str(d.entity)), kind: d.kind as 'door' | 'window' | 'slide', floor: str(d.floor) }))),
     motion: once(rows(twin.motion).map((m) => ({ entity: str(m.entity), label: rooms.get(str(m.room)) || nice(str(m.entity)), floor: str(m.floor) }))),
@@ -48,9 +51,17 @@ export function simEntities(twin: Twin): SimEntities {
       .map((r) => ({ entity: str(r.temperature), label: str(r.label) || str(r.key), floor: str(r.floor) }))),
     leaks: once(rows(twin.leaks).map((l) => ({ entity: str(l.entity), label: nice(str(l.entity)), floor: str(l.floor) }))),
     covers: once(rows(twin.devices).filter((d) => d.kind === 'covering').map((d) => ({ entity: str(d.entity), label: nice(str(d.entity)), floor: str(d.floor) }))),
-    devices: once(rows(twin.devices).filter((d) => TAPPABLE.has(str(d.kind))).map((d) => ({ entity: str(d.entity), label: nice(str(d.entity)), floor: str(d.floor), kind: str(d.kind) }))),
+    sees: once(rows(twin.cameras).flatMap((c) => (Array.isArray(c.detect) ? c.detect as [string, string][] : [])
+      .map(([entity, text]) => ({ entity, label: str(c.name) || nice(str(c.entity) || entity), text, floor: str(c.floor) })))),
+    cameras: once(rows(twin.cameras).map((c) => ({ entity: str(c.entity), label: str(c.name) || nice(str(c.entity)), floor: str(c.floor) }))),
+    devices: once(rows(twin.devices).filter((d) => TAPPABLE.has(str(d.kind))).map((d) => ({ entity: str(d.entity), label: nice(str(d.entity)), floor: str(d.floor), kind: str(d.kind),
+      ...(str(d.progress) ? { progress: str(d.progress) } : {}), ...(str(d.remaining) ? { remaining: str(d.remaining) } : {}) }))),
   };
 }
+
+/** What a made-up lamp shows (#964): its own light, a white, or a colour; and an effect. */
+export interface SimLight { light: 'own' | 'white' | 'colour'; kelvin: number; rgb: [number, number, number]; effect: string }
+export const SIM_EFFECTS = ['', 'colorloop', 'candle', 'breathe'] as const;
 
 export interface SimSettings {
   /** Minutes after local midnight on `date`. */
@@ -60,6 +71,9 @@ export interface SimSettings {
   wind: number;                 // m/s
   bearing: number;              // where the wind comes from, degrees clockwise from north
 }
+
+/** A simulated print: three hours long, and one after another from 13:00 on the simulated clock (#981). */
+const PRINT = { from: 13 * 60, minutes: 180 };
 
 const WX: Record<Weather, { cloud: number; temp: number }> = {
   clear: { cloud: 5, temp: 18 }, cloudy: { cloud: 90, temp: 12 }, rain: { cloud: 100, temp: 9 }, snow: { cloud: 100, temp: -3 },
@@ -86,7 +100,11 @@ export class SimulatedStates extends FakeStateSource {
     for (const t of e.temperatures) this.set(t.entity, 21, { friendly_name: t.label, unit_of_measurement: '°C', device_class: 'temperature' });
     for (const l of e.leaks) this.set(l.entity, 'off', { friendly_name: l.label, device_class: 'moisture' });
     for (const c of e.covers) this.setCover(c.entity, 100, c.label);
-    for (const d of e.devices) this.set(d.entity, d.kind === 'charger' ? 'disconnected' : 'off', { friendly_name: d.label });
+    for (const c of e.sees) this.set(c.entity, 'off', { friendly_name: c.label, device_class: 'motion' });
+    for (const c of e.cameras) this.set(c.entity, 'idle', { friendly_name: c.label });
+    for (const d of e.devices) this.set(d.entity, d.kind === 'charger' ? 'disconnected' : d.kind === 'battery' ? 64 : d.kind === 'inverter' ? 'on' : 'off', { friendly_name: d.label });
+    for (const d of e.devices) if (d.progress) this.set(d.entity, 'on', { friendly_name: d.label });   // a printer prints
+    this.print();
     this.applySky();
   }
 
@@ -102,8 +120,23 @@ export class SimulatedStates extends FakeStateSource {
   /** Change the sky settings and send sun.sun and the weather again. */
   update(s: Partial<SimSettings>): void {
     this.settings = { ...this.settings, ...s };
+    this.print();
     this.applySky();
   }
+
+  /** How far each printer that is on has got, by the simulated clock. */
+  private print(): void {
+    const done = (((this.settings.minutes - PRINT.from) % PRINT.minutes) + PRINT.minutes) % PRINT.minutes;
+    for (const d of this.entities.devices) {
+      if (!d.progress) continue;
+      // linked to the progress itself: the number is the state, and there is nothing else to switch
+      const on = d.progress === d.entity || this.isOn(d.entity);
+      this.set(d.progress, on ? Math.round((done / PRINT.minutes) * 100) : 0, { friendly_name: d.label, unit_of_measurement: '%' });
+      if (d.remaining) this.set(d.remaining, on ? PRINT.minutes - done : 0, { friendly_name: d.label, unit_of_measurement: 'min' });
+    }
+  }
+  /** Called after the clock or the weather changed: what else follows the made-up day (the home's energy, #960). */
+  onSky: (() => void) | null = null;
 
   private applySky(): void {
     const at = this.now(), sun = sunPosition(at, this.place.latitude, this.place.longitude);
@@ -114,6 +147,7 @@ export class SimulatedStates extends FakeStateSource {
     const cond = w === 'clear' ? (elevation > -2 ? 'sunny' : 'clear-night') : w === 'rain' ? 'rainy' : w === 'snow' ? 'snowy' : 'cloudy';
     this.set(WEATHER, cond, { cloud_coverage: wx.cloud, temperature: wx.temp, temperature_unit: '°C', wind_speed: this.settings.wind,
       wind_speed_unit: 'm/s', wind_bearing: this.settings.bearing, friendly_name: 'Simulated weather' }, iso);
+    this.onSky?.();
   }
 
   /** Move a window covering: `position` 0 closed .. 100 open; its slats close and open with it. */
@@ -126,6 +160,22 @@ export class SimulatedStates extends FakeStateSource {
     const cur = this.snapshot()[entity];
     if (!cur || cur.state === (on ? 'on' : 'off')) return;
     this.set(entity, on ? 'on' : 'off', cur.attributes);
+    this.print();
+  }
+
+  /** The light of one lamp, as Home Assistant would say it (light/const.py); choosing it lights the lamp. */
+  setLight(entity: string, l: SimLight): void {
+    const cur = this.state(entity);
+    if (!cur) return;
+    const { color_mode: _m, color_temp_kelvin: _k, rgb_color: _c, effect: _e, ...rest } = cur.attributes as Record<string, unknown>;
+    const own = l.light === 'white' ? { color_mode: 'color_temp', color_temp_kelvin: l.kelvin } : l.light === 'colour' ? { color_mode: 'rgb', rgb_color: [...l.rgb] } : {};
+    this.set(entity, 'on', { ...rest, ...own, ...(l.effect ? { effect: l.effect } : {}) });
+  }
+
+  light(entity: string): SimLight {
+    const a = this.state(entity)?.attributes as Record<string, any> ?? {};
+    return { light: a.color_mode === 'color_temp' ? 'white' : a.color_mode === 'rgb' ? 'colour' : 'own', kelvin: a.color_temp_kelvin ?? 2700,
+      rgb: a.rgb_color ?? [255, 0, 0], effect: SIM_EFFECTS.includes(a.effect) ? a.effect : '' };
   }
 
   /** May a tap switch it? */
@@ -146,6 +196,7 @@ export class SimulatedStates extends FakeStateSource {
     const state = kind === 'charger' ? (on ? 'connected_charging' : 'disconnected') : playing && entity.startsWith('media_player.') ? (on ? 'playing' : 'off') : on ? 'on' : 'off';
     const extra = kind === 'heat' ? { hvac_action: on ? 'heating' : 'off' } : {};
     this.set(entity, state, { ...cur.attributes, ...extra });
+    this.print();
   }
 
   setAll(list: { entity: string }[], on: boolean): void {

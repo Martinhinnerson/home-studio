@@ -330,6 +330,7 @@
        "front_style": {"enum": ["flat", "framed"], "description": "the fronts of a kitchen_unit (flat)"},
        "drawers": {"type": "integer", "minimum": 1, "maximum": 6, "description": "how many drawers a kitchen_unit of base_drawers has (3)"},
        "hinge": {"enum": ["left", "right"], "description": "the side a kitchen_unit's single door hangs on, seen from the front (left)"},
+       "run": {"type": "string", "description": "the kitchen run a kitchen_unit is part of (#939): its cabinets stand side by side, laid out by the kitchen.* commands"},
        "keep_materials": {
         "type": "boolean",
         "description": "for a .glb or library model: true draws the file's own colours, false paints its parts with the thing's materials"
@@ -360,6 +361,7 @@
         "minimum": 0,
         "maximum": 360
        },
+       "detect": {"oneOf": [{"type": "string", "pattern": "^[a-z_]+\\.[a-z0-9_]+$"}, {"type": "object", "minProperties": 1, "propertyNames": {"pattern": "^[a-z_]+\\.[a-z0-9_]+$"}, "additionalProperties": {"type": "string"}}], "description": "a camera (kind: camera): the entity that is on while it sees something, or {entity: text, ...} for several; the viewer fills what it sees on the ground and says the text (#969)"},
        "range": {
         "description": "how far a camera sees, in metres",
         "type": "number",
@@ -421,12 +423,15 @@
          "lift",
          "heatpump",
          "mower",
+         "vacuum",
          "camera",
          "listening",
          "access_point",
          "router",
          "coordinator",
-         "border_router"
+         "border_router",
+         "battery",
+         "inverter"
         ]
        },
        "r": {
@@ -498,6 +503,7 @@
         "type": "string",
         "description": "light.x links the item to that light (tap toggles it); any other value is paint for the model's lamp-role parts: a material id or \"#rrggbb\""
        },
+       "track": {"$ref": "#/$defs/track"},
        "radio": {"description": "its radio(s) for the coverage estimate (#589): {tech, tx_dbm, role, power} or a list; without role a Zigbee/Thread radio on mains routes and one on battery is an end device, a Wi-Fi one is a client", "anyOf": [{"type": "object", "required": ["tech"], "additionalProperties": false, "properties": {"tech": {"enum": ["wifi24", "wifi5", "wifi6e", "zigbee", "thread"]}, "tx_dbm": {"type": "number", "minimum": -20, "maximum": 36}, "role": {"enum": ["ap", "client", "coordinator", "border_router", "router", "end_device"]}, "power": {"enum": ["mains", "battery"]}}}, {"type": "array", "minItems": 1, "items": {"type": "object", "required": ["tech"], "additionalProperties": false, "properties": {"tech": {"enum": ["wifi24", "wifi5", "wifi6e", "zigbee", "thread"]}, "tx_dbm": {"type": "number", "minimum": -20, "maximum": 36}, "role": {"enum": ["ap", "client", "coordinator", "border_router", "router", "end_device"]}, "power": {"enum": ["mains", "battery"]}}}}]}
       }
      }
@@ -1602,6 +1608,7 @@
        "front_style": {"enum": ["flat", "framed"], "description": "the fronts of a kitchen_unit (flat)"},
        "drawers": {"type": "integer", "minimum": 1, "maximum": 6, "description": "how many drawers a kitchen_unit of base_drawers has (3)"},
        "hinge": {"enum": ["left", "right"], "description": "the side a kitchen_unit's single door hangs on, seen from the front (left)"},
+       "run": {"type": "string", "description": "the kitchen run a kitchen_unit is part of (#939): its cabinets stand side by side, laid out by the kitchen.* commands"},
         "keep_materials": {
          "type": "boolean",
          "description": "for a .glb or library model: true draws the file's own colours, false paints its parts with the thing's materials"
@@ -1628,6 +1635,7 @@
          "minimum": 0,
          "maximum": 360
         },
+        "detect": {"oneOf": [{"type": "string", "pattern": "^[a-z_]+\\.[a-z0-9_]+$"}, {"type": "object", "minProperties": 1, "propertyNames": {"pattern": "^[a-z_]+\\.[a-z0-9_]+$"}, "additionalProperties": {"type": "string"}}], "description": "a camera (kind: camera): the entity that is on while it sees something, or {entity: text, ...} for several; the viewer fills what it sees on the ground and says the text (#969)"},
         "range": {
          "description": "how far a camera sees, in metres",
          "type": "number",
@@ -1689,12 +1697,15 @@
           "lift",
           "heatpump",
           "mower",
+          "vacuum",
           "camera",
           "listening",
           "access_point",
           "router",
           "coordinator",
-          "border_router"
+          "border_router",
+          "battery",
+          "inverter"
          ]
         },
         "r": {
@@ -1790,6 +1801,29 @@
            "status": {
             "type": "string",
             "description": "a running device: a sensor with its programme's state; while it is 'finished' or 'clean' a tag over it says it is done"
+           },
+           "soc": {
+            "type": "string",
+            "description": "a battery or charger: a sensor with the charge in percent"
+           },
+           "power": {
+            "type": "string",
+            "description": "a battery, inverter, meter or charger: a power sensor (W or kW); into a battery positive, out of it negative"
+           },
+           "progress": {
+            "type": "string",
+            "description": "a running device (a 3D printer): a sensor with how far it has come, in percent; a tag says it, with the time left, while it runs"
+           },
+           "tags": {
+            "type": "array",
+            "maxItems": 3,
+            "items": {
+             "type": "object",
+             "required": ["entity"],
+             "additionalProperties": false,
+             "properties": {"entity": {"type": "string"}, "label": {"type": "string"}}
+            },
+            "description": "sensors shown in a tag over the thing: label (default: the entity's name), value and unit"
            }
           }
          }
@@ -1844,6 +1878,7 @@
          "type": "string",
          "description": "light.x links the item to that light (tap toggles it); any other value is paint for the model's lamp-role parts: a material id or \"#rrggbb\""
         },
+        "track": {"$ref": "#/$defs/track"},
         "radio": {"description": "its radio(s) for the coverage estimate (#589): {tech, tx_dbm, role, power} or a list; without role a Zigbee/Thread radio on mains routes and one on battery is an end device, a Wi-Fi one is a client", "anyOf": [{"type": "object", "required": ["tech"], "additionalProperties": false, "properties": {"tech": {"enum": ["wifi24", "wifi5", "wifi6e", "zigbee", "thread"]}, "tx_dbm": {"type": "number", "minimum": -20, "maximum": 36}, "role": {"enum": ["ap", "client", "coordinator", "border_router", "router", "end_device"]}, "power": {"enum": ["mains", "battery"]}}}, {"type": "array", "minItems": 1, "items": {"type": "object", "required": ["tech"], "additionalProperties": false, "properties": {"tech": {"enum": ["wifi24", "wifi5", "wifi6e", "zigbee", "thread"]}, "tx_dbm": {"type": "number", "minimum": -20, "maximum": 36}, "role": {"enum": ["ap", "client", "coordinator", "border_router", "router", "end_device"]}, "power": {"enum": ["mains", "battery"]}}}}]}
        }
       }
@@ -1969,6 +2004,7 @@
        "front_style": {"enum": ["flat", "framed"], "description": "the fronts of a kitchen_unit (flat)"},
        "drawers": {"type": "integer", "minimum": 1, "maximum": 6, "description": "how many drawers a kitchen_unit of base_drawers has (3)"},
        "hinge": {"enum": ["left", "right"], "description": "the side a kitchen_unit's single door hangs on, seen from the front (left)"},
+       "run": {"type": "string", "description": "the kitchen run a kitchen_unit is part of (#939): its cabinets stand side by side, laid out by the kitchen.* commands"},
         "keep_materials": {
          "type": "boolean",
          "description": "for a .glb or library model: true draws the file's own colours, false paints its parts with the thing's materials"
@@ -1995,6 +2031,7 @@
          "minimum": 0,
          "maximum": 360
         },
+        "detect": {"oneOf": [{"type": "string", "pattern": "^[a-z_]+\\.[a-z0-9_]+$"}, {"type": "object", "minProperties": 1, "propertyNames": {"pattern": "^[a-z_]+\\.[a-z0-9_]+$"}, "additionalProperties": {"type": "string"}}], "description": "a camera (kind: camera): the entity that is on while it sees something, or {entity: text, ...} for several; the viewer fills what it sees on the ground and says the text (#969)"},
         "range": {
          "description": "how far a camera sees, in metres",
          "type": "number",
@@ -2056,12 +2093,15 @@
           "lift",
           "heatpump",
           "mower",
+          "vacuum",
           "camera",
           "listening",
           "access_point",
           "router",
           "coordinator",
-          "border_router"
+          "border_router",
+          "battery",
+          "inverter"
          ]
         },
         "r": {
@@ -2133,6 +2173,7 @@
          "type": "string",
          "description": "light.x links the item to that light (tap toggles it); any other value is paint for the model's lamp-role parts: a material id or \"#rrggbb\""
         },
+        "track": {"$ref": "#/$defs/track"},
         "radio": {"description": "its radio(s) for the coverage estimate (#589): {tech, tx_dbm, role, power} or a list; without role a Zigbee/Thread radio on mains routes and one on battery is an end device, a Wi-Fi one is a client", "anyOf": [{"type": "object", "required": ["tech"], "additionalProperties": false, "properties": {"tech": {"enum": ["wifi24", "wifi5", "wifi6e", "zigbee", "thread"]}, "tx_dbm": {"type": "number", "minimum": -20, "maximum": 36}, "role": {"enum": ["ap", "client", "coordinator", "border_router", "router", "end_device"]}, "power": {"enum": ["mains", "battery"]}}}, {"type": "array", "minItems": 1, "items": {"type": "object", "required": ["tech"], "additionalProperties": false, "properties": {"tech": {"enum": ["wifi24", "wifi5", "wifi6e", "zigbee", "thread"]}, "tx_dbm": {"type": "number", "minimum": -20, "maximum": 36}, "role": {"enum": ["ap", "client", "coordinator", "border_router", "router", "end_device"]}, "power": {"enum": ["mains", "battery"]}}}}]}
        }
       }
@@ -2237,6 +2278,49 @@
          "type": "number",
          "minimum": 0,
          "description": "string: how far it hangs between its points, in metres (0.18)"
+        },
+        "segments": {
+         "description": "strip: the lights of its parts (WLED segments, Hue gradient): light entities for equal parts from the first point, or {entity, from, to} with shares 0 to 1 of the strip's length; `entity` stays the whole strip's light (#966)",
+         "oneOf": [
+          {
+           "type": "array",
+           "minItems": 1,
+           "maxItems": 32,
+           "items": {
+            "type": "string",
+            "pattern": "^light\\.[a-z0-9_]+$"
+           }
+          },
+          {
+           "type": "array",
+           "minItems": 1,
+           "maxItems": 32,
+           "items": {
+            "type": "object",
+            "properties": {
+             "entity": {
+              "type": "string",
+              "pattern": "^light\\.[a-z0-9_]+$"
+             },
+             "from": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+             },
+             "to": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+             }
+            },
+            "required": [
+             "entity",
+             "from",
+             "to"
+            ]
+           }
+          }
+         ]
         },
         "entity_down": {
          "type": "string",
@@ -3090,6 +3174,31 @@
     }
    }
   },
+  "energy": {
+   "type": "object",
+   "description": "which Home Assistant sensors are the home's energy (#959), for a home without the Energy dashboard or to say it otherwise; what is left out comes from Home Assistant's Energy settings",
+   "additionalProperties": false,
+   "properties": {
+    "grid": {"type": "object", "additionalProperties": false, "properties": {
+     "power": {"type": "string", "pattern": "^[a-z_]+\\.[a-z0-9_]+$", "description": "power from the grid: plus in, minus out"},
+     "export": {"type": "string", "pattern": "^[a-z_]+\\.[a-z0-9_]+$", "description": "a sensor of its own for the power that goes out, plus"},
+     "price": {"type": "string", "pattern": "^[a-z_]+\\.[a-z0-9_]+$", "description": "the price now"},
+     "inverted": {"type": "boolean", "description": "true when `power` is minus in and plus out"}
+    }},
+    "solar": {"type": "array", "items": {"type": "object", "required": ["entity"], "additionalProperties": false, "properties": {
+     "entity": {"type": "string", "pattern": "^[a-z_]+\\.[a-z0-9_]+$", "description": "what the panels make now, plus"},
+     "roof": {"type": "string", "pattern": "^.+\\.solar\\[[0-9]+\\]$", "description": "their group on a roof: \"Roof.solar[0]\""},
+     "name": {"type": "string"}
+    }}},
+    "battery": {"type": "array", "items": {"type": "object", "additionalProperties": false, "properties": {
+     "power": {"type": "string", "pattern": "^[a-z_]+\\.[a-z0-9_]+$", "description": "plus while charging, minus while it gives"},
+     "soc": {"type": "string", "pattern": "^[a-z_]+\\.[a-z0-9_]+$", "description": "how full it is, percent"},
+     "device": {"type": "string", "description": "the id of the battery drawn in the house"},
+     "name": {"type": "string"},
+     "inverted": {"type": "boolean", "description": "true when `power` is plus while it gives"}
+    }}}
+   }
+  },
   "circuits": {
    "type": "array",
    "description": "the fuse box's circuits (B9, #232): which points and lamps each feeds and which switch works which lamps. Independent of Home Assistant bindings",
@@ -3132,7 +3241,7 @@
   "views": {
    "type": "array",
    "description": "saved views, project scope (#258): camera, floor, cutaway, layers and building to recall",
-   "items": {"type": "object", "required": ["id", "camera"], "additionalProperties": false, "properties": {"id": {"type": "string", "minLength": 1}, "name": {"type": "string"}, "camera": {"type": "object", "required": ["position", "target"], "additionalProperties": false, "properties": {"position": {"$ref": "#/$defs/xyz"}, "target": {"$ref": "#/$defs/xyz"}, "fov": {"type": "number", "description": "vertical field of view, degrees"}, "ortho": {"type": "number", "description": "orthographic view: visible height, m"}}}, "floor": {"type": "string", "description": "a floor id, outdoor or all"}, "cutaway": {"type": "boolean", "description": "true: walls near the camera cut away"}, "layers": {"type": "array", "items": {"enum": ["lighting", "temperature", "availability", "problems"]}, "description": "exactly these twin layers on"}, "building": {"enum": ["whole", "through", "cut", "off"], "description": "how the building the home is in (site.within) is shown; absent: as it is"}, "travel": {"type": "number", "minimum": 0, "maximum": 60, "description": "seconds the editor's tour flies here from the view before; 0 cuts (default 3)"}, "hold": {"type": "number", "minimum": 0, "maximum": 60, "description": "seconds the editor's tour pauses here (default 1)"},
+   "items": {"type": "object", "required": ["id", "camera"], "additionalProperties": false, "properties": {"id": {"type": "string", "minLength": 1}, "name": {"type": "string"}, "camera": {"type": "object", "required": ["position", "target"], "additionalProperties": false, "properties": {"position": {"$ref": "#/$defs/xyz"}, "target": {"$ref": "#/$defs/xyz"}, "fov": {"type": "number", "description": "vertical field of view, degrees"}, "ortho": {"type": "number", "description": "orthographic view: visible height, m"}}}, "floor": {"type": "string", "description": "a floor id, outdoor or all"}, "cutaway": {"type": "boolean", "description": "true: walls near the camera cut away"}, "layers": {"type": "array", "items": {"enum": ["lighting", "temperature", "availability", "problems", "energy", "robots", "network"]}, "description": "exactly these twin layers on"}, "building": {"enum": ["whole", "through", "cut", "off"], "description": "how the building the home is in (site.within) is shown; absent: as it is"}, "travel": {"type": "number", "minimum": 0, "maximum": 60, "description": "seconds the editor's tour flies here from the view before; 0 cuts (default 3)"}, "hold": {"type": "number", "minimum": 0, "maximum": 60, "description": "seconds the editor's tour pauses here (default 1)"},
     "photo": {"type": "string", "description": "a JPEG, PNG or WebP in the house's folder, taken from this view, to compare the model with; never shared, published or sent"}}}
   },
   "collections": {
@@ -3179,7 +3288,7 @@
    "items": {"type": "object", "required": ["id"], "additionalProperties": false, "properties": {
     "id": {"type": "string", "minLength": 1}, "name": {"type": "string"}, "duration": {"type": "number", "exclusiveMinimum": 0},
     "views": {"type": "array", "items": {"type": "string"}},
-    "keyframes": {"type": "array", "items": {"type": "object", "required": ["at", "camera"], "additionalProperties": false, "properties": {"at": {"type": "number", "minimum": 0}, "camera": {"type": "object", "required": ["position", "target"], "additionalProperties": false, "properties": {"position": {"$ref": "#/$defs/xyz"}, "target": {"$ref": "#/$defs/xyz"}, "fov": {"type": "number", "description": "vertical field of view, degrees"}, "ortho": {"type": "number", "description": "orthographic view: visible height, m"}}}, "floor": {"type": "string"}, "cutaway": {"type": "boolean"}, "layers": {"type": "array", "items": {"enum": ["lighting", "temperature", "availability", "problems"]}}, "building": {"enum": ["whole", "through", "cut", "off"], "description": "how the building the home is in (site.within) is shown; absent: as it is"}}}}
+    "keyframes": {"type": "array", "items": {"type": "object", "required": ["at", "camera"], "additionalProperties": false, "properties": {"at": {"type": "number", "minimum": 0}, "camera": {"type": "object", "required": ["position", "target"], "additionalProperties": false, "properties": {"position": {"$ref": "#/$defs/xyz"}, "target": {"$ref": "#/$defs/xyz"}, "fov": {"type": "number", "description": "vertical field of view, degrees"}, "ortho": {"type": "number", "description": "orthographic view: visible height, m"}}}, "floor": {"type": "string"}, "cutaway": {"type": "boolean"}, "layers": {"type": "array", "items": {"enum": ["lighting", "temperature", "availability", "problems", "energy", "robots", "network"]}}, "building": {"enum": ["whole", "through", "cut", "off"], "description": "how the building the home is in (site.within) is shown; absent: as it is"}}}}
    }}
   },
   "sections": {
@@ -3327,6 +3436,19 @@
  },
  "additionalProperties": false,
  "$defs": {
+  "track": {"description": "a mower or vacuum is followed as it drives (#948): where its position comes from", "type": "object", "required": ["source"], "additionalProperties": false, "properties": {
+   "source": {"enum": ["gps", "sensors", "mammotion", "roborock", "ecovacs", "dreame", "xiaomi-map", "valetudo", "roomba"], "description": "gps: latitude and longitude, from a device_tracker (entity) or two sensors (position), through site.geo; sensors: x and y from two sensors, through map; mammotion: the mower's own map, planned way and progress, with position its device_tracker; roborock, ecovacs, roomba: the vacuum only tells where it is, through map; dreame, xiaomi-map: the vacuum's own map in the attributes of a camera (entity), through map; valetudo: the same in those of a sensor"},
+   "entity": {"type": "string", "pattern": "^[a-z_]+\\.[a-z0-9_]+$", "description": "the entity with the position, when it is not the device's own: a device_tracker"},
+   "position": {"description": "two sensors with the position; with mammotion the mower's device_tracker", "oneOf": [
+    {"type": "string", "pattern": "^device_tracker\\.[a-z0-9_]+$"},
+    {"type": "object", "required": ["lat", "lon"], "additionalProperties": false, "properties": {"lat": {"type": "string", "pattern": "^[a-z_]+\\.[a-z0-9_]+$"}, "lon": {"type": "string", "pattern": "^[a-z_]+\\.[a-z0-9_]+$"}}},
+    {"type": "object", "required": ["x", "y"], "additionalProperties": false, "properties": {"x": {"type": "string", "pattern": "^[a-z_]+\\.[a-z0-9_]+$"}, "y": {"type": "string", "pattern": "^[a-z_]+\\.[a-z0-9_]+$"}}}]},
+   "map": {"type": "object", "additionalProperties": false, "description": "from the robot's own map to the house: mirror, scale, turn, then move; with gps a small correction in metres", "properties": {
+    "offset": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2, "description": "where the robot's [0, 0] is, metres"},
+    "rotate": {"type": "number", "description": "degrees counter-clockwise"},
+    "scale": {"type": "number", "exclusiveMinimum": 0, "description": "metres for one of the robot's own units (0.001 for millimetres)"},
+    "mirror": {"type": "boolean", "description": "the robot's y grows the other way"}}},
+   "floors": {"type": "object", "additionalProperties": {"type": "string"}, "description": "the robot's own map names, each with the floor it is of"}}},
   "cornerBoards": {
    "description": "boards over the corners of a panelled facade (#885): on the house, a floor over it, a wall over that; true is white and 0.12 m wide, false none",
    "anyOf": [
@@ -3695,6 +3817,7 @@
     "columns": {"type": "integer", "minimum": 1, "maximum": 30, "description": "how many along the ridge (default 4)"},
     "lay": {"enum": ["portrait", "landscape"], "description": "each panel's long side up the slope (portrait, the default) or along the ridge"},
     "panel": {"type": "array", "items": {"type": "number", "minimum": 0.2, "maximum": 4}, "minItems": 2, "maxItems": 2, "description": "one panel's [short side, long side], metres (default [1.134, 1.722])"},
+    "peak_w": {"type": "number", "minimum": 5, "maximum": 1500, "description": "one panel's rated power, watts (default: 200 W a square metre), for what they should make (the Solar study)"},
     "installs": {"$ref": "#/$defs/installs"},
     "entity": {"type": "string", "description": "what they produce now (a power sensor): the twin lists it as a meter"}
    }

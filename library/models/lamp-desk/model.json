@@ -41,5 +41,12 @@
   "z": 0.74,
   "plan": "lamp",
   "main": "metal",
-  "keep_materials": true
+  "keep_materials": true,
+  "light": [
+    [
+      0.114,
+      0,
+      0.373
+    ]
+  ]
 }

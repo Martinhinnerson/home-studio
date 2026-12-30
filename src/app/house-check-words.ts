@@ -47,6 +47,7 @@ export const RULE_NAMES: Record<RuleId, { name: string; limit?: string; note?: s
   'building-limits': { name: msg('Limits on what may be built'), note: msg('The limits are set under Whole plot.') },
   'path-slope': { name: msg('Paths and driveways are not too steep'), note: msg('The steepest slope is set on each path.') },
   'far-off': { name: msg('Nothing lies far away from the house') },
+  'robot-place': { name: msg('Robots that are followed can be shown') },
 };
 
 /** One finding of the inspection tour in one line. */
@@ -124,6 +125,8 @@ export function resultWords(ed: Editor, house: House): (v: Violation) => string 
       case 'slope': return t('{name} slopes {slope} %, the most set on it is {limit} %', { name: a.name, slope: String(a.slope), limit: String(a.limit) });
       case 'house': {
         const c = a.check;
+        if (c.code === 'robot-place' && c.why === 'map') return t('{name} has a map of its own that is not lined up with the drawing yet, so it is not shown.', { name: c.name });
+        if (c.code === 'robot-place') return t('{name} tells its place by GPS, but the house has no place on the map yet. Set it under House settings, Place on map.', { name: c.name });
         if (c.code === 'floor-overlap') return t('{upper} and {lower} overlap in height: {upper} is at {z}, below the top of {lower} at {top}.', { upper: floorName(ed, c.upper), lower: floorName(ed, c.lower), z: showLength(c.upperZ), top: showLength(c.lowerTop) });
         const p = { id: name(c.id), x: showLength(c.at[0]), y: showLength(c.at[1]), margin: showLength(c.margin) };
         return c.of === 'plot' ? t('{id} at {x}, {y} is far off the plot, more than {margin} outside it.', p) : t('{id} at {x}, {y} is far off the house, more than {margin} outside it.', p);

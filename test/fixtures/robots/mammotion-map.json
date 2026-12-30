@@ -1,0 +1,217 @@
+{
+ "type": "FeatureCollection",
+ "name": "Lawn Areas",
+ "features": [
+  {
+   "type": "Feature",
+   "properties": {
+    "title": "RTK Base",
+    "Name": "RTK Base",
+    "radius": 7,
+    "type_name": "station"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     18.000279066,
+     58.999946101
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "title": "Dock",
+    "Name": "Dock",
+    "rotation": 180,
+    "type_name": "station"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     18.000195346,
+     59.000017966
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "hash": 101,
+    "title": "East lawn",
+    "Name": "East lawn",
+    "description": "",
+    "type_id": 0,
+    "length": 0,
+    "area": 0,
+    "color": "green",
+    "weight": 3,
+    "type_name": "area"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       18.000200579,
+       59.000022458
+      ],
+      [
+       18.000296508,
+       59.000022458
+      ],
+      [
+       18.000296508,
+       58.999964068
+      ],
+      [
+       18.000200579,
+       58.999964068
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "hash": 102,
+    "title": "Area 2",
+    "Name": "Area 2",
+    "description": "",
+    "type_id": 0,
+    "length": 0,
+    "area": 0,
+    "color": "green",
+    "weight": 3,
+    "type_name": "area"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       18.0002093,
+       59.000071865
+      ],
+      [
+       18.00031395,
+       59.000071865
+      ],
+      [
+       18.00031395,
+       59.000053899
+      ],
+      [
+       18.0002093,
+       59.000053899
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "hash": 201,
+    "title": "Obstacle 1",
+    "Name": "Obstacle 1",
+    "description": "",
+    "type_id": 1,
+    "length": 0,
+    "area": 0,
+    "color": "green",
+    "weight": 3,
+    "type_name": "obstacle"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       18.000284299,
+       59.000001797
+      ],
+      [
+       18.000326159,
+       59.000001797
+      ],
+      [
+       18.000326159,
+       58.999980237
+      ],
+      [
+       18.000284299,
+       58.999980237
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "hash": 301,
+    "title": "Virtual wall 1",
+    "type_id": 21,
+    "type_name": "virtual_wall"
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      18.000200579,
+      59.000053899
+     ],
+     [
+      18.000200579,
+      59.000071865
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "hash": 401,
+    "title": "Dump zone 1",
+    "type_id": 12,
+    "type_name": "dump"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     18.0002093,
+     59.000026949
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "hash": 501,
+    "title": "?",
+    "type_name": "something_new"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       18.0,
+       59.0
+      ],
+      [
+       18.000017442,
+       59.0
+      ],
+      [
+       18.000017442,
+       59.000008983
+      ]
+     ]
+    ]
+   }
+  }
+ ]
+}

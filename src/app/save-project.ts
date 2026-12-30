@@ -54,7 +54,7 @@ export async function gatherProject(source: Source, text: string): Promise<Gathe
   return out;
 }
 
-const PRIVATE_BESIDE: [RegExp, string][] = [[/^[^/]+\.(records|measure)\.(ya?ml)$/i, 'private/$1.yaml'], [/^[^/]+\.(links|annotations)\.json$/i, 'private/$1.json'],
+const PRIVATE_BESIDE: [RegExp, string][] = [[/^[^/]+\.(records|measure)\.(ya?ml)$/i, 'private/$1.yaml'], [/^[^/]+\.(links|annotations|mesh)\.json$/i, 'private/$1.json'],
   [/^[^/]+\.(measure|capture|attachments|automations)\//i, 'private/$1/'], [/^[^/]+\.history\//i, 'history/'], [/^[^/]+\.alts\//i, 'alts/'], [/^register\.json$/i, 'private/register.json']];
 /** Where a file beside a loose house belongs in a project folder; one that has no place of its own stays beside it. */
 export function projectPath(path: string): string {

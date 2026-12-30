@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buildSnapshot, CAPABILITIES, type CapabilityReport, type RawHaData } from '../src/ha/snapshot.ts';
 import { buildGuide } from '../src/core/placement-guide.ts';
+import { placeCommands } from '../src/core/ops/place-guide.ts';
 import { placeGuide } from '../src/cli/place-guide.ts';
 import { HouseDocument } from '../src/core/document.ts';
 
@@ -113,4 +114,15 @@ test('the MCP tool drives the same guide; place needs expect', async () => {
   const next = await runJob({ tool: 'place_guide', args: { action: 'next', snapshot: 'snap.json' }, root });
   expect(JSON.parse((next.content[0] as { text: string }).text).next.id).toBe('climate');
   expect((await runJob({ tool: 'place_guide', args: { action: 'place', snapshot: 'snap.json', id: 'climate', at: '1,1' }, root })).isError).toBe(true);
+});
+
+test('a gradient strip is suggested with its segments, hidden in Home Assistant or not (#966)', () => {
+  const raw: RawHaData = { ...RAW, devices: [...RAW.devices!, { id: 'grad', name: 'TV light strip', area_id: 'kitchen' }], entities: [...RAW.entities!,
+    { entity_id: 'light.tv_strip_segment_1', device_id: 'grad', name: 'TV light strip Segment 1', hidden_by: 'integration' },
+    { entity_id: 'light.tv_strip_segment_2', device_id: 'grad', name: 'TV light strip Segment 2', hidden_by: 'integration' },
+    { entity_id: 'light.tv_strip', device_id: 'grad', name: 'TV light strip' }] } as RawHaData;
+  const doc = HouseDocument.parse(HOUSE).raw(), e = buildGuide(doc, buildSnapshot(raw, meta)).queue.find((x) => x.id === 'grad')!;
+  expect(e).toMatchObject({ kind: 'lamp', entity: 'light.tv_strip', segments: ['light.tv_strip_segment_1', 'light.tv_strip_segment_2'] });
+  const placed = placeCommands(doc, e, { at: [2, 3] });
+  expect(placed.commands[0]).toMatchObject({ op: 'lamp.add', kind: 'strip', entity: 'light.tv_strip', segments: e.segments });
 });

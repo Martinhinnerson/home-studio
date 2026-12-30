@@ -1,5 +1,6 @@
 // Where the editor's room tags stand (#571): off what is in the room, not off each other, still under a zoom or a drag.
 import { expect, test } from 'bun:test';
+import { cpuNow } from './cpu-time.ts';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadHouse } from '../src/core/index.ts';
@@ -81,9 +82,9 @@ test('small-villa: every tag is clear of everything at the fitted zoom, and plac
     });
     let obstacles = floorObstacles(f), spots = placeTags(wants, obstacles), took = Infinity;       // warm up
     for (let i = 0; i < 5; i++) {              // the quickest of five: one pause of a busy machine is not the code's
-      const start = performance.now();
+      const start = cpuNow();                  // processor time: a loaded machine does not count
       obstacles = floorObstacles(f); spots = placeTags(wants, obstacles);
-      took = Math.min(took, performance.now() - start);
+      took = Math.min(took, cpuNow() - start);
     }
     for (const w of wants) {
       const s = spots.get(w.id)!;

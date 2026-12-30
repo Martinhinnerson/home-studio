@@ -110,7 +110,7 @@ test('an edit sends the objects it changed, not its floor, and leaves the ground
   const fresh = await build(HouseDocument.parse(TEXT).house(), { readFile: files, lenient: true, now: new Date(0) });
   expect(page.hashes()).toEqual(fresh.nodes.map((n) => hashWire(toWire(n))));
   expect(page.hashes()).toEqual(await afresh());
-}, 30000);
+}, 120_000);   // a limit for a loaded machine, not for the work (#760, #943)
 
 /** The model built with nothing taken from an earlier build. */
 async function afresh(): Promise<string[]> {
@@ -148,7 +148,7 @@ test('what is kept between builds gives way to a ceiling height, a floor level a
   doc = HouseDocument.parse(start);
   await show();
   expect(page.hashes()).toEqual(await afresh());
-}, 30000);
+}, 120_000);   // a limit for a loaded machine, not for the work (#760, #943)
 
 test('only a tree\'s kind changed (#782): that tree is made again, alone, and nothing else (#784)', async () => {
   const start = doc.toString();
@@ -168,7 +168,7 @@ test('only a tree\'s kind changed (#782): that tree is made again, alone, and no
   expect(work().ground!.made).toBe(was.ground!.made);
   doc = HouseDocument.parse(start);
   await show();
-}, 30000);
+}, 120_000);   // a limit for a loaded machine, not for the work (#760, #943)
 
 test('a build that was not shown: its floors are sent again, the others stay', async () => {
   const main = (doc.raw().floors as any[]).findIndex((f) => f.id === 'main');
@@ -179,7 +179,7 @@ test('a build that was not shown: its floors are sent again, the others stay', a
   doc.set(['floors', main, 'furniture', 1, 'at'], [2.3, 2.4]);
   await show();                                                     // holds the page against a full build
   expect(page.roots.size).toBe(r.nodes.length);
-}, 30000);
+}, 120_000);   // a limit for a loaded machine, not for the work (#760, #943)
 
 // ---------------------------------------------------------------------------------------------------------------
 // A long series of different edits (#784): after each one, what the page holds (built with everything the editor

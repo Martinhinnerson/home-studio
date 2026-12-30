@@ -56,4 +56,4 @@ test('a neighbour’s building on the map, and the building the home is in, in a
   // a floor is seen cut open, from right over its walls
   expect(await ask('camera:home:4.4,3.5,2.9,0,0,0')).toBeNull();
   expect(await stuckShot(card, [shot('all')])).toBeNull();
-}, 30_000);
+}, 120_000);   // a limit for a loaded machine, not for the work (#760, #943)

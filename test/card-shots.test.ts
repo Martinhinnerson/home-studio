@@ -50,6 +50,7 @@ describe('a states file', () => {
     expect(refusal(() => source({ 'cover.blind': { state: 'open', attributes: { current_position: 120 } } }))).toContain('0 to 100');
     expect(refusal(() => source({ 'cover.blind': { state: 'closed', attributes: { current_position: 40 } } }))).toContain('is closed at current_position 40');
     expect(refusal(() => source({ 'light.hall': { state: 'on', attributes: { rgb_color: 'red' } } }))).toContain('rgb_color');
+    expect(refusal(() => source({ 'light.hall': { state: 'on', attributes: { rgbww_color: [0, 0, 0, 255] } } }))).toContain('rgbww_color');
     expect(source({ 'light.hall': 'unavailable', 'sensor.hall_temperature': 'unknown', 'sensor.mode': 'eco' }).unknown).toEqual([]);
   });
 

@@ -45,7 +45,7 @@ export interface InventoryObject {
   triangles: number;
 }
 
-const BINDINGS = ['entity', 'kind', 'steam', 'remaining', 'status', 'alert', 'alert_text'];
+const BINDINGS = ['entity', 'kind', 'steam', 'remaining', 'status', 'alert', 'alert_text', 'soc', 'power', 'progress'];
 
 /** Every `type: import` entry of a (raw) ha-home-studio house file, with its uid. */
 export function importEntries(raw: any): ImportEntry[] {

@@ -12,6 +12,8 @@ import { volText } from '../../src/core/display-units.ts';
 import { heatLoss, wText } from '../../src/core/heatloss.ts';
 import { loadHouse } from '../../src/core/index.ts';
 import { floorLight } from '../../src/core/lighting.ts';
+import { shareText, solarMoment, solarSetup, wattText } from '../../src/core/solar-yield.ts';
+import { zonedTime } from '../../src/core/solar.ts';
 import { radioCoverage } from '../../src/core/radio.ts';
 import { sitesCutFill } from '../../src/geom/cut-fill.ts';
 import { chromium, deadline, serveEditor, track, type Page } from './guard.ts';
@@ -49,10 +51,11 @@ const bareDir = join(dir, 'bare');
 await mkdir(bareDir);
 await writeFile(join(dir, 'house.yaml'), TEXT);
 await writeFile(join(bareDir, 'house.yaml'), BARE);
+const solarDir = join(import.meta.dir, '../fixtures/solar'), SOLAR = await readFile(join(solarDir, 'house.yaml'), 'utf8');
 const house = loadHouse(TEXT, { lenient: true });
 assert.deepEqual(house.problems, []);
 
-const server = serveEditor(() => new Map([['cottage', dir], ['bare', bareDir]]));
+const server = serveEditor(() => new Map([['cottage', dir], ['bare', bareDir], ['solar', solarDir]]));
 const errors: string[] = [];
 const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] });
 
@@ -97,8 +100,8 @@ const fits = (page: Page) => page.evaluate(() => {
 });
 
 /** Each study, the card it shows, and where it can be seen ('' : anywhere). */
-const STUDIES: [id: string, card: string, where: '' | 'floor plan' | 'site plan'][] = [['sun', 'sun', ''], ['light', 'light', 'floor plan'], ['coverage', 'coverage', 'floor plan'], ['sound', 'sound', 'floor plan'],
-  ['runoff', 'runoff', 'site plan'], ['sections', 'sections', 'floor plan'], ['heat', 'heat', ''], ['radio', 'radio', 'floor plan'], ['earth', 'earth', 'site plan'], ['checks', 'checks', '']];
+const STUDIES: [id: string, card: string, where: '' | 'floor plan' | 'site plan'][] = [['sun', 'sun', ''], ['solar', 'solar', ''], ['light', 'light', 'floor plan'], ['coverage', 'coverage', 'floor plan'], ['sound', 'sound', 'floor plan'],
+  ['runoff', 'runoff', 'site plan'], ['sections', 'sections', 'floor plan'], ['heat', 'heat', ''], ['radio', 'radio', 'floor plan'], ['mesh', 'mesh', 'floor plan'], ['earth', 'earth', 'site plan'], ['checks', 'checks', '']];
 const STARTS = [['floor', 'floor'], ['floor', 'plan'], ['site', 'floor']] as const;
 const PICTURES: Record<string, string> = { light: 'lighting', coverage: 'coverage', runoff: 'runoff', radio: 'radio', earth: 'earth' };
 
@@ -180,11 +183,66 @@ const PARTS: Record<string, () => Promise<void>> = {
     await feet.context().close();
   },
 
+  /** Solar panels (#962): the core's numbers, a time shared with Realistic, and shaded panels darker in 3D only. */
+  async solar() {
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone, s = solarSetup(loadHouse(SOLAR).house, { latitude: 59, longitude: 18, north: 0, tz }), g = s.groups[0]!;
+    const card = '.study-card[data-study=solar]', layer = (page: Page) => page.evaluate(() => (window as any).studio.ed.overlay.layers.get('solar-shade')?.children.length ?? 0);
+    const setTime = (page: Page, m: number) => page.locator(`${card} [data-solar=time]`).evaluate((e, v) => { (e as HTMLInputElement).value = String(v); e.dispatchEvent(new Event('input')); }, m);
+    // a time when the tree shades some of them, whatever this machine's time zone is
+    const date = '2026-12-21', at = (m: number) => solarMoment(s, g, zonedTime(date, m, tz)), dark = Array.from({ length: 288 }, (_, i) => i * 5).find((m) => { const { lit } = at(m); return lit !== null && lit > 0.1 && lit < 0.6; })!;
+    for (const o of [{ width: 1440 }, { width: 1440, dark: true }, { width: 390, language: 'sv' }]) {
+      const page = await open({ ...o, example: 'solar' }), name = `solar-${o.width}${o.dark ? '-dark' : ''}`;
+      await go(page, 'site', 'floor');
+      await press(page, 'solar'); await shown(page, 'solar');
+      await page.locator(`${card} [data-solar=date]`).fill(date);
+      await page.waitForFunction((c) => document.querySelector(c)?.getAttribute('aria-busy') !== 'true' && /10 %|15 %|20 %/.test(document.querySelector(`${c} [data-solar=months]`)?.textContent ?? ''), card);
+      await setTime(page, dark);
+      const now = at(dark);
+      await page.waitForFunction(([c, w]) => document.querySelector(`${c} .solar-now [data-group] td:last-child`)?.textContent === w, [card, wattText(now.w)] as const);
+      assert.deepEqual(await page.locator(`${card} .solar-now [data-group] td`).allInnerTexts(), [shareText(now.lit!), wattText(now.w)]);
+      assert.equal(await layer(page), new Set(now.shade.filter((x) => x > 0)).size, 'a sheet for each share in shade');
+      assert.deepEqual(await fits(page), [], name);
+      if (await page.locator(list).isVisible()) await page.locator('#studies-button').click();
+      await page.evaluate(() => { const { vp } = (window as any).studio.ed; vp.controls.target.set(5, 4, -3); vp.persp.position.set(12, 11, 9); vp.controls.update(); vp.requestRender(); });   // the slope, past the tree
+      await shot(page, name);
+      await page.locator(card).evaluate((e) => { e.scrollTop = 330; });
+      await shot(page, `${name}-year`);
+      if (o.dark || o.width < 700) { await page.context().close(); continue; }
+      // the whole year is there to read, in squares and in a table; pointing at a square says its share
+      assert.equal(await page.locator(`${card} .solar-year tbody tr`).count(), 12);
+      await page.locator(`${card} .solar-year tbody tr`).last().locator('.lit').first().hover();
+      assert.match(await page.locator(`${card} .solar-said`).innerText(), /^Dec, .* in the sun$/);
+      await page.locator(`${card} [data-solar=months] summary`).click();
+      assert.equal(await page.locator(`${card} [data-solar=months] tbody tr`).count(), 12);
+      // drawn on the panels in 3D only, and only where the roof is
+      await go(page, 'site', 'plan');
+      await page.waitForFunction(() => !(window as any).studio.ed.overlay.layers.has('solar-shade'));
+      await go(page, 'floor', 'floor');
+      assert.equal(await layer(page), 0, 'the roof is off');
+      await go(page, 'site', 'floor');
+      await page.waitForFunction(() => (window as any).studio.ed.overlay.layers.has('solar-shade'));
+      // one time with the Realistic view, both ways
+      await openShow(page);
+      await page.locator('#realistic').click();
+      const real = page.locator('#realistic-bar [data-real=time]');
+      await real.waitFor();
+      assert.equal(await real.inputValue(), String(dark));
+      await real.evaluate((e) => { (e as HTMLInputElement).value = '300'; e.dispatchEvent(new Event('input')); });
+      await page.waitForFunction((c) => document.querySelector<HTMLInputElement>(`${c} [data-solar=time]`)!.value === '300', card);
+      await page.waitForFunction(() => !(window as any).studio.ed.overlay.layers.has('solar-shade'), null, { timeout: 10000 });
+      await closeShow(page);
+      await press(page, 'solar');
+      assert.deepEqual(await cards(page), []);
+      assert.equal(await page.evaluate(() => (window as any).studio.ed.history.canUndo), false);
+      await page.context().close();
+    }
+  },
+
   /** What cannot be worked out says what is missing. */
   async missing() {
     const page = await open({ example: 'bare' });
-    const WANT: Record<string, [row: RegExp, card: RegExp]> = { sun: [/no place on the map/, /latitude and longitude/], light: [/no lamps/, /No lamps on this floor/], coverage: [/no sensors/, /No motion sensors/],
-      sound: [/no speakers/, /No speakers or listening places/], runoff: [/no heights/, /Terrain tool/], heat: [/no rooms/, /Draw the walls and the rooms/], radio: [/no radios/, /Access point/], earth: [/no heights/, /Terrain tool/] };
+    const WANT: Record<string, [row: RegExp, card: RegExp]> = { sun: [/no place on the map/, /latitude and longitude/], solar: [/no solar panels/, /Roof tool/], light: [/no lamps/, /No lamps on this floor/], coverage: [/no sensors/, /No motion sensors/],
+      sound: [/no speakers/, /No speakers or listening places/], runoff: [/no heights/, /Terrain tool/], heat: [/no rooms/, /Draw the walls and the rooms/], radio: [/no radios/, /Access point/], earth: [/no heights/, /Terrain tool/], mesh: [/no map yet/, /never starts a scan/] };
     for (const [id, card] of STUDIES) {
       const want = WANT[id];
       await openList(page);
@@ -207,7 +265,7 @@ const PARTS: Record<string, () => Promise<void>> = {
     await page.locator('#studies-button').focus();
     await page.keyboard.press('Enter');
     assert.equal(await at(), 'checks', 'the keyboard is on the first row');
-    for (const id of ['quantities', 'areas', 'renovation', 'sun', 'light']) { await page.keyboard.press('ArrowDown'); assert.equal(await at(), id); }
+    for (const id of ['quantities', 'areas', 'renovation', 'sun', 'solar', 'light']) { await page.keyboard.press('ArrowDown'); assert.equal(await at(), id); }
     await page.keyboard.press('Enter');
     await shown(page, 'light');
     assert.equal(await page.locator(list).isVisible(), true, 'on a desk the list stays');

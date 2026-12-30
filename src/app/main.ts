@@ -1,7 +1,7 @@
 import { dragEscape } from './drag-escape.ts';
 import { wallShape } from './snap.ts';
 import { openMeasurePanel } from './measure-panel.ts';
-import { canWalk, openWalkLink } from './walk-link.ts';
+import { canWalk, openWalkLink } from './walk-link-open.ts';
 import { askCareful, askYes } from './ask-dialog.ts';
 import { mountUnits } from './units-setting.ts';      // first: labels and fields are made in the chosen units (#474)
 import { fetchFeatures, inHomeAssistant } from './hosted.ts';
@@ -15,6 +15,7 @@ import { AutoDims } from './plan-autodims.ts';
 import { OtherFloors } from './other-floor.ts';
 import { SectionLines, sectionLines } from './section-line.ts';
 import { HiddenLayer, hiddenLayer } from './hidden-layer.ts';
+import { PlanRobots } from './plan-robots.ts';
 import { escapeFind, initFind, useCommands } from './find.ts';
 import { showUses } from './materials-library.ts';
 import { commandList } from './command-list.ts';
@@ -104,9 +105,9 @@ import { barFieldKeys } from './option-bar.ts';
 import { barKeyPressed, helpOpen, inBrackets, onKeysChanged, shortcutFor, toggleHelp, written } from './shortcuts.ts';
 import { mountKeyLabels } from './key-labels.ts';
 import { mountDisplayTips } from './display-tips.ts';
-import { RenderMode } from './render-mode.ts';
+import { mountRender, type RenderOpener } from './render-open.ts';
 import { Lens } from './lens.ts';
-import { editorPlace } from './walk-mode.ts';
+import { editorPlace } from './walk-place.ts';
 import { RealisticView } from './realistic.ts';
 import { SurroundingsView } from './surroundings-view.ts';
 import { openHomeBuilding } from './home-building.ts';
@@ -115,6 +116,7 @@ import { showWithinMode } from './within-mode.ts';
 import { WithinView, withinPlanSvg } from './within-view.ts';
 import { mountDetail } from './detail.ts';
 import { LineUp } from './align-map.ts';
+import { AlignRobotOpener } from './align-robot-open.ts';
 import { ShowList } from './show-list.ts';
 import { SplitView, splitOpen } from './split-view.ts';
 import type { CameraPane } from './camera-moves.ts';
@@ -128,7 +130,6 @@ import { type Clip, copySelection, deleteSelection, keepVisible, pasteClip, past
 import { SelectionBar } from './selection-bar.ts';
 import { wallClash } from './wall-clash.ts';
 import { mountContextMenu, type ContextMenu } from './context-menu.ts';
-import { automationStart } from './automation-start.ts';
 import { exitRoom, frameRoom, mountRoomView } from './room-view.ts';
 import type { OpeningTool } from './tool-openings.ts';
 import { installPaletteDrop } from './palette-import.ts';
@@ -254,6 +255,7 @@ new AutoDims(ed, $<HTMLInputElement>('#auto-dims'), $<HTMLButtonElement>('#auto-
 new OtherFloors(ed, $('#show-floors'));   // the floor above or below under the plan (#226)
 new SectionLines(ed);   // section lines on the plan (#439)
 new HiddenLayer(ed);    // what is in the walls (#268)
+new PlanRobots(ed);     // mowers and vacuums on the plan (#949)
 // Find in the house (#427): Ctrl/⌘+K
 initFind(ed, { setTool, shownFloor: () => (vp.site ? 'site' : vp.floors[vp.floor]?.id), goTo: (id) => goToLevel(id),
   reveal: (s) => {
@@ -272,12 +274,14 @@ let show: ShowList | undefined, lens: Lens | undefined;
 const around = new SurroundingsView(ed, vp, { plan: () => { if (vp.site && vp.drafting) showRooms(); }, changed: () => show?.sync(),
   lineUp: () => void lineUp.start(), planUnder: () => lineUp.planUnder() });
 const lineUp = new LineUp({ ed, setSite, setView, toFloor, setTool, tool: () => tool.name, busy: () => drawingNow(), leaveRender: () => render.leave(), redrawPlan: () => { if (vp.site && vp.drafting) showRooms(); } });   // #763
+const alignRobot = new AlignRobotOpener({ ed, goTo: (level) => goToLevel(level), showPlan: () => setView('plan'), setTool, tool: () => tool.name, busy: () => drawingNow(), leaveRender: () => render.leave() });   // #953
 const within = new WithinView(ed, vp, { root: vp.root, solid: () => vp.mode !== 'plan',       // the building an apartment is in (#917)
   changed: (mode) => { vp.fitSun(); if (mode) { vp.requestRender(); if (vp.drafting) showRooms(); } } });
 vp.around = () => within.box();
 vp.beforeFrame = (real) => { around.frame(real); within.frame(); lineUp.frame(); };
 (window as any).studio.within = within;
 (window as any).studio.lineUp = lineUp;
+(window as any).studio.alignRobot = alignRobot;
 (window as any).studio.around = around;
 // the Show list (#755): everything that decides what is seen, the same rows in every view
 show = new ShowList({ ed, setSite, setView, toFloor, busy: () => drawingNow(), place: goToPlace,
@@ -744,7 +748,7 @@ for (const b of document.querySelectorAll<HTMLButtonElement>('#views [data-view]
 // Render (#79): the draft in the shared viewer with simulated states; leaving restores the editor as it was.
 const renderBtn = $<HTMLButtonElement>('#render-button');
 let cutBefore = false;      // half walls when Live opened, which nobody had chosen: they come back after it
-const render: RenderMode = new RenderMode({ ed, el: vpEl, view: {
+const render: RenderOpener = mountRender({ ed, el: vpEl, view: {
   walls: () => ({ whole: vp.wholeWalls, lower: vp.autoHalfWalls, gables: false }),
   lens: () => lens!.choice(),
   rows: (floor, walls, lensAt) => show?.lend(floor, walls && lensAt ? { whole: walls, auto: walls, lens: lensAt } : {}),
@@ -758,12 +762,12 @@ const render: RenderMode = new RenderMode({ ed, el: vpEl, view: {
   // Live opens with whole walls, as side by side does (#780), unless half walls were asked for
   if (on) { cutBefore = !vp.wholeWalls && !cutChosen; if (cutBefore) setWholeWalls(true); }
   else if (cutBefore) { cutBefore = false; setWholeWalls(false); }
-  if (on) { releaseXray(); show?.open(false); lineUp.stop(); }
+  if (on) { releaseXray(); show?.open(false); lineUp.stop(); alignRobot.stop(); }
   renderBtn.classList.toggle('on', on);
   renderBtn.setAttribute('aria-pressed', String(on));
   for (const b of document.querySelectorAll<HTMLButtonElement>('#views [data-view]')) b.classList.toggle('on', !on && b.dataset.view === vp.mode);
   split.block('render', on);
-} });
+} }, { button: renderBtn, walk: $('#walk'), made: (m) => { (window as any).studio.render = m; } });      // Live itself is fetched later (#985)
 lens = new Lens(vp, () => (render.walking.active ? 'walk' : render.active ? 'live' : 'edit'), () => render.viewChanged());
 // "Side by side" (#220): the plan beside a 3D pane of its own camera (split-view.ts).
 const split = new SplitView({ ed, work: $('#work'), views: $('#views'), tool: () => tool.name, showPlan: () => setView('plan'), fit: () => fitView(),
@@ -1066,6 +1070,7 @@ $('#context-bar').append(guide);   // #142: the step text and Finish/Cancel live
 // #92: the bar's height, so the floor switcher above it clears it when it wraps onto more rows
 new ResizeObserver(() => {
   $('#viewport').style.setProperty('--ctx-h', `${$('#context-bar').offsetHeight}px`);
+  $('#toast').style.setProperty('--ctx-h', `${$('#context-bar').offsetHeight}px`);      // a message stays above the bar (#943)
   vp.requestRender();                      // the floating controls moved: labels keep clear of them (#344)
 }).observe($('#context-bar'));
 function updateGuide() {
@@ -1157,7 +1162,7 @@ const contextMenu: ContextMenu = mountContextMenu(ed, {
   canPaste: () => !!clip,
   paste: (at) => { if (at) hovered = at; clipboardKey('v'); },
   measure: () => setTool('measure'),
-  automate: () => { const got = automationStart(ed); if (typeof got === 'string') render.automate(got); else ed.toast(got.why); },
+  automate: () => render.automateSelected(),
   properties: () => panel.setTab('properties'),
   mergeRoom: () => {
     const s = ed.selection, room: any = s?.kind === 'room' ? ed.doc?.get(s.path) : null;
@@ -2009,7 +2014,7 @@ $('#menu-alternatives').onclick = () => {
 };
 $('#menu-measure').onclick = () => { if (panel.commitPending()) openMeasurePanel(ed, () => panel.commitPending()); };
 void canWalk().then((can) => { $('#menu-walk').hidden = !can; if (can) panel.render(); });      // #323
-$('#menu-walk').onclick = () => { if (panel.commitPending()) openWalkLink(ed, inHomeAssistant() ? {} : { connect: () => void openHaSettings() }); };
+$('#menu-walk').onclick = () => { if (panel.commitPending()) void openWalkLink(ed, inHomeAssistant() ? {} : { connect: () => void openHaSettings() }); };
 $('#menu-assets').onclick = () => { if (panel.commitPending()) void showAssets(ed); };
 /** Quantities (#795); a row of it selects the room or the things it counts, in the drawing. */
 async function showQuantities(part?: 'rooms' | 'shopping'): Promise<void> {

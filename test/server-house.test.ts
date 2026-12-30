@@ -45,7 +45,7 @@ test('the published site and the Home Assistant panel never ask for it', async (
     expect(asked.filter((a) => a.includes('house-save'))).toEqual([]);
     expect(servedName(source)).toBe('villa');
   }
-}, 30000);
+}, 120_000);   // a limit for a loaded machine, not for the work (#760, #943)
 
 test('a house the server was started with has a home; an example beside it has none', async () => {
   page('http://localhost:5173/', { saves: ['cottage'] }, { 'api/house-save/open': () => [200, OPEN] });

@@ -1,0 +1,59 @@
+{
+  "id": "ups",
+  "name": "UPS (backup power)",
+  "category": "Tech",
+  "size": [
+    0.15,
+    0.38,
+    0.22
+  ],
+  "facing": "n",
+  "roles": {
+    "frame": "frame",
+    "dark": "dark",
+    "metal": "metal",
+    "Gauge": "gauge"
+  },
+  "default_materials": {
+    "frame": "#2b2e33",
+    "dark": "#121316",
+    "metal": "#8e9298",
+    "gauge": "#3ddc84"
+  },
+  "materials": {
+    "frame": {
+      "color": "#2b2e33",
+      "rough": 0.7,
+      "role": "frame"
+    },
+    "dark": {
+      "color": "#121316",
+      "rough": 0.7,
+      "role": "dark"
+    },
+    "metal": {
+      "color": "#8e9298",
+      "rough": 0.7,
+      "role": "metal"
+    },
+    "Gauge": {
+      "color": "#3ddc84",
+      "rough": 0.7,
+      "role": "gauge"
+    }
+  },
+  "copy_of": "",
+  "measured": false,
+  "source": "drawn for home-studio from usual sizes; no particular product",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {},
+  "words": "ups backup power battery uninterruptible reservkraft avbrottsfri strömförsörjning batteri",
+  "type": "box",
+  "z": 0,
+  "plan": "battery",
+  "main": "frame",
+  "keep_materials": true
+}

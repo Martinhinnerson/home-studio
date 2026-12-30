@@ -107,4 +107,4 @@ test('build --ifc leaves them out of house.ifc, --ha-names keeps them; house.glb
     expect(readFileSync(join(out, 'house.ifc'), 'utf8').includes('zz_')).toBe(i === 1);
     expect(glbJson(new Uint8Array(readFileSync(join(out, 'house.glb'))))).toContain('Glow light.zz_one');
   }));
-}, 30_000);
+}, 120_000);   // a limit for a loaded machine, not for the work (#760, #943)

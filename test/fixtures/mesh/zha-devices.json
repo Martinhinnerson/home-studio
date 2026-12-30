@@ -1,0 +1,388 @@
+{
+ "id": 42,
+ "type": "result",
+ "success": true,
+ "result": [
+  {
+   "ieee": "00:12:4b:00:00:00:00:c0",
+   "nwk": 0,
+   "manufacturer": "Example",
+   "model": "MADE-UP-1",
+   "name": "Coordinator",
+   "quirk_applied": false,
+   "quirk_class": "",
+   "manufacturer_code": 0,
+   "power_source": "Mains",
+   "lqi": null,
+   "rssi": null,
+   "last_seen": "2026-12-17T10:00:00",
+   "available": true,
+   "device_type": "Coordinator",
+   "active_coordinator": true,
+   "entities": [],
+   "neighbors": [
+    {
+     "device_type": "Router",
+     "rx_on_when_idle": "On",
+     "relationship": "Sibling",
+     "extended_pan_id": "00:00:00:00:00:00:00:01",
+     "ieee": "00:12:4b:00:00:00:00:c1",
+     "nwk": "0x1A01",
+     "permit_joining": "NotAccepting",
+     "depth": "1",
+     "lqi": "180"
+    },
+    {
+     "device_type": "Router",
+     "rx_on_when_idle": "On",
+     "relationship": "Sibling",
+     "extended_pan_id": "00:00:00:00:00:00:00:01",
+     "ieee": "00:12:4b:00:00:00:00:c2",
+     "nwk": "0x1A02",
+     "permit_joining": "NotAccepting",
+     "depth": "1",
+     "lqi": "20"
+    },
+    {
+     "device_type": "EndDevice",
+     "rx_on_when_idle": "On",
+     "relationship": "Child",
+     "extended_pan_id": "00:00:00:00:00:00:00:01",
+     "ieee": "00:12:4b:00:00:00:00:c3",
+     "nwk": "0x2B01",
+     "permit_joining": "NotAccepting",
+     "depth": "1",
+     "lqi": "140"
+    }
+   ],
+   "routes": [],
+   "endpoint_names": [],
+   "user_given_name": null,
+   "device_reg_id": "made-up-0",
+   "area_id": null
+  },
+  {
+   "ieee": "00:12:4b:00:00:00:00:c1",
+   "nwk": 6657,
+   "manufacturer": "Example",
+   "model": "MADE-UP-1",
+   "name": "Example MADE-UP-1",
+   "quirk_applied": false,
+   "quirk_class": "",
+   "manufacturer_code": 0,
+   "power_source": "Mains",
+   "lqi": null,
+   "rssi": null,
+   "last_seen": "2026-12-17T10:00:01",
+   "available": true,
+   "device_type": "Router",
+   "active_coordinator": false,
+   "entities": [
+    {
+     "entity_id": "switch.hall_plug",
+     "name": "Hall plug"
+    },
+    {
+     "entity_id": "sensor.hall_plug_power",
+     "name": "Hall plug"
+    }
+   ],
+   "neighbors": [
+    {
+     "device_type": "Coordinator",
+     "rx_on_when_idle": "On",
+     "relationship": "Sibling",
+     "extended_pan_id": "00:00:00:00:00:00:00:01",
+     "ieee": "00:12:4b:00:00:00:00:c0",
+     "nwk": "0x0000",
+     "permit_joining": "NotAccepting",
+     "depth": "1",
+     "lqi": "150"
+    },
+    {
+     "device_type": "Router",
+     "rx_on_when_idle": "On",
+     "relationship": "Sibling",
+     "extended_pan_id": "00:00:00:00:00:00:00:01",
+     "ieee": "00:12:4b:00:00:00:00:c2",
+     "nwk": "0x1A02",
+     "permit_joining": "NotAccepting",
+     "depth": "1",
+     "lqi": "90"
+    },
+    {
+     "device_type": "EndDevice",
+     "rx_on_when_idle": "On",
+     "relationship": "Child",
+     "extended_pan_id": "00:00:00:00:00:00:00:01",
+     "ieee": "00:12:4b:00:00:00:00:c4",
+     "nwk": "0x2B02",
+     "permit_joining": "NotAccepting",
+     "depth": "1",
+     "lqi": "30"
+    },
+    {
+     "device_type": "EndDevice",
+     "rx_on_when_idle": "On",
+     "relationship": "Child",
+     "extended_pan_id": "00:00:00:00:00:00:00:01",
+     "ieee": "00:12:4b:00:00:00:00:c7",
+     "nwk": "0x2B05",
+     "permit_joining": "NotAccepting",
+     "depth": "1",
+     "lqi": "200"
+    }
+   ],
+   "routes": [
+    {
+     "dest_nwk": "0x0000",
+     "route_status": "Active",
+     "memory_constrained": false,
+     "many_to_one": true,
+     "route_record_required": false,
+     "next_hop": "0x0000"
+    }
+   ],
+   "endpoint_names": [],
+   "user_given_name": "Hall plug",
+   "device_reg_id": "made-up-1",
+   "area_id": null
+  },
+  {
+   "ieee": "00:12:4b:00:00:00:00:c2",
+   "nwk": 6658,
+   "manufacturer": "Example",
+   "model": "MADE-UP-1",
+   "name": "Bed lamp",
+   "quirk_applied": false,
+   "quirk_class": "",
+   "manufacturer_code": 0,
+   "power_source": "Mains",
+   "lqi": null,
+   "rssi": null,
+   "last_seen": "2026-12-17T10:00:02",
+   "available": true,
+   "device_type": "Router",
+   "active_coordinator": false,
+   "entities": [
+    {
+     "entity_id": "light.bed_lamp",
+     "name": "Bed lamp"
+    }
+   ],
+   "neighbors": [
+    {
+     "device_type": "Coordinator",
+     "rx_on_when_idle": "On",
+     "relationship": "Sibling",
+     "extended_pan_id": "00:00:00:00:00:00:00:01",
+     "ieee": "00:12:4b:00:00:00:00:c0",
+     "nwk": "0x0000",
+     "permit_joining": "NotAccepting",
+     "depth": "1",
+     "lqi": "30"
+    },
+    {
+     "device_type": "Router",
+     "rx_on_when_idle": "On",
+     "relationship": "Sibling",
+     "extended_pan_id": "00:00:00:00:00:00:00:01",
+     "ieee": "00:12:4b:00:00:00:00:c1",
+     "nwk": "0x1A01",
+     "permit_joining": "NotAccepting",
+     "depth": "1",
+     "lqi": "120"
+    },
+    {
+     "device_type": "EndDevice",
+     "rx_on_when_idle": "On",
+     "relationship": "Child",
+     "extended_pan_id": "00:00:00:00:00:00:00:01",
+     "ieee": "00:12:4b:00:00:00:00:c5",
+     "nwk": "0x2B03",
+     "permit_joining": "NotAccepting",
+     "depth": "1",
+     "lqi": "110"
+    },
+    {
+     "device_type": "EndDevice",
+     "rx_on_when_idle": "On",
+     "relationship": "Child",
+     "extended_pan_id": "00:00:00:00:00:00:00:01",
+     "ieee": "00:12:4b:00:00:00:00:c6",
+     "nwk": "0x2B04",
+     "permit_joining": "NotAccepting",
+     "depth": "1",
+     "lqi": "85"
+    }
+   ],
+   "routes": [
+    {
+     "dest_nwk": "0x0000",
+     "route_status": "Active",
+     "memory_constrained": false,
+     "many_to_one": true,
+     "route_record_required": false,
+     "next_hop": "0x0000"
+    }
+   ],
+   "endpoint_names": [],
+   "user_given_name": null,
+   "device_reg_id": "made-up-2",
+   "area_id": null
+  },
+  {
+   "ieee": "00:12:4b:00:00:00:00:c3",
+   "nwk": 11009,
+   "manufacturer": "Example",
+   "model": "MADE-UP-1",
+   "name": "Front door",
+   "quirk_applied": false,
+   "quirk_class": "",
+   "manufacturer_code": 0,
+   "power_source": "Battery or Unknown",
+   "lqi": null,
+   "rssi": null,
+   "last_seen": "2026-12-17T10:00:03",
+   "available": true,
+   "device_type": "EndDevice",
+   "active_coordinator": false,
+   "entities": [
+    {
+     "entity_id": "binary_sensor.front_door_contact",
+     "name": "Front door"
+    },
+    {
+     "entity_id": "sensor.front_door_battery",
+     "name": "Front door"
+    }
+   ],
+   "neighbors": [],
+   "routes": [],
+   "endpoint_names": [],
+   "user_given_name": null,
+   "device_reg_id": "made-up-3",
+   "area_id": null
+  },
+  {
+   "ieee": "00:12:4b:00:00:00:00:c4",
+   "nwk": 11010,
+   "manufacturer": "Example",
+   "model": "MADE-UP-1",
+   "name": "Hall motion",
+   "quirk_applied": false,
+   "quirk_class": "",
+   "manufacturer_code": 0,
+   "power_source": "Battery or Unknown",
+   "lqi": null,
+   "rssi": null,
+   "last_seen": "2026-12-17T10:00:04",
+   "available": true,
+   "device_type": "EndDevice",
+   "active_coordinator": false,
+   "entities": [
+    {
+     "entity_id": "binary_sensor.hall_motion",
+     "name": "Hall motion"
+    }
+   ],
+   "neighbors": [],
+   "routes": [],
+   "endpoint_names": [],
+   "user_given_name": null,
+   "device_reg_id": "made-up-4",
+   "area_id": null
+  },
+  {
+   "ieee": "00:12:4b:00:00:00:00:c5",
+   "nwk": 11011,
+   "manufacturer": "Example",
+   "model": "MADE-UP-1",
+   "name": "Bath leak",
+   "quirk_applied": false,
+   "quirk_class": "",
+   "manufacturer_code": 0,
+   "power_source": "Battery or Unknown",
+   "lqi": null,
+   "rssi": null,
+   "last_seen": "2026-12-17T10:00:05",
+   "available": true,
+   "device_type": "EndDevice",
+   "active_coordinator": false,
+   "entities": [
+    {
+     "entity_id": "binary_sensor.bath_leak",
+     "name": "Bath leak"
+    }
+   ],
+   "neighbors": [],
+   "routes": [],
+   "endpoint_names": [],
+   "user_given_name": null,
+   "device_reg_id": "made-up-5",
+   "area_id": null
+  },
+  {
+   "ieee": "00:12:4b:00:00:00:00:c6",
+   "nwk": 11012,
+   "manufacturer": "Example",
+   "model": "MADE-UP-1",
+   "name": "Bedroom climate",
+   "quirk_applied": false,
+   "quirk_class": "",
+   "manufacturer_code": 0,
+   "power_source": "Battery or Unknown",
+   "lqi": null,
+   "rssi": null,
+   "last_seen": "2026-12-17T10:00:06",
+   "available": true,
+   "device_type": "EndDevice",
+   "active_coordinator": false,
+   "entities": [
+    {
+     "entity_id": "sensor.bed_temperature",
+     "name": "Bedroom climate"
+    },
+    {
+     "entity_id": "sensor.bed_humidity",
+     "name": "Bedroom climate"
+    }
+   ],
+   "neighbors": [],
+   "routes": [],
+   "endpoint_names": [],
+   "user_given_name": null,
+   "device_reg_id": "made-up-6",
+   "area_id": null
+  },
+  {
+   "ieee": "00:12:4b:00:00:00:00:c7",
+   "nwk": 11013,
+   "manufacturer": "Example",
+   "model": "MADE-UP-1",
+   "name": "Garage button",
+   "quirk_applied": false,
+   "quirk_class": "",
+   "manufacturer_code": 0,
+   "power_source": "Battery or Unknown",
+   "lqi": null,
+   "rssi": null,
+   "last_seen": "2026-12-17T10:00:07",
+   "available": true,
+   "device_type": "EndDevice",
+   "active_coordinator": false,
+   "entities": [
+    {
+     "entity_id": "event.garage_button",
+     "name": "Garage button"
+    }
+   ],
+   "neighbors": [],
+   "routes": [],
+   "endpoint_names": [],
+   "user_given_name": null,
+   "device_reg_id": "made-up-7",
+   "area_id": null
+  }
+ ]
+}

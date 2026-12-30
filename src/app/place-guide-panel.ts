@@ -32,8 +32,11 @@ interface Target { floor: string; room: string; at: P; label: string }
 const KINDS: Record<GuideKind, string> = {
   lamp: msg('Lamp'), screen: msg('screen'), speaker: msg('speaker'), camera: msg('camera'), heat: msg('heat'), running: msg('Appliance'),
   mower: msg('mower'), water: msg('Water tap'), lift: msg('Garage door'), meter: msg('Device'), motion: msg('Motion sensor'),
-  leak: msg('Leak sensor'), power: msg('Power sensor'), contact: msg('Door contact'), 'room-climate': msg('Room temperature sensor'),
+  leak: msg('Leak sensor'), power: msg('Power sensor'), contact: msg('Door contact'), 'room-climate': msg('Room temperature sensor'), panels: msg('Solar panels'),
 };
+
+/** What it is, in words; Home Assistant's Energy settings know the battery and the inverter (#959). */
+const kindName = (e: GuideEntry): string => (e.energy === 'battery' ? t('Battery for the home') : e.energy === 'inverter' ? t('Inverter for the solar panels') : t(KINDS[e.kind]));
 
 const views = new WeakMap<Editor, PlaceGuideView>();
 export function placeGuideView(ed: Editor): PlaceGuideView {
@@ -356,7 +359,7 @@ export class PlaceGuideView {
     if (!changes) return this.say(currentToolNote()?.text ?? (this.ed.refusal || t('the change was refused')), true);
     this.clearGhost();
     const first = made.place.commands[0]!, id = changes[made.before.length]?.id;
-    if (id) this.ed.select(this.ed.selectionFrom(first.op === 'sensor.add' ? { src: id } : { uid: id }));
+    if (id) this.ed.select(this.ed.selectionFrom(first.op === 'sensor.add' || entry.kind === 'panels' ? { src: id } : { uid: id }));
     this.done(entry, next, made.place.room, false);
   }
 
@@ -374,6 +377,7 @@ export class PlaceGuideView {
   private done(entry: GuideEntry, next: GuideEntry | null, room: string | null, linked: boolean): void {
     const name = room && this.ed.raw.floors?.flatMap((f: any) => f.rooms ?? []).find((r: any) => String(r.key) === room)?.name;
     const said = linked ? t('Linked {name} to what was drawn.', { name: entry.name })
+      : entry.kind === 'panels' ? t('{name} is on the roof.', { name: entry.name })
       : name ? t('Placed {name} in {room}.', { name: entry.name, room: name }) : t('Placed {name}.', { name: entry.name });
     if (next) this.arm(next, said);
     else { this.armedId = null; this.say(`${said} ${t('All devices are placed or skipped.')}`); this.render(); }
@@ -460,7 +464,7 @@ export class PlaceGuideView {
 
     const item = (e: GuideEntry) => {
       const b = h('button', { type: 'button', 'data-entry': e.id, 'aria-pressed': String(e.id === this.armedId) },
-        h('span', { class: 'guide-name' }, e.name), h('span', { class: 'sub' }, t(KINDS[e.kind]) + (e.unavailable ? ` · ${t('unavailable')}` : '')));
+        h('span', { class: 'guide-name' }, e.name), h('span', { class: 'sub' }, kindName(e) + (e.unavailable ? ` · ${t('unavailable')}` : '')));
       b.onclick = () => this.arm(e);
       const look = this.lookOf(e), extra: Node[] = [];
       if (look) {
@@ -516,7 +520,7 @@ export class PlaceGuideView {
       }));
     }
     return h('div', { class: 'guide-card', role: 'group', 'aria-label': entry.name },
-      h('strong', {}, entry.name), h('div', { class: 'sub' }, [t(KINDS[entry.kind]), entry.manufacturer, entry.model, entry.entity].filter(Boolean).join(' · ')),
+      h('strong', {}, entry.name), h('div', { class: 'sub' }, [kindName(entry), entry.manufacturer, entry.model, entry.entity].filter(Boolean).join(' · ')),
       ...(targets.length ? [h('label', {}, where, select), button(t('Place there'), 'place', () => {
         const x = targets[+select.value]!;
         const i = (this.ed.raw.floors ?? []).findIndex((f: any) => String(f.id) === x.floor);
@@ -540,6 +544,7 @@ function refusal(e: unknown): string {
     case 'has-contact': return t('That door already has a contact.');
     case 'has-temperature': return t('That room already has a temperature sensor.');
     case 'has-humidity': return t('That room already has a humidity sensor.');
+    case 'no-roof': return t('There is no sloping roof there for solar panels.');
   }
 }
 

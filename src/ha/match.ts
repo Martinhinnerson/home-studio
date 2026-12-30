@@ -64,11 +64,12 @@ export function kindForDevice(kind: unknown): HaKind {
     case 'running': return 'running';
     case 'heat': return 'climate';
     case 'water': return 'water';
-    case 'charger': return 'sensor';
+    case 'charger': case 'inverter': return 'sensor';
+    case 'battery': return 'battery';
     case 'car': return 'battery';
     case 'lift': return 'lift';
     case 'heatpump': return 'binary';
-    case 'mower': return 'mower';
+    case 'mower': case 'vacuum': return 'mower';
     default: return 'any';
   }
 }
@@ -268,9 +269,11 @@ export function haFieldFor(raw: any, path: Path): { kind: HaKind; area: string |
   if (floor && list === 'lamps' && key === 'entity') return r('light', area);
   // furniture, outdoor things, garden features and any other item
   if (path.includes('alert')) return r('binary', area);
+  if (path.includes('tags')) return key === 'entity' ? r('any', area) : null;
+  if (path.includes('detect')) return r('motion', area);     // what a camera sees (#969)
   switch (key) {
     case 'entity': return r(kindForDevice(parent?.kind), area);
-    case 'sensor': case 'remaining': case 'status': case 'supply': return r('sensor', area);
+    case 'sensor': case 'remaining': case 'status': case 'supply': case 'soc': case 'power': case 'progress': return r('sensor', area);
     case 'presence': return r('presence', area);
     case 'lock': return r('lock', area);
     case 'location': return r('any', area);

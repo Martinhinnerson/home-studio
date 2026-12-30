@@ -1,5 +1,5 @@
 import { piece, turned, disc, rod, tilted } from '../../../tools/library/parts.ts';
 
 export const { meta, defaults, build } = piece({
-  id: 'lamp-desk', name: 'Desk lamp, jointed', sv: 'Skrivbordslampa, ledad', category: 'Lamps', words: 'work lamp adjustable arm arbetslampa skrivbordslampa', type: 'box', plan: 'lamp', lamp: true, z: 0.74, paint: { metal: 'black', lamp: '#fff1d0' } },
+  id: 'lamp-desk', name: 'Desk lamp, jointed', sv: 'Skrivbordslampa, ledad', category: 'Lamps', words: 'work lamp adjustable arm arbetslampa skrivbordslampa', type: 'box', plan: 'lamp', lamp: true, light: [[0.114, 0, 0.373]], z: 0.74, paint: { metal: 'black', lamp: '#fff1d0' } },
   (m, p) => { disc(m, -0.12, 0, 0.08, 0, 0.022, p.metal, 20); m.ball(-0.12, 0, 0.035, 0.016, p.metal, 1, 5, 8); for (const y of [-0.008, 0.008]) { rod(m, [-0.12, y, 0.035], [-0.2, y, 0.32], 0.004, p.metal, 0.004, 6); rod(m, [-0.2, y, 0.32], [0.05, y, 0.46], 0.004, p.metal, 0.004, 6); } m.hcyl(-0.2, 0, 0.32, 0.013, 0.03, p.metal, 'y', 10); m.hcyl(0.05, 0, 0.46, 0.013, 0.03, p.metal, 'y', 10); tilted(m, -28, 0.05, 0.46, (t) => { turned(t, 0.05, 0, [[0.08, 0.34], [0.06, 0.41], [0.026, 0.45], [0.022, 0.475]], p.metal, 18, 1, 1, [false, true]); turned(t, 0.05, 0, [[0.07, 0.36], [0.07, 0.363]], p.lamp, 18); }); });

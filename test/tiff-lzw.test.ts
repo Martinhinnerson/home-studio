@@ -1,5 +1,6 @@
 // GeoTIFF heights packed with LZW, and files that also hold smaller copies of the image (#675). Made-up files.
 import { describe, expect, test } from 'bun:test';
+import { cpuNow } from './cpu-time.ts';
 import { createHash } from 'node:crypto';
 import { deflateSync } from 'node:zlib';
 import { parseGeoTiff } from '../src/io/terrain-tiff.ts';
@@ -43,9 +44,9 @@ describe('LZW', () => {
     for (let i = 0; i < packed.length; i += 7) { const p = packed.slice(); p[i]! ^= 0x55; expect([undefined, data.length]).toContain(unpackLzw(p, data.length)?.length); }
   });
   test('a small block cannot claim a large one', () => {
-    const t = performance.now();
+    const t = cpuNow();                        // processor time: a loaded machine does not count
     expect(unpackLzw(codes(256, 0, 258, 259, 257), 1e9)).toBeNull();
-    expect(performance.now() - t).toBeLessThan(200);
+    expect(cpuNow() - t).toBeLessThan(200);
   });
 });
 
@@ -137,9 +138,9 @@ describe('GeoTIFF', () => {
         if (id === 256) view.setUint32(entry + 8, 5000, true);
         if (id === 257 || id === 278) view.setUint32(entry + 8, 2000, true);
       }
-      const t = performance.now();
+      const t = cpuNow();
       expect(await kindOf(file)).not.toBe('read');
-      expect(performance.now() - t).toBeLessThan(200);
+      expect(cpuNow() - t).toBeLessThan(200);
     }
   });
 });

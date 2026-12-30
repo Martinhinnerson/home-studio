@@ -1,0 +1,51 @@
+{
+  "id": "electricity-meter",
+  "name": "Electricity meter",
+  "category": "Tech",
+  "size": [
+    0.18,
+    0.09,
+    0.27
+  ],
+  "facing": "n",
+  "roles": {
+    "frame": "frame",
+    "dark": "dark",
+    "metal": "metal"
+  },
+  "default_materials": {
+    "frame": "#e4e2dc",
+    "dark": "#2b2e33",
+    "metal": "#9a9da2"
+  },
+  "materials": {
+    "frame": {
+      "color": "#e4e2dc",
+      "rough": 0.7,
+      "role": "frame"
+    },
+    "dark": {
+      "color": "#2b2e33",
+      "rough": 0.7,
+      "role": "dark"
+    },
+    "metal": {
+      "color": "#9a9da2",
+      "rough": 0.7,
+      "role": "metal"
+    }
+  },
+  "copy_of": "",
+  "measured": false,
+  "source": "drawn for home-studio from usual sizes; no particular product",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {},
+  "words": "meter energy power grid elmätare mätare el",
+  "type": "box",
+  "z": 1.3,
+  "plan": "meter",
+  "main": "frame"
+}

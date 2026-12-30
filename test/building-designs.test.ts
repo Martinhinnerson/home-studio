@@ -286,7 +286,7 @@ describe('building designs (#686)', () => {
       expect(await runAlt(['create', house, 'x', '--building', 'Cottage 1', '--box', '6'])).toBe(2);
       expect(await runAlt(['show', house, 'box', 'box'])).toBe(3);
     } finally { console.log = log; console.error = error; process.stdout.write = write; }
-  }, 30000);
+  }, 120_000);   // a limit for a loaded machine, not for the work (#760, #943)
 
   test('show --preview draws the plan of the combined house (2D, no Chrome)', async () => {
     const house = tmp(), png = join(house, '..', 'plan.png'), log = console.log;
@@ -295,5 +295,5 @@ describe('building designs (#686)', () => {
     try { expect(await runAlt(['show', house, 'box', '--preview', png])).toBe(0); } finally { console.log = log; }
     expect(readFileSync(png).subarray(1, 4).toString()).toBe('PNG');
     expect(read(house)).toBe(read(FIXTURE));
-  }, 30000);
+  }, 120_000);   // a limit for a loaded machine, not for the work (#760, #943)
 });

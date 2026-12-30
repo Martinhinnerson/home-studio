@@ -136,7 +136,7 @@ describe('conversations with the fake provider', () => {
     const ev = await turn(s, req({ conversation: 'conv-slow1', message: 'slow' }));
     expect(ev.at(-1)).toMatchObject({ type: 'error', code: 'timeout' });
     expect(s.running).toBe(0);
-  }, 10_000);
+  }, 120_000);   // a limit for a loaded machine, not for the work (#760, #943)
 
   test('failures and closing', async () => {
     const s = sessions();
@@ -171,7 +171,7 @@ describe('the Claude Code provider, against a stand-in claude', () => {
     expect(i).toMatchObject({ id: 'claude', available: true, version: '9.9.9 (Fake Claude)' });
     expect(i.destination).toContain('Anthropic');
     expect(await createClaudeProvider({ bin: join(base, 'missing') }).info()).toMatchObject({ available: false });
-  }, 20_000);
+  }, 120_000);   // a limit for a loaded machine, not for the work (#760, #943)
 
   test('a turn: message on stdin, exact argv, its own folder; events and usage; the next turn resumes', async () => {
     process.env.FAKE_CLAUDE_LOG = log;
@@ -203,7 +203,7 @@ describe('the Claude Code provider, against a stand-in claude', () => {
       expect((await calls()).at(-1).stdin).toBe(contextText({}, true) + 'and after an edit?');
       expect(contextText({}, true)).toContain('draft: edited');
     } finally { if (prev === undefined) delete process.env.CLAUDECODE; else process.env.CLAUDECODE = prev; }
-  }, 20_000);
+  }, 120_000);   // a limit for a loaded machine, not for the work (#760, #943)
 
   test('a proposal stored during the turn is sent once the tool call finishes', async () => {
     process.env.FAKE_CLAUDE_LOG = log;
@@ -213,14 +213,14 @@ describe('the Claude Code provider, against a stand-in claude', () => {
     expect(kinds.at(-1)).toBe('done');
     const p = ev.find((e) => e.type === 'proposal');
     expect(p?.type === 'proposal' && [p.proposal.title, p.proposal.revision]).toEqual(['Bigger cabinet', revisionOf(DRAFT)]);
-  }, 20_000);
+  }, 120_000);   // a limit for a loaded machine, not for the work (#760, #943)
 
   test('errors: an error result, a crash', async () => {
     process.env.FAKE_CLAUDE_LOG = log;
     const s = claude();
     expect((await turn(s, creq({ conversation: 'conv-cerr1', message: 'error' }))).at(-1)).toEqual({ type: 'error', code: 'provider_failed', message: 'claude: Not logged in' });
     expect((await turn(s, creq({ conversation: 'conv-cerr2', message: 'crash' }))).at(-1)).toEqual({ type: 'error', code: 'provider_failed', message: 'claude ended with status 3 and no answer: something broke' });
-  }, 20_000);
+  }, 120_000);   // a limit for a loaded machine, not for the work (#760, #943)
 
   test('Stop and timeouts kill the process it started', async () => {
     process.env.FAKE_CLAUDE_LOG = log;
@@ -241,5 +241,5 @@ describe('the Claude Code provider, against a stand-in claude', () => {
     const ev = await turn(quick, creq({ conversation: 'conv-chang2', message: 'hang' }));
     expect(ev.at(-1)).toMatchObject({ type: 'error', code: 'timeout' });
     expect(alive((await calls()).filter((c) => c.stdin === 'hang').at(-1).pid)).toBe(false);
-  }, 20_000);
+  }, 120_000);   // a limit for a loaded machine, not for the work (#760, #943)
 });

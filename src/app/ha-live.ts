@@ -6,6 +6,8 @@
 
 import type { EntityState, SourceStatus, StateEvent, StateSource } from '../viewer/contract.ts';
 import { usedEntities } from '../ha/match.ts';
+import { readKey, type ReadRequest } from '../core/response-services.ts';
+import type { ReadResult } from '../ha/response-poll.ts';
 
 export type LiveStatus = 'connecting' | 'connected' | 'stale' | 'disconnected' | 'auth-failed' | 'resynced';
 
@@ -25,7 +27,10 @@ export interface HaLive extends StateSource {
   /** entity ids the scope asked for that Home Assistant did not know at the last snapshot */
   readonly missing: string[];
   /** Follow another house or another binding set. Same scope: nothing happens. Otherwise the old stream is dropped first. */
-  setScope(house: string, entities: Iterable<string>): void;
+  setScope(house: string, entities: Iterable<string>, reads?: ReadRequest[]): void;
+  /** What the services that answer said (#951), for the `reads` of the scope: name them only while the page shows them
+   *  (`robotReads(raw)`, src/core/response-services.ts). `at` says how old an answer is. */
+  onData(cb: (r: ReadResult) => void): () => void;
   close(): void;
 }
 
@@ -68,10 +73,10 @@ export async function readSse(body: ReadableStream<Uint8Array>, frame: (event: s
 export function createHaLive(o: HaLiveOptions = {}): HaLive {
   const doFetch = o.fetch ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
   const always = o.always ?? DASHBOARD_ENTITIES, silenceMs = o.silenceMs ?? 45_000, retryMs = o.retryMs ?? 3000;
-  const listeners = new Set<(e: StateEvent) => void>();
-  let states: Record<string, HaState> = {}, missing: string[] = [];
+  const listeners = new Set<(e: StateEvent) => void>(), dataListeners = new Set<(r: ReadResult) => void>();
+  let states: Record<string, HaState> = {}, missing: string[] = [], answers: Record<string, { at: string; response?: unknown }> = {};
   let status: LiveStatus = 'connecting', reason: string | null = null;
-  let key = '', house = '', ids: string[] = [], gen = 0, abort: AbortController | null = null;
+  let key = '', house = '', ids: string[] = [], asked: string[] = [], gen = 0, abort: AbortController | null = null;
   let retry: ReturnType<typeof setTimeout> | null = null, watchdog: ReturnType<typeof setTimeout> | null = null, closed = false;
 
   const emit = (e: StateEvent) => { for (const cb of [...listeners]) { try { cb(e); } catch { /* a listener's error is its own */ } } };
@@ -98,12 +103,14 @@ export function createHaLive(o: HaLiveOptions = {}): HaLive {
       retry = setTimeout(() => { retry = null; if (me === gen && !closed) void open(); }, to);
     };
     try {
-      const q = new URLSearchParams({ house, entities: ids.join(',') });
+      const q = new URLSearchParams({ house, entities: ids.join(','), ...(asked.length ? { reads: asked.join(',') } : {}) });
       const res = await doFetch(`${o.base ?? ''}/api/ha/live?${q}`, { signal: ctl.signal, headers: { accept: 'text/event-stream' }, cache: 'no-store' });
       if (me !== gen) return;
       if (!res.ok || !res.body) {
         let code = `http-${res.status}`;
         try { code = (await res.json())?.code ?? code; } catch { /* no JSON body */ }
+        // the saved house does not name this robot (yet): follow the states all the same, without its map
+        if (res.status === 400 && asked.length) { asked = []; void open(); return; }
         if (res.status === 503 || res.status === 400) { setStatus('disconnected', code); return; }   // not configured or a bad request: retrying will not help
         again(code, 10_000);
         return;
@@ -121,6 +128,9 @@ export function createHaLive(o: HaLiveOptions = {}): HaLive {
           for (const s of d.entities ?? []) states[s.entity_id] = s;
           missing = d.missing ?? [];
           emit({ changed: { ...states }, removed: gone.filter((id) => !states[id]), status: sourceStatus(status) });
+        } else if (event === 'data') {
+          if (typeof d?.key === 'string' && d.response !== undefined) { answers = { ...answers, [d.key]: { at: String(d.at), response: d.response } }; emit({ changed: {}, removed: [], status: sourceStatus(status) }); }     // an error leaves the last answer, with its age
+          for (const cb of [...dataListeners]) { try { cb(d); } catch { /* a listener's error is its own */ } }
         } else if (event === 'state') {
           if (d.removed) { delete states[d.entity_id]; emit({ changed: {}, removed: [d.entity_id], status: sourceStatus(status) }); }
           else { states[d.entity_id] = d; emit({ changed: { [d.entity_id]: d }, removed: [], status: sourceStatus(status) }); }
@@ -135,19 +145,25 @@ export function createHaLive(o: HaLiveOptions = {}): HaLive {
 
   return {
     snapshot: () => ({ ...states }),
+    answers: () => answers,
     subscribe(cb) { listeners.add(cb); return () => { listeners.delete(cb); }; },
+    onData(cb) { dataListeners.add(cb); return () => { dataListeners.delete(cb); }; },
     get status() { return sourceStatus(status); },
     get connection() { return status; },
     get reason() { return reason; },
     get missing() { return [...missing]; },
-    setScope(h, entities) {
+    setScope(h, entities, reads = []) {
       if (closed) return;
       const next = [...new Set([...always, ...entities])].sort();
-      const k = `${h}\n${next.join(',')}`;
+      const wanted = [...new Set(reads.map(readKey))].sort();
+      const k = `${h}\n${next.join(',')}\n${wanted.join(',')}`;
       if (k === key) return;
-      const houseChanged = h !== house;
-      key = k; house = h; ids = next;
+      const houseChanged = h !== house, sameStates = !houseChanged && next.join() === ids.join();
+      if (houseChanged) answers = {};
+      else answers = Object.fromEntries(Object.entries(answers).filter(([k]) => wanted.includes(k)));
+      key = k; house = h; ids = next; asked = wanted;
       stop();
+      if (sameStates) return void open();                 // only what is asked changed: the states stay on screen
       if (houseChanged || Object.keys(states).length) {
         // never show the old house's or an old binding's states under the new scope
         const gone = Object.keys(states);
@@ -158,7 +174,7 @@ export function createHaLive(o: HaLiveOptions = {}): HaLive {
       emit({ changed: {}, removed: [], status: 'disconnected' });
       void open();
     },
-    close() { closed = true; stop(); states = {}; missing = []; status = 'disconnected'; reason = 'closed'; listeners.clear(); },
+    close() { closed = true; stop(); states = {}; missing = []; status = 'disconnected'; reason = 'closed'; listeners.clear(); dataListeners.clear(); },
   };
 }
 

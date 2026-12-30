@@ -6,8 +6,8 @@
 // is interpolated between sensors and a room without a sensor shows nothing. Every value carries its unit and the time
 // Home Assistant last heard of it, and unavailable, unknown and stale readings are said as such, never hidden or guessed.
 //
-// Layers so far: lighting, temperature, availability, problems (problems.ts, #395). Still to come (tracked in task #242): air quality, energy,
-// security, occupancy, water, network, maintenance.
+// Layers so far: lighting, temperature, availability, problems (problems.ts, #395), energy (energy-flow.ts, #960), robots (robots.ts, #949), network (network-layer.ts, #968). Still to come (tracked in task #242): air quality,
+// security, occupancy, water, maintenance.
 
 import { normalise, type Freshness } from '../core/capabilities.ts';
 import type { TwinLayer } from './contract.ts';
@@ -15,11 +15,12 @@ import type { TwinLayer } from './contract.ts';
 export type { TwinLayer };
 
 /** Every layer the viewer can switch, in menu order. */
-export const TWIN_LAYERS: readonly TwinLayer[] = ['lighting', 'temperature', 'availability', 'problems'];
+export const TWIN_LAYERS: readonly TwinLayer[] = ['lighting', 'temperature', 'availability', 'problems', 'energy', 'robots', 'network'];
 /** Planned layers (not switchable yet). */
-export const PLANNED_LAYERS = ['air_quality', 'energy', 'security', 'occupancy', 'water', 'network', 'maintenance'] as const;
-/** On unless a host says otherwise: the lamps glow as they are; the other layers are opt-in. */
-export const DEFAULT_LAYERS: readonly TwinLayer[] = ['lighting'];
+export const PLANNED_LAYERS = ['air_quality', 'security', 'occupancy', 'water', 'maintenance'] as const;
+/** On unless a host says otherwise: the lamps glow as they are, and a robot that says where it is is shown there (a
+ *  house without one has no such layer, #949); the other layers are opt-in. */
+export const DEFAULT_LAYERS: readonly TwinLayer[] = ['lighting', 'robots'];
 /** A reading not heard of for this long is stale (6 hours; a host may pass its own). */
 export const STALE_AFTER_MS = 6 * 3600e3;
 
@@ -160,6 +161,9 @@ export interface LampReading {
   /** 0..1, how bright the lamp is drawn (0 when off, unavailable or unknown; the last level while stale). */
   level: number;
   color?: [number, number, number];
+  /** a white of this temperature, not a colour */
+  kelvin?: number;
+  effect?: string;
   freshness: Freshness;
   updated: string | null;
 }
@@ -169,7 +173,7 @@ export function lampReading(entity: string, raw: ReadState | null | undefined, o
   const f = freshness(raw, o);
   const v = normalise('light', raw as never, { connectionStale: o.connectionStale });
   const lit = on && (f === 'ok' || f === 'stale') && v.visual === 'on';
-  return { entity, level: lit ? v.level : 0, ...(lit && v.color && { color: v.color }), freshness: f, updated: updatedAt(raw) };
+  return { entity, level: lit ? v.level : 0, ...(lit && v.color && { color: v.color }), ...(lit && v.kelvin && { kelvin: v.kelvin }), ...(lit && v.effect && { effect: v.effect }), freshness: f, updated: updatedAt(raw) };
 }
 
 // ---------------------------------------------------------------------------------------------- time

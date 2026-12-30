@@ -271,4 +271,4 @@ test('the looks from before are made of the same boxes, and houses without the n
       expect(wallSvg(f)).not.toContain('plan-side');
     }
   }
-}, 20_000);
+}, 120_000);   // a limit for a loaded machine, not for the work (#760, #943)

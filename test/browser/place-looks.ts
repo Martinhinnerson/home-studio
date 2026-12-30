@@ -240,6 +240,38 @@ try {
   assert.equal(f.furniture.at(-1).lamp, 'light.a_golvlampa');
   await undo(page);
   assert.equal(await yaml(page), placedBefore, 'the description, the piece and its light in one step');
+  // #981: linking a Tech piece says what it is, and Properties has its fields; each change is one undo step
+  await page.locator('#tools [data-tool=select]').click();
+  await page.evaluate(() => (window as any).studio.ed.edit((d: any) => d.set(['floors', 0, 'furniture'],
+    [...(d.raw().floors[0].furniture ?? []), { type: 'box', model: 'lib:home-battery', size: [0.75, 0.15, 1.1], at: [1, 4] }])));
+  await ready(page);
+  await clickPlan(page, 1, 4);
+  const piece981 = async () => (await floor(page)).furniture.at(-1);
+  const entity = async (field: string, id: string) => { const box = page.getByLabel(field, { exact: true }); await box.fill(id); await box.press('Tab'); await ready(page); };
+  assert.equal(await page.getByLabel('Charge', { exact: true }).count(), 0, 'no fields before it is linked');
+  const unlinked = await yaml(page);
+  await entity('Entity', 'sensor.a_charge');
+  assert.deepEqual([(await piece981()).entity, (await piece981()).kind], ['sensor.a_charge', 'battery']);
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());      // Tab went to the next field, where Ctrl+Z is the field's own
+  await undo(page);
+  assert.equal(await yaml(page), unlinked, 'the entity and the kind are one step');
+  await clickPlan(page, 1, 4);
+  await entity('Entity', 'sensor.a_charge');
+  await entity('Charge', 'sensor.a_charge');
+  await entity('Power', 'sensor.a_power');
+  assert.deepEqual([(await piece981()).soc, (await piece981()).power], ['sensor.a_charge', 'sensor.a_power']);
+  await page.locator('[data-reading="0"] input').first().fill('Temp');
+  await page.locator('[data-reading="0"] input').last().fill('sensor.a_temp');
+  await page.locator('[data-reading="0"] input').last().press('Tab');
+  await ready(page);
+  assert.deepEqual((await piece981()).tags, [{ entity: 'sensor.a_temp', label: 'Temp' }]);
+  await page.locator('[data-reading="1"]').waitFor();
+  await shot(page, 'desktop-tech-fields');
+  await page.getByRole('button', { name: 'Remove reading 1' }).click();
+  await ready(page);
+  assert.equal((await piece981()).tags, undefined);
+  await undo(page);
+  assert.equal((await piece981()).tags.length, 1, 'removing a reading is one step');
   await page.close();
 
   // a phone, in Swedish

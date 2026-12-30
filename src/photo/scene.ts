@@ -21,7 +21,7 @@ export interface Piece { material: Material; ground: boolean; turn: number; /** 
 export interface Box { min: V3; max: V3 }
 /** A bush, as it is drawn in the house. */
 export interface Shrub { /** the middle of its foot */ at: V3; radius: number; height: number; heather: boolean; /** tall grass */ tuft: boolean; leaves: Piece[] }
-export interface Gathered { pieces: Piece[]; trees: TreeSpot[]; shrubs: Shrub[]; /** each floor's own box, by floor id, and the building it is part of */ floors: Map<string, Box & { building?: string }>; /** the buildings' box; the whole model's when there is no building */ min: V3; max: V3; /** the ground's box */ plot: [number, number, number, number] | null }
+export interface Gathered { pieces: Piece[]; trees: TreeSpot[]; shrubs: Shrub[]; /** each floor's own box, by floor id, and the building it is part of */ floors: Map<string, Box & { building?: string }>; /** the buildings' box; the whole model's when there is no building */ min: V3; max: V3; /** the ground's box */ plot: [number, number, number, number] | null; /** what stands round the house in the picture, not of the model: neighbours, the building the home is in (context.ts, #941) */ context?: Piece[] }
 
 type M = { c: number; s: number; at: V3; k: V3 };        // turn about z, place, scale
 const apply = (m: M, x: number, y: number, z: number): V3 => { const a = x * m.k[0], b = y * m.k[1]; return [m.at[0] + a * m.c - b * m.s, m.at[1] + a * m.s + b * m.c, m.at[2] + z * m.k[2]]; };
@@ -334,6 +334,7 @@ export function writeScene(g: Gathered, assets: PhotoAssets, opts: SceneOptions 
     if (!all) drawn.set(key, { ...p, pos: [...p.pos], nrm: [...p.nrm] }); else { for (const v of p.pos) all.pos.push(v); for (const v of p.nrm) all.nrm.push(v); }
   }
   for (const p of drawn.values()) if (LEAF(p.material)) leafy(p); else solid(p);
+  for (const p of g.context ?? []) solid(p);
   if (free.length) {
     const look = out.look({ rough: 0.6 }), made = new Map<string, number[]>();
     for (const b of free) {
@@ -345,7 +346,7 @@ export function writeScene(g: Gathered, assets: PhotoAssets, opts: SceneOptions 
   }
   if (turf && eye) {
     for (const p of g.pieces) if (!isWater(p.material) && !(groundOf(p.material) && (p.ground || groundOf(p.material) !== 'rock'))) for (let i = 0; i < p.pos.length; i += 9) turf.cover(p.pos, i);
-    for (const p of drawn.values()) for (let i = 0; i < p.pos.length; i += 9) turf.cover(p.pos, i);
+    for (const p of [...drawn.values(), ...g.context ?? []]) for (let i = 0; i < p.pos.length; i += 9) turf.cover(p.pos, i);
     for (const r of rocks) for (let i = 0; i < r.length; i += 9) turf.cover(r, i, 0.015);
     if (heaths.length) {
       const inside = carpet(heaths), color = hexToLinear(heaths[0]!.leaves[0]!.material.color) as V3, wild = kinds.map((k) => 'growth' in k && k.growth === 'wild');

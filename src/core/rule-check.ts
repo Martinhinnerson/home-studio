@@ -125,6 +125,7 @@ function stateViolations(house: House, doc?: HouseDocument): Violation[] {
   }
   for (const c of houseChecks(house)) {
     if (c.code === 'floor-overlap') add('floor-overlap', { key: `floor-overlap:${c.lower}:${c.upper}`, floor: c.upper, ref: c.upper, ids: [c.lower, c.upper], text: c.message, about: { kind: 'house', check: c } });
+    else if (c.code === 'robot-place') add('robot-place', { key: `robot-place:${c.id}`, floor: c.floor, ref: c.id, ids: [c.id], ...(c.at ? { box: round(c.at, 0.6) } : {}), text: c.message, about: { kind: 'house', check: c } });
     else add('far-off', { key: `far-off:${c.id}`, floor: c.floor, ref: c.id, place: c.src, ids: [c.id], text: c.message, about: { kind: 'house', check: c } });
   }
 

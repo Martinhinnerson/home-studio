@@ -74,8 +74,10 @@ test('every file is listed once with its own hash: the shell at once, library an
   // editor had grown to 8.97 when solar panels, #878, added 0.05; 9.2 to 9.4: it stood at 9.15 when the building round a
   // home, #917, added 0.1, and the City apartment, #919, adds 0.06 with its file and the models it is drawn with;
   // 9.4 to 9.6: it stood at 9.32, and the names, sizes and search words of 98 pieces of furniture, #937, with the rest of
-  // that round add 0.1. The pieces themselves are fetched when they are used)
-  expect(Object.values(shell).reduce((n, l) => n + l[1], 0)).toBeLessThan(9.6 * 1048576);
+  // that round add 0.1. The pieces themselves are fetched when they are used;
+  // 9.6 to 9.9: it stood at 9.45, and robots, the home's energy, coloured lamps, the kitchen builder and the tech pieces
+  // (#939, #948 to #971) add 0.28: the viewer is in it three times, for the editor, shared views and view.html)
+  expect(Object.values(shell).reduce((n, l) => n + l[1], 0)).toBeLessThan(9.9 * 1048576);
 });
 
 /** The scripts a page asks for before it can draw anything: its own and those it names ahead, and whatever those import. */
@@ -88,8 +90,11 @@ test('what a first visit fetches before the house is on the screen stays small (
   // the large ones are three; the page names them all, so they come side by side
   expect(first.length).toBeLessThanOrEqual(10);
   // as they come over the line. Something large that is opened by a click belongs behind an import() of its own
-  // (1.99 when the Swedish texts became a file of their own, #910)
+  // (1.99 when the Swedish texts became a file of their own, #910; 2.12 before Live became one, #985, and 2.05 after)
   expect(size(first)).toBeLessThan(2.1 * 1048576);
+  // Live comes later (#985): its stage and the automation drafts are in files that only an import() asks for
+  const holding = (word: string, l: string[]) => l.filter((p) => readFileSync(join(dir, p), 'utf8').includes(word)), scripts = readdirSync(dir).filter((p) => /^chunk-.*\.js$/.test(p));
+  for (const word of ['render-live-why', 'home-studio-automation']) expect([word, holding(word, first), holding(word, scripts).length > 0]).toEqual([word, [], true]);
   // the build worker's script is the page's own files, so opening a house fetches next to nothing more
   const html = readFileSync(join(dir, 'build-worker.js'), 'utf8');
   const worker = [...html.matchAll(/(?:\bfrom|\bimport)\s*"\.\/([^"]+\.js)"/g)].map((m) => m[1]!);

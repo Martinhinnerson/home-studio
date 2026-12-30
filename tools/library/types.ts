@@ -37,4 +37,6 @@ export interface ModelMeta {
   main?: string;
   /** drawn in the file's own colours (a lamp, whose shade glows) */
   keep_materials?: boolean;
+  /** where a lamp's light is (#947, src/geom/model-lights.ts): metres from the middle of its box across and deep, up from its base */
+  light?: [number, number, number][];
 }

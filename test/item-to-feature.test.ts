@@ -196,7 +196,7 @@ test('check says it once, as information', async () => {
   const out = p.stdout.toString();
   expect(out.split('\n').filter((l) => l.includes('item.to-feature')).length).toBe(1);
   expect(out.split('\n').find((l) => l.includes('item.to-feature'))!.startsWith('info: ')).toBe(true);
-}, 30000);
+}, 120_000);   // a limit for a loaded machine, not for the work (#760, #943)
 
 describe('the Building tool\'s shed', () => {
   test('one edit: a one-room building with a door and a roof, turned where asked', () => {

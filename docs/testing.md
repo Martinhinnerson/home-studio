@@ -11,9 +11,11 @@ How the checks run, how long they take, and what keeps them from hanging.
 | `bun run test:browser` | the smoke suites plus editor and bugs, side by side |
 | `bun run test:browser:all` | every browser suite (`bun tools/browser.ts name ...` for some; `--keep-going` to see every failure) |
 | `bun run test:<suite>` | one suite alone: `bun test/browser/<suite>.ts` |
+| `bun run test:browser --changed [--base main] [--list]` | the suites a landing would pick for what this branch changed against main, committed or not: run it in a worker before the branch is joined (`--list` only names them) |
 | `bun run checkpoint -m "..." [--browser[=all]] <paths>` | tests exactly those paths in an isolated copy, commits if they pass |
 | `bun run checkpoint --dry --browser[=all] [--as a,b] <paths>` | the same without committing; `--as` picks the suites as if only those paths had changed |
 | `bun run land <branch...> -m "..." [--browser[=all]]` | squash-merges branches in a temporary worktree, runs the same checks, fast-forwards local main (docs/handoffs/README.md) |
+| `bun run fuzz:edits [--house name] [--seed N] [--steps M] [--strict] [--styles] [--build N]` | random series of everyday edits with what must always hold checked after each (below); a failure prints the flags that give it again |
 
 Browser suites need installed Chrome or `CHROME_PATH`.
 
@@ -35,9 +37,10 @@ The runner has no ha-home-studio checkout, and the test job sets `CHROME_PATH=/n
 
 ## Checkpoint
 
-* Typecheck, unit tests and the browser suites run **at the same time** in the isolated copy (`CHECKPOINT_JOBS`, default 5 at once, slowest first). The first failure stops the rest.
+* Typecheck, unit tests and the browser suites run **at the same time** in the isolated copy (`CHECKPOINT_JOBS`, default 5 at once, in this order: the unit tests, then whatever failed last time on this machine and has not passed since (so a failure that is still there shows after minutes, not at the end), then slowest first by what each check took when it last passed here, kept with the check slots, else the table's `secs`). Every check still runs. The first failure stops the rest; `CHECKPOINT_KEEP_GOING=1` runs them all, which shows every failure of a long landing in one go and remembers every suite that passed.
 * `--browser` runs the **smoke suites** (keyboard-overlays, room-perimeter, inspector-edits, static; about 2 s each) plus the suites whose paths match a changed file. The table is `tools/browser-suites.ts`: one row per suite with its path globs. Add a row when you add a `test/browser/<name>.ts`. A browser test changes the house through `HouseDocument` (`d.set(...)`), never its parsed file (`d.doc.setIn`): that change would be thrown away. The table is read from the **isolated copy** (`tools/suite-table.ts`), not the working tree, so another worker's unfinished row does not block your commit; a row whose `test/browser/<script>.ts` is not in the copy is skipped with a printed note (`checkpoint: skipping browser suite ...`). A change to `test/browser/guard.ts`, `build.ts`, `bun.lock`, `tsconfig.json`, `package.json` or `src/core/document*.ts` (every edit goes through it) selects everything, but registering a suite does not: of `package.json` the `scripts` do not count, and of `tools/browser-suites.ts` only the new or changed rows run (`suitesFor` in `tools/suite-table.ts` compares with the version before; `--as` cannot compare, so it selects everything). `--browser=all` runs every suite.
-* Each check has a **time limit** (150 s, typecheck 180 s, unit tests 600 s, viewer 300 s; `CHECKPOINT_LIMIT_S` overrides). A check over its limit gets SIGTERM, then SIGKILL after 25 s, and is reported as `TIMEOUT <name>`. The browser tests close Chrome on SIGTERM.
+* The check **last digit** runs the unit tests that hold a generated file to what its generator makes now (`OTHER_MACHINE` in `tools/check-tree.ts`) once more with `test/other-machine.ts` loaded first: sin, cos, pow and the like give a last digit that differs, as they do on the Linux GitHub tests on. About 5 s. A file that only matches on the computer that made it fails here and not after the push. By hand: `bun test --preload ./test/other-machine.ts test/<file>.test.ts`. A test that compares with what another process made cannot run this way. By hand it can leave generated files changed in the working tree where a test builds them in place (the library models): put those back with `git checkout -- library/models`.
+* Each check has a **time limit** (150 s, typecheck 180 s, unit tests 900 s, viewer 300 s; `CHECKPOINT_LIMIT_S` overrides). The unit tests run with 120 s a test (`--timeout 120000`); a test gives no shorter limit of its own, since on a loaded machine that measures the machine (#943). What tells that something became slow is a note after the unit tests: the ten slowest, and every test that took three times as long as when it last passed here (and a second more), after what the whole machine was slower (`tools/test-times.ts`). A check over its limit gets SIGTERM, then SIGKILL after 25 s, and is reported as `TIMEOUT <name>`. The browser tests close Chrome on SIGTERM.
 * A check that **ran out of time** (its limit, the guard's `BROWSER TEST TIMEOUT`, or unit tests that all failed by their time limit) runs once more with every slot to itself. If it passes, the run goes on and names it at the end (`ran out of time once, passed alone: ...`): file a task when the same suite keeps showing up. A wrong result is never repeated.
 * A browser suite that **passed on the same files** in the last day (not counting unit tests and other suites' own files) is skipped (`tools/passes.ts`), so a run restarted after a failure or a stop continues where it was, and `land` right after `checkpoint` repeats nothing when main has not moved. Any staged change except in `docs/handoffs/` and `tasks/` makes every suite run again. The typecheck and the unit tests always run. `CHECKPOINT_FRESH=1` runs everything.
 * The app and the viewer are built **once** into the isolated copy (`HS_APP_DIR`, `HS_VIEWER_JS`) for the suites that serve them. Run alone, a test builds into its own temporary folder (`test/browser/build.ts`); nothing writes to the shared `out/app` or `out/viewer` any more.
@@ -58,6 +61,8 @@ Every browser test imports `chromium`, `serveEditor` and `track` from `./guard.t
 
 * an **overall deadline**, 120 s (`TEST_DEADLINE_MS`; `deadline(ms)` in a file that needs more);
 * a **step limit** on every page call (goto, evaluate, click, waitForFunction, screenshot, ...), 30 s (`STEP_TIMEOUT_MS`; `stepTimeout(ms)` for a slow file), and the same default timeout for locators;
+* a wait that names a longer limit of its own (`{ timeout: 60_000 }`) keeps it: the step limit used to end such a wait at 30 s;
+* `BROWSER_STEPS=500 bun test/browser/<suite>.ts` prints every page call that took 500 ms or more, with when it started: where a slow suite's time goes;
 * on a timeout: `BROWSER TEST TIMEOUT: <file>: step hung: page.evaluate(...)` with the last eight page calls and their times, then Chrome and every `track()`ed server are closed and the exit code is 1. SIGINT, SIGTERM and SIGHUP close them too;
 * hot reload is off in the test servers: a late file event from the checkout reloaded the page in the middle of `bugs.ts` when suites started right after the copy.
 
@@ -111,3 +116,29 @@ Measured one at a time on an idle 8-core machine (before), then in one parallel 
 
 Per-suite times in the parallel run are longer than alone because five Chromes share the CPU; the wall clock is what counts.
 Slowest unit-test files: ha-live 3.6 s, ha-control 2.3 s, cli-query 1.5 s, cli-preview-plan 1.5 s, thumbs 1.3 s.
+
+## Where a landing's time goes (#943, 2026-12-29)
+
+Read from the logs of the landings of three days, on the shared 8-core machine with other agents working (load 10 to 25), three checks at a time.
+
+| What | Time | Note |
+| --- | --- | --- |
+| A whole landing, `--browser=all`, 251 to 259 checks | 1700 to 3340 s (2059 s and 2280 s in the last two) | the checks' own times add up to 5000 to 7500 s |
+| Unit tests (685 files) | median 279 s, 404 to 541 s in a landing under load | 3 of the slots; they ran out of the old 600 s three times |
+| The fifteen slowest suites together | about 1500 s | align-map 227, around 143, problems 115, viewer 96, map-panel 93, card-reload 88, render 88, realistic 83, tab-reload 78, profiles 77, house-search 76, layers 76, walk 75, offline 71; show and auto-save in other logs |
+| The 166 suites under 15 s together | about 1420 s | of this about 1.5 s a suite is start-up (imports 1.1 s, the page and worker read 0.4 s), Chrome's start not counted |
+| The same landing again after a fix in test files only | 421 s | 254 of 257 suites remembered; the unit tests are all of it |
+| The same landing again after a fix in `src/` | all of it again | a remembered pass is for exactly the same files |
+
+A landing that fails and runs again costs more than any slow suite: rounds 37, 39 and 40 took four, three and two landings each, and most of the failures had little to do with the change being landed.
+
+| Cause, from the logs | Seen | What was done |
+| --- | --- | --- |
+| A unit test held an algorithm to a clock time (a keystroke under 16 ms and the like) | 4 or more | those measure processor time now (`test/cpu-time.ts`) |
+| A unit test's own limit of 10 to 45 s, on a machine at load 20 | 5 or more | none shorter than the run's 120 s |
+| The unit tests over 600 s | 3 | 900 s |
+| A browser wait that asked for 60 s was cut at the guard's 30 s (coverings: the blinds ease by frames, and frames were slow) | 1 seen, more likely | a wait's own longer limit is kept |
+| A test outdated by a branch whose worker had not run it | 4 in one landing | `bun run test:browser --changed` for the worker; what failed last time starts first |
+| A long suite started late and ran on alone at the end | every landing | started slowest first by what each took last time |
+
+Looked at and left: a remembered pass that looks only at the files a suite can reach. By what a suite's files import or name, 13 of 1443 files lie outside the average suite's reach, so nothing is won; by imports alone 173 do, but the server starts the command line as a process, which no import shows, so that cannot be shown to be safe. One page and worker bundle for all suites would save about 100 s of the sum (40 s of the landing) and make every suite depend on one build step. One Chrome for several suites would save its start 250 times and take away the suites' independence. `CHECKPOINT_KEEP_GOING=1` for a landing shows every failure in one run; whether it should be the default is the lead's choice.

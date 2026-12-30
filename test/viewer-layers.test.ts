@@ -13,11 +13,11 @@ describe('layer ids', () => {
     expect(layerList(['availability', 'lighting', 'bogus', 'lighting'])).toEqual(['lighting', 'availability']);
     expect(layerList('temperature')).toEqual([]);
     expect(layerList(undefined)).toEqual([]);
-    expect(TWIN_LAYERS).toEqual(['lighting', 'temperature', 'availability', 'problems']);
-    expect(DEFAULT_LAYERS).toEqual(['lighting']);
+    expect(TWIN_LAYERS).toEqual(['lighting', 'temperature', 'availability', 'problems', 'energy', 'robots', 'network']);
+    expect(DEFAULT_LAYERS).toEqual(['lighting', 'robots']);
   });
   test('the planned layers are tracked, none switchable yet', () => {
-    expect([...PLANNED_LAYERS]).toEqual(['air_quality', 'energy', 'security', 'occupancy', 'water', 'network', 'maintenance']);
+    expect([...PLANNED_LAYERS]).toEqual(['air_quality', 'security', 'occupancy', 'water', 'maintenance']);
     expect(layerList([...PLANNED_LAYERS])).toEqual([]);
   });
 });

@@ -5,7 +5,8 @@
 // Built for ha-home-studio with `bun run build:viewer` (out/viewer/house-viewer.js, three external).
 
 import { VIEWER_API, ViewerError, type ActionAdapter, type BuildingMode, type CameraState, type HouseViewer, type HTMLElementLike, type LensChoice,
-  type ModelSource, type MountOptions, type ProfileInfo, type SavedView, type SeasonInfo, type SeasonSpec, type StateSource, type TwinLayer, type ViewCamera, type ViewerEvents, type ViewerStyle, type ViewerModule, type WallChoice, type Waypoint } from './contract.ts';
+  type ModelSource, type MountOptions, type NetworkMap, type ProfileInfo, type SavedView, type SeasonInfo, type SeasonSpec, type StateSource, type TwinLayer, type ViewCamera, type ViewerEvents, type ViewerStyle, type ViewerModule, type WallChoice, type Waypoint } from './contract.ts';
+import type { EnergyPicture } from '../core/energy-picture.ts';
 import { fromOrbit, pathAt, tweenCamera, toOrbit, transitionMs } from './view-tween.ts';
 import { HouseCore, internals } from './core.ts';
 import { loadPair } from './model-load.ts';
@@ -15,10 +16,12 @@ import { layerList } from './layers.ts';
 import { styleName } from './styles.ts';
 import { CAMERA, PROFILES } from './profiles.ts';
 import * as season from './season.ts';
+import { hassPictures } from './camera-picture.ts';
 import { addWords, languageFromHass, setLanguage } from './i18n.ts';
+import type { RobotTrack } from '../core/robot-track.ts';
 
 export const apiVersion = VIEWER_API;
-export const version = '1.19.0';   // 1.2: site.terrain (#159); 1.3: floor build-up lifted apart (#37); 1.4: twin layers (#242); 1.5: saved views and paths (#258); 1.6: styles (#259); 1.7: dry run (#407); 1.8: map and neighbours (#406); 1.9: rendering profiles (#272); 1.10: simulated seasons (#326); 1.11: window coverings (#479); 1.12: a building at an angle, floors[k].frame (#603); 1.13: the problems layer (#395); 1.14: reload() and why a load failed (#663, #664); 1.15: neighbours as fading massing, setNeighbours() (#691); 1.16: the walls and the lens as the host asks, setWalls() and setLens() (#831, #832); 1.17: how far round the plot, `around` (#894); 1.18: the building an apartment is in, site.within and setBuilding() (#917)
+export const version = '1.20.0';   // 1.2: site.terrain (#159); 1.3: floor build-up lifted apart (#37); 1.4: twin layers (#242); 1.5: saved views and paths (#258); 1.6: styles (#259); 1.7: dry run (#407); 1.8: map and neighbours (#406); 1.9: rendering profiles (#272); 1.10: simulated seasons (#326); 1.11: window coverings (#479); 1.12: a building at an angle, floors[k].frame (#603); 1.13: the problems layer (#395); 1.14: reload() and why a load failed (#663, #664); 1.15: neighbours as fading massing, setNeighbours() (#691); 1.16: the walls and the lens as the host asks, setWalls() and setLens() (#831, #832); 1.17: how far round the plot, `around` (#894); 1.18: the building an apartment is in, site.within and setBuilding() (#917); 1.20: batteries, inverters, printers and sensor tags show their state (#961, #971), and the energy layer, setEnergy() (#960, #963), coloured lamps, effects and strips in segments (#964, #966), robots that drive, setRobotTracks() (#949), the radio map, setNetwork() (#968), pictures of cameras and what they see, `pictures` (#969)
 
 /** The user's reduced-motion setting: views then jump instead of moving. */
 function reducedMotion(): boolean {
@@ -66,8 +69,9 @@ class Viewer implements HouseViewer {
     const shown = !!old._ready;
     const camera = shown ? old._getCam() : this.opts.camera;
     const layers = shown ? old.layers() : this.opts.layers;
-    const style = old.style(), dry = old.getDryRun(), neighbours = old._showNeighbours, building = old._withinMode;
+    const style = old.style(), dry = old.getDryRun(), robotsOn = old._robots.on, neighbours = old._showNeighbours, building = old._withinMode;
     const walls = { whole: old._fullWalls, lower: old._smartWalls, gables: old._gables }, lens = { ...old._lens }, viewLens = old._viewLens;
+    const networkOn = old._network.on, network = old._network.given;
     const S = old._seasonSim, season = S ? { season: S.season, date: S.date, badge: S.badge } : old._seasonWant ?? null;
     if (S) old.setSeason(null);                   // (puts the config back that the simulation changed)
     const states = old._stateSrc, actions = old._actions, events = old._events;
@@ -89,6 +93,10 @@ class Viewer implements HouseViewer {
     core._takeWalls(walls);
     core._takeLens(lens);
     core._viewLens = viewLens;
+    core._robots.on = robotsOn;
+    if (this.robots) core._robots.setTracks(this.robots);
+    core._network.on = networkOn;
+    core._network.set(network);
     if (season) core.setSeason(season);
     core._start().catch((err: unknown) => core._fail('internal', err));
     return core._readyP;
@@ -117,6 +125,10 @@ class Viewer implements HouseViewer {
   getWalls(): Required<WallChoice> { this.live(); return { whole: this.core._fullWalls, lower: this.core._smartWalls, gables: this.core._gables }; }
   setLens(lens: LensChoice): void { this.live(); this.core._setLens(lens); }
   getLens(): LensChoice { this.live(); return { ...this.core._lens }; }
+  setEnergy(energy: EnergyPicture | null): void { this.live(); this.opts = { ...this.opts, energy: energy ?? undefined }; this.core._energyFlow.set(energy); }
+  setRobotTracks(tracks: readonly RobotTrack[] | null): void { this.live(); this.robots = tracks; this.core._robots.setTracks(tracks); }
+  private robots: readonly RobotTrack[] | null = null;
+  setNetwork(map: NetworkMap | null): void { this.live(); this.core._network.set(map); if (this.core._ready) this.core._emitLayers(); }
   getLayers(): TwinLayer[] { this.live(); return this.core.layers(); }
   setStyle(style: ViewerStyle, opts: { reducedMotion?: boolean } = {}): void {
     this.live();
@@ -175,7 +187,9 @@ class Viewer implements HouseViewer {
     if (v.building !== undefined) this.core._setWithin(v.building);      // first: from outside, the floor is framed by it
     if (v.floor !== undefined) this.setFloor(v.floor);
     if (v.cutaway !== undefined && this.core._ready && this.core._fullWalls === v.cutaway) this.core._setFullWalls(!v.cutaway);
-    if (v.layers) { const now = this.core.layers().join(), want = layerList(v.layers).join(); if (now !== want) this.core.setLayers(v.layers); }
+    // a view that does not speak of the robots (saved before there was one) leaves them as they are
+    const keep = v.layers && !v.layers.includes('robots') && this.core.layers().includes('robots') ? [...v.layers, 'robots' as const] : v.layers;
+    if (keep) { const now = this.core.layers().join(), want = layerList(keep).join(); if (now !== want) this.core.setLayers(keep); }
   }
   // Runs f(0..1) over ms on animation frames; resolves at 1, or when stopped (replaced, disposed).
   private run(ms: number, f: (p: number) => void): Promise<void> {
@@ -210,7 +224,7 @@ export function mount(el: HTMLElementLike, opts: MountOptions): HouseViewer {
 }
 
 /** Not part of HouseViewer v1: what ha-home-studio's card needs to stay the viewer's host (docs section 6). */
-export const ext = { HOST_NAMES, CORE_NAMES, internals, addWords, languageFromHass, setLanguage, PROFILES, season };
+export const ext = { HOST_NAMES, CORE_NAMES, internals, addWords, languageFromHass, setLanguage, PROFILES, season, hassPictures };
 
 const mod: ViewerModule = { apiVersion, version, mount };
 export default mod;

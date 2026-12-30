@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { runCoverage } from '../src/cli/coverage.ts';
 import { cutFillReport } from '../src/cli/cutfill.ts';
 import { runHeatloss } from '../src/cli/heatloss.ts';
+import { rounded, runSolar } from '../src/cli/solar.ts';
 import { setDisplayUnits } from '../src/core/display-units.ts';
 import { HouseDocument } from '../src/core/document.ts';
 import { withoutPads } from '../src/app/study-estimates.ts';
@@ -41,6 +42,16 @@ test('Wi-Fi, Zigbee and Thread: what `coverage --tech radio --floor F --json` pr
     for (const x of own.techs) for (const f of x.floors) { expect(f.grid.length).toBe(f.cellsTotal); delete f.grid; }   // the squares are for the picture
     expect({ techs: own.techs, assumptions: own.assumptions }).toEqual({ techs: cli.techs, assumptions: cli.assumptions });
   }
+});
+
+test('solar panels: what `solar --json` prints', async () => {
+  const path = file('solar/house.yaml'), place = { latitude: 59, longitude: 18, north: 0, tz: 'Europe/Stockholm' }, dates = ['2026-03-20', '2026-12-21'];
+  const a = studyAnswer({ kind: 'solar', units: 'm', house: edited(readFileSync(path, 'utf8')), place, dates, neighbours: [] });
+  if (a.kind !== 'solar') throw new Error('solar');
+  const cli = await printed(() => runSolar([path, '--date', dates.join(','), '--tz', place.tz, '--json']));
+  expect(cli).toMatchObject({ modelled: true, place, can_shade: a.solar.counted });
+  expect(cli.groups).toHaveLength(1);
+  expect(plain(rounded(a.solar))).toEqual(cli.groups);
 });
 
 test('cut and fill: what `cutfill --zones` works out, and a picture that adds up to about the same', () => {

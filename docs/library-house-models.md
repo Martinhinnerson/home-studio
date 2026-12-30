@@ -27,6 +27,14 @@ Per model it writes `library/models/<id>/model.glb` and `model.json`, then `libr
   `keep_materials: false`, then the roles are painted with the house's materials like any library model.
 * A `Glow` material takes the name of the item's `lamp: light.x` link when placed, so the glow works for any light
   entity (a model colour that is not warm white, the blue globe, is kept). Without a link it is a plain colour.
+* A lamp says where its light is when that is not the middle of its box at three quarters of its height: `light`, one
+  or several points `[x, y, z]`, metres at the model's natural size from the middle of its box across and deep and up
+  from its base, front to +y (#947). Write it in `model.ts` (`piece({ ..., light })`), or in `model.json` for an
+  imported model, then `library:build`. A lamp drawn as that model (the piece with a light without a fitting at its
+  `at`) shines from there, in the 3D views, photos and the realistic light, wherever it stands, however it is turned or
+  stretched; several points share the lamp's watts. The point in the house file is not changed and is not used then:
+  to put a light somewhere else, move it away from the piece. All lights shine all round.
+  `test/lamp-model-light.test.ts` holds every library lamp's light at a glowing part.
 * `library:build` gives every model (generated or imported) a `footprint` in `model.json` and the index when its
   plan is not its bounding box (a corner sofa, a pond): boxes, as fractions of the plan box, of what is below 1.2 m on a
   10 cm grid (src/geom/footprint.ts). The clipping, door, walkway, seat and appliance checks use it (#529).

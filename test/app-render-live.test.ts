@@ -1,6 +1,7 @@
 // Render · Live (#81): when Live is offered and which house the dev server knows the draft by.
 import { expect, test } from 'bun:test';
-import { haAvailability, houseKey } from '../src/app/render-live.ts';
+import { haAvailability } from '../src/app/ha-availability.ts';
+import { houseKey } from '../src/app/render-live.ts';
 
 const answer = (status: number, body: unknown) => (async () => new Response(JSON.stringify(body), { status })) as unknown as typeof fetch;
 

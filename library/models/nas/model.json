@@ -1,0 +1,58 @@
+{
+  "id": "nas",
+  "name": "Network storage (NAS)",
+  "category": "Tech",
+  "size": [
+    0.2,
+    0.23,
+    0.18
+  ],
+  "facing": "n",
+  "roles": {
+    "frame": "frame",
+    "dark": "dark",
+    "metal": "metal",
+    "soft": "soft"
+  },
+  "default_materials": {
+    "frame": "#2d3035",
+    "dark": "#141518",
+    "metal": "#9a9da2",
+    "soft": "#3ddc84"
+  },
+  "materials": {
+    "frame": {
+      "color": "#2d3035",
+      "rough": 0.7,
+      "role": "frame"
+    },
+    "dark": {
+      "color": "#141518",
+      "rough": 0.7,
+      "role": "dark"
+    },
+    "metal": {
+      "color": "#9a9da2",
+      "rough": 0.7,
+      "role": "metal"
+    },
+    "soft": {
+      "color": "#3ddc84",
+      "rough": 0.7,
+      "role": "soft"
+    }
+  },
+  "copy_of": "",
+  "measured": false,
+  "source": "drawn for home-studio from usual sizes; no particular product",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {},
+  "words": "nas storage disk backup server lagring hårddisk säkerhetskopia",
+  "type": "box",
+  "z": 0.75,
+  "plan": "nas",
+  "main": "frame"
+}

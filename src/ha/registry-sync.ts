@@ -46,7 +46,8 @@ const NOISE = new Set(['automation', 'script', 'scene', 'update', 'person', 'zon
 function writeOps(node: ModelNode | undefined, from: string, to: string): { ops: Record<string, unknown>[]; undo: Record<string, unknown>[]; note?: string } {
   if (!node) return { ops: [], undo: [] };
   const back = from;
-  if (node.kind === 'item' && node.type === 'lamp') return { ops: [{ op: 'lamp.set', id: node.id, entity: to }], undo: [{ op: 'lamp.set', id: node.id, entity: back }] };
+  const own = !node.entities?.some((e) => e.entity === from && e.role);      // not a lamp's second light or a strip's segment
+  if (node.kind === 'item' && node.type === 'lamp' && own) return { ops: [{ op: 'lamp.set', id: node.id, entity: to }], undo: [{ op: 'lamp.set', id: node.id, entity: back }] };
   if (node.kind === 'item' && node.type === 'device') return { ops: [{ op: 'device.set', id: node.id, entity: to }], undo: [{ op: 'device.set', id: node.id, entity: back }] };
   if (node.kind === 'opening' && node.type === 'door' && node.src) return { ops: [{ op: 'opening.set', opening: node.src, door: { entity: to } }], undo: [{ op: 'opening.set', opening: node.src, door: { entity: back } }] };
   return { ops: [{ op: 'ha.relink', entity: from, to }], undo: [{ op: 'ha.relink', entity: to, to: from }], note: `changes every place in the house file that names ${from}` };

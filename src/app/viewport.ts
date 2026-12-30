@@ -27,6 +27,7 @@ import { lensMove } from './lens-logic.ts';
 import { LOOK, createLook, type Look } from './look.ts';
 import { frameKey, toOwn, toSite, type SiteFrame } from '../core/frame.ts';
 import { frameBox, orbitPosition } from '../viewer/profiles.ts';
+import { viewCover } from './sheet-logic.ts';
 
 export type ViewMode = 'floor' | 'plan';
 /** The realistic view (realistic.ts): lights the scene before a frame and draws it. */
@@ -958,19 +959,21 @@ export class Viewport {
   /** At the roof level: roof i stands on another building than the one on screen (#738). Seen, never taken. */
   otherRoof(i: number): boolean { return this.roof && otherBuildings(this.roofBuildings, this.roofBuilding, i); }
 
-  /** The pixels at the bottom and top of the view that floating bars cover on a phone-wide window (the tool bar:
-   *  #749). frame() fits the box into what is left. */
+  /** The pixels at the bottom and top of the view that are covered: by a raised bottom sheet (phone-sheet.ts
+   *  sets --sheet-cover: #942), and on a phone-wide window by floating bars (the tool bar: #749). frame() fits
+   *  the box into what is left. */
   coverInsets(): { top: number; bottom: number } {
-    const out = { top: 0, bottom: 0 };
-    if (!this.el.clientWidth || this.el.clientWidth > 500) return out;   // a phone held upright: the bar spans the view
-    const v = this.el.getBoundingClientRect();
+    const w = this.el.clientWidth;
+    if (!w) return { top: 0, bottom: 0 };
+    const v = this.el.getBoundingClientRect(), bars: DOMRect[] = [];
+    const sheet = parseFloat(this.el.closest('main')?.style.getPropertyValue('--sheet-cover') || '0');
+    if (w > 500) return viewCover(v, sheet, bars);   // wider than a phone held upright: the bar does not span the view
     for (const e of this.el.querySelectorAll<HTMLElement>('#context-bar')) {
       if (!e.checkVisibility()) continue;
       const r = e.getBoundingClientRect();
-      if (r.width < v.width * 0.5 || r.bottom <= v.top || r.top >= v.bottom) continue;
-      if (r.top + r.height / 2 > v.top + v.height / 2) out.bottom = Math.max(out.bottom, Math.min(v.bottom - r.top + 8, v.height * 0.6));
-      else out.top = Math.max(out.top, Math.min(r.bottom - v.top + 8, v.height * 0.6));
+      if (r.width >= v.width * 0.5) bars.push(r);
     }
+    const out = viewCover(v, sheet, bars);
     // inside one of several buildings the centred "Whole plot" button (#746) sits at the top; the roof level and the
     // floors share a framing, and the button comes a frame after the floor, so the space is kept from the view itself
     const inside = !this.site && (this.roof ? this.roofBuilding : this.floors[this.floor]?.building);

@@ -36,6 +36,12 @@ export function siteTwin<T extends Twin>(twin: T): T {
   }
   for (const [list, key] of [[out.rooms, 'center'], [out.leaks, 'point'], [out.power, 'point']] as const)
     for (const x of list ?? []) { const f = of(x.floor); if (f) move(x, key, f); }
+  for (const c of out.cameras ?? []) {
+    const f = of(c.floor);
+    if (!f) continue;
+    move(c, 'at', f);
+    if (c.fan) c.fan = c.fan.map((p: number[]) => point(f, p));
+  }
   const grid = of(out.grid?.floor);
   if (grid) for (const k of ['box', 'street', 'entry']) move(out.grid, k, grid);
   const car = of(out.car?.floor);

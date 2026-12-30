@@ -2,6 +2,8 @@
 // registries and state_changed subscriptions. It records every message it receives, so tests can prove
 // the client only reads. Made-up entities only.
 
+import { crc32, deflateSync } from 'node:zlib';
+
 export const FAKE_TOKEN = 'fake-token-0123456789abcdef';
 
 export const AREAS = [
@@ -122,8 +124,28 @@ export interface FakeHa {
   studio: FakeStudio;
   /** Every REST call of a service (`/api/services/...`), refused ones included. */
   rest: { path: string; body: any; authorized: boolean }[];
+  /** GET /api/camera_proxy/<id> (#969): every request, and what it answers instead of a tiny made-up picture */
+  camera: FakeCamera;
   /** the to-do lists of `startFakeHa(token, { todo })`, by entity id; delete one to remove it from Home Assistant */
   todo: Record<string, FakeTodo>;
+}
+
+export interface FakeCamera { asked: { path: string; authorized: boolean }[]; answer: 'picture' | 'redirect' | 'text' | 'liar' | 'large' | 'gone' | 'slow' }
+/** A made-up picture of a door, 64 x 36, as a PNG. */
+export function tinyPicture(): Uint8Array<ArrayBuffer> {
+  const w = 64, h = 36, rows = Buffer.alloc((w * 3 + 1) * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const door = x > 24 && x < 40 && y > 8, c = door ? [150, 60, 40] : y > 28 ? [90, 130, 70] : [170, 190, 210];
+    rows.set(c, y * (w * 3 + 1) + 1 + x * 3);
+  }
+  const chunk = (type: string, data: Uint8Array) => {
+    const body = Buffer.concat([Buffer.from(type), data]), out = Buffer.alloc(body.length + 8);
+    out.writeUInt32BE(data.length, 0); body.copy(out, 4); out.writeUInt32BE(crc32(body), body.length + 4);
+    return out;
+  };
+  const head = Buffer.alloc(13);
+  head.writeUInt32BE(w, 0); head.writeUInt32BE(h, 4); head.set([8, 2, 0, 0, 0], 8);
+  return new Uint8Array(Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', head), chunk('IDAT', deflateSync(rows)), chunk('IEND', Buffer.alloc(0))]));
 }
 
 /** A made-up to-do list: its name and items, as todo.get_items answers them. */
@@ -164,10 +186,14 @@ export interface FakeStudio {
 /** Recorded history, logbook and traces (test/ha-recorder.ts): answers a message, or undefined when it is not its own. */
 export interface FakeRecorder { answer(m: any): { result: unknown } | undefined; config?: { time_zone?: string } }
 
+/** Services that answer (#951), as "domain.service": a made-up response, or a throw for a refusal. Only with
+ *  `return_response: true`; without it such a service answers an error, as Home Assistant's does. */
+export type FakeAnswers = Record<string, (data: any) => unknown>;
+
 const STUDIO_FILES = ['house.glb', 'twin.json', 'building.json', 'house.yaml', 'sun.json', 'derived-entities.json'];
 const hex = async (b: Uint8Array) => new Bun.CryptoHasher('sha256').update(b).digest('hex');
 
-export function startFakeHa(token = FAKE_TOKEN, o: { live?: boolean; full?: boolean; deny?: string[]; studio?: boolean; recorder?: FakeRecorder; todo?: Record<string, FakeTodo> } = {}): FakeHa {
+export function startFakeHa(token = FAKE_TOKEN, o: { live?: boolean; full?: boolean; deny?: string[]; studio?: boolean; recorder?: FakeRecorder; todo?: Record<string, FakeTodo>; answers?: FakeAnswers; states?: any[]; registry?: any[]; /** what energy/get_prefs answers (default in full mode: nothing chosen); null: the Energy dashboard is not set up; 'old': an unknown command */ energy?: unknown } = {}): FakeHa {
   const received: any[] = [];
   const studio: FakeStudio = { versions: new Map(), active: null, draft: { text: null, revision: 0 }, context: null, viewer: '1.8.0', fail: null, refuse: null, posts: [], files: new Map(), fileCalls: [], limits: { file: 62914560, total: 314572800, count: 300 }, editor: null, instance: { id: crypto.randomUUID().replaceAll('-', ''), name: 'Example home' } };
   let clock = 0;
@@ -276,9 +302,23 @@ export function startFakeHa(token = FAKE_TOKEN, o: { live?: boolean; full?: bool
     if (path !== '/api/services/todo/get_items?return_response' || !list) return json({ message: 'not found' }, 404);
     return json({ changed_states: [], service_response: { [body.entity_id]: { items: list.items.filter((i) => !body.status || body.status.includes(i.status)) } } });
   }
+  const camera: FakeCamera = { asked: [], answer: 'picture' };
+  async function still(req: Request, path: string): Promise<Response> {
+    const authorized = req.headers.get('authorization') === `Bearer ${token}`;
+    camera.asked.push({ path, authorized });
+    if (!authorized) return json({ message: '401: Unauthorized' }, 401);
+    const image = (b: BodyInit) => new Response(b, { headers: { 'content-type': 'image/png', 'cache-control': 'max-age=600', 'set-cookie': 'a=b' } });
+    if (camera.answer === 'redirect') return new Response(null, { status: 302, headers: { location: '/api/camera_proxy/camera.elsewhere' } });
+    if (camera.answer === 'text') return new Response('<script>1</script>', { headers: { 'content-type': 'text/html' } });
+    if (camera.answer === 'liar') return image('<svg xmlns="http://www.w3.org/2000/svg"/>');
+    if (camera.answer === 'large') return image(new ReadableStream({ pull(c) { c.enqueue(new Uint8Array(1024 * 1024)); } }));
+    if (camera.answer === 'gone') return new Response('camera is off', { status: 500 });
+    if (camera.answer === 'slow') await new Promise((r) => req.signal.addEventListener('abort', r));
+    return image(tinyPicture());
+  }
   let denied = new Set(o.deny ?? []);
-  const registry = (o.full ? FULL_REGISTRY : REGISTRY).map((r) => ({ ...r }));
-  const states: any[] = [...STATES, ...(o.live ? LIVE_STATES : []), ...(o.full ? FULL_STATES : [])].map((x) => ({ ...x, attributes: { ...x.attributes }, last_changed: '2026-12-21T10:00:00+00:00', last_updated: '2026-12-21T10:00:00+00:00' }));
+  const registry = [...(o.full ? FULL_REGISTRY : REGISTRY), ...(o.registry ?? [])].map((r) => ({ ...r }));
+  const states: any[] = [...STATES, ...(o.live ? LIVE_STATES : []), ...(o.full ? FULL_STATES : []), ...(o.states ?? [])].map((x) => ({ ...x, attributes: { ...x.attributes }, last_changed: '2026-12-21T10:00:00+00:00', last_updated: '2026-12-21T10:00:00+00:00' }));
   const open = new Set<any>();
   let muted = false, mode: 'ok' | 'fail' | 'silent' = 'ok';
   const calls: { domain: string; service: string; data: any }[] = [];
@@ -291,6 +331,7 @@ export function startFakeHa(token = FAKE_TOKEN, o: { live?: boolean; full?: bool
     fetch(req, srv) {
       const path = new URL(req.url).pathname;
       if (req.method === 'POST' && path.startsWith('/api/services/')) return service(req, path + new URL(req.url).search);
+      if (req.method === 'GET' && path.startsWith('/api/camera_proxy/')) return still(req, path);
       if (path === '/api/websocket' && srv.upgrade(req, { data: { authed: false } })) return undefined;
       if (o.studio && req.method === 'POST' && path === '/api/home_studio/publish') return studioPublish(req);
       if (o.studio && !studio.older && path.startsWith('/api/home_studio/files/') && ['PUT', 'GET'].includes(req.method)) return studioFile(req, path.slice('/api/home_studio/files/'.length));
@@ -325,6 +366,7 @@ export function startFakeHa(token = FAKE_TOKEN, o: { live?: boolean; full?: bool
           case 'config/floor_registry/list': return o.full ? ok(FLOORS) : unknown();
           case 'config/label_registry/list': return o.full ? ok(LABELS) : unknown();
           case 'get_config': return o.full ? ok({ ...CONFIG, ...o.recorder?.config }) : unknown();
+          case 'energy/get_prefs': return o.energy !== 'old' && (o.energy || (o.energy === undefined && o.full)) ? ok(o.energy ?? { energy_sources: [], device_consumption: [] }) : o.energy === null ? void ws.send(JSON.stringify({ id: m.id, type: 'result', success: false, error: { code: 'not_found', message: 'No prefs' } })) : unknown();
           case 'get_services': return o.full ? ok(SERVICES) : unknown();
           case 'history/history_during_period': {
             if (!o.full) return unknown();
@@ -342,17 +384,28 @@ export function startFakeHa(token = FAKE_TOKEN, o: { live?: boolean; full?: bool
           case 'call_service': {
             if (mode === 'silent') return;
             const data = m.service_data ?? {};
+            const answer = o.answers?.[`${m.domain}.${m.service}`];
+            if (answer) {
+              const no = (message: string) => void ws.send(JSON.stringify({ id: m.id, type: 'result', success: false, error: { code: 'service_validation_error', message } }));
+              if (m.return_response !== true || mode === 'fail') return no('Validation error');
+              calls.push({ domain: m.domain, service: m.service, data });
+              try { return ok({ context: { id: 'ctx' }, response: answer(data) }); } catch (e) { return no((e as Error).message); }
+            }
             const target = states.find((x) => x.entity_id === data.entity_id);
-            if (mode === 'fail' || !target || !['light', 'cover', 'switch', 'fan', 'media_player', 'input_boolean'].includes(m.domain)) return void ws.send(JSON.stringify({ id: m.id, type: 'result', success: false, error: { code: 'service_error', message: 'cannot run it' } }));
+            if (mode === 'fail' || !target || !['light', 'cover', 'switch', 'fan', 'media_player', 'input_boolean', 'scene'].includes(m.domain)) return void ws.send(JSON.stringify({ id: m.id, type: 'result', success: false, error: { code: 'service_error', message: 'cannot run it' } }));
             calls.push({ domain: m.domain, service: m.service, data });
             if (m.domain === 'cover') {                  // open and close run at once; stop leaves it where it is
               const at = m.service === 'open_cover' ? 100 : m.service === 'close_cover' ? 0 : Number(target.attributes.current_position ?? 50);
               setState(data.entity_id, at > 0 ? 'open' : 'closed', { ...target.attributes, current_position: at });
               return ok({ context: { id: 'ctx' } });
             }
+            if (m.domain === 'scene') { setState(data.entity_id, new Date().toISOString(), target.attributes); return ok({ context: { id: 'ctx' } }); }
             const on = m.service === 'toggle' ? target.state !== 'on' : m.service === 'turn_on';
             const attributes = { ...target.attributes };
             if (on && data.brightness !== undefined) attributes.brightness = data.brightness;
+            if (on && data.rgb_color) Object.assign(attributes, { rgb_color: data.rgb_color, color_mode: 'rgb' });
+            if (on && data.color_temp_kelvin) Object.assign(attributes, { color_temp_kelvin: data.color_temp_kelvin, color_mode: 'color_temp' });
+            if (on && data.effect) attributes.effect = data.effect;
             if (!on) delete attributes.brightness;
             setState(data.entity_id, on ? 'on' : 'off', attributes);
             return ok({ context: { id: 'ctx' } });
@@ -421,6 +474,7 @@ export function startFakeHa(token = FAKE_TOKEN, o: { live?: boolean; full?: bool
     studio,
     calls,
     rest,
+    camera,
     todo,
     controlMode(m) { mode = m; },
     state(id) { return states.find((x) => x.entity_id === id); },

@@ -151,16 +151,19 @@ async function main() {
   if (cmd === 'foundation') { process.exitCode = (await import('./foundation.ts')).runFoundation(rest); return; }
   if (cmd === 'scenario') { process.exitCode = await (await import('./scenario.ts')).runScenarioCli(rest); return; }
   if (cmd === 'automation') { process.exitCode = await (await import('./automation.ts')).runAutomation(rest); return; }
+  if (cmd === 'kitchen') { process.exitCode = await (await import('./kitchen.ts')).runKitchen(rest); return; }
   if (cmd === 'quantities') { process.exitCode = await (await import('./quantities.ts')).runQuantities(rest); return; }
   if (cmd === 'materials') { process.exitCode = await (await import('./materials.ts')).runMaterials(rest); return; }
   if (cmd === 'schedule') { process.exitCode = (await import('./schedule.ts')).runSchedule(rest); return; }
   if (cmd === 'hidden') { process.exitCode = await (await import('./hidden.ts')).runHidden(rest); return; }
   if (cmd === 'seasons') { process.exitCode = await (await import('./seasons.ts')).runSeasons(rest); return; }
   if (cmd === 'sun') { process.exitCode = await (await import('./sun.ts')).runSun(rest); return; }
+  if (cmd === 'solar') { process.exitCode = await (await import('./solar.ts')).runSolar(rest); return; }
   if (cmd === 'capture') { process.exitCode = await (await import('./capture.ts')).runCapture(rest); return; }
   if (cmd === 'snapshot') { process.exitCode = await (await import('./snapshot.ts')).runSnapshot(rest); return; }
   if (cmd === 'alt') { process.exitCode = await (await import('./alt.ts')).runAlt(rest); return; }
   if (cmd === 'trial') { process.exitCode = await (await import('./trial.ts')).runTrial(rest); return; }
+  if (cmd === 'mesh') { process.exitCode = await (await import('./mesh.ts')).runMesh(rest); return; }
   if (cmd === 'coverage') { process.exitCode = await (await import('./coverage.ts')).runCoverage(rest); return; }
   if (cmd === 'audio') { process.exitCode = await (await import('./audio.ts')).runAudio(rest); return; }
   if (cmd === 'task') return (await import('./task.ts')).runTaskCli(rest);

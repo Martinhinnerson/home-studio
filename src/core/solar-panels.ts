@@ -12,6 +12,8 @@ export const SOLAR_LAYS = ['portrait', 'landscape'] as const;
 export const SOLAR_DEFAULTS = { up: 0.5, rows: 2, columns: 4, lay: 'portrait' as const };
 /** The most rows or columns in one group. */
 export const SOLAR_MOST = 30;
+/** What one panel's rated power can be, watts. */
+export const PEAK_W: [number, number] = [5, 1500];
 
 type Shape = Pick<SolarPanels, 'rows' | 'columns' | 'lay' | 'panel'>;
 
@@ -52,6 +54,10 @@ export function solarPanels(v: unknown, where: string, roof: Pick<Roof, 'type' |
     if (!Array.isArray(q) || q.length !== 2 || !q.every((x) => typeof x === 'number' && x >= 0.2 && x <= 4)) fail(`${where}: panel is one panel's [short side, long side], 0.2 to 4 m`);
     const [a, b] = q as [number, number];
     out.panel = a <= b ? [a, b] : [b, a];
+  }
+  if (given('peak_w')) {
+    out.peak_w = num('peak_w');
+    if (out.peak_w < PEAK_W[0] || out.peak_w > PEAK_W[1]) fail(`${where}: peak_w is one panel's rated power, ${PEAK_W[0]} to ${PEAK_W[1]} watts`);
   }
   if (given('entity')) {
     if (typeof s.entity !== 'string' || !s.entity.includes('.')) fail(`${where}: entity is a Home Assistant entity id like sensor.solar_power`);

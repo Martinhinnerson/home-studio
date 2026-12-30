@@ -4,6 +4,7 @@
 //   - an overall deadline (TEST_DEADLINE_MS, default 120000; `deadline(ms)` raises it for a long file);
 //   - a per-step limit (STEP_TIMEOUT_MS, default 30000) on every page call (goto, evaluate, click,
 //     waitForFunction, screenshot ...), and as the default timeout of locators and waits;
+//     a call that names a longer limit of its own (`{ timeout: 60_000 }`) keeps it;
 //   - on a timeout it prints which step hung (the last page calls), closes Chrome and the servers
 //     registered with `track()`, and exits 1. SIGINT and SIGTERM do the same cleanup.
 // Servers (Bun.serve, serveEditor, the fake HA) are registered with `track(server)`; `serveEditor` here is
@@ -17,6 +18,8 @@ const num = (v: string | undefined, d: number) => (v && Number(v) > 0 ? Number(v
 let STEP = num(process.env.STEP_TIMEOUT_MS, 30000);
 let limit = num(process.env.TEST_DEADLINE_MS, 120000);
 const started = Date.now();
+/** BROWSER_STEPS=500: print every page call that took that many ms or more, to see where a suite's time goes. */
+const SLOW = num(process.env.BROWSER_STEPS, 0);
 const browsers = new Set<Browser>();
 const stoppers = new Set<() => unknown>();
 const recent: string[] = [];
@@ -83,9 +86,12 @@ function guardPage<T extends object>(p: T, label: string): T {
       return (...args: unknown[]) => {
         const what = `${label}.${k}(${short(args)})`;
         note(what);
-        const call = v.apply(t, args);
+        const t0 = Date.now(), call = v.apply(t, args);
         if (!call || typeof call.then !== 'function') return call;
-        const ms = k === 'waitForTimeout' ? STEP + (Number(args[0]) || 0) : STEP + (k === 'goto' || k === 'screenshot' ? STEP : 0);
+        // a call that names a longer limit of its own (`{ timeout: 60_000 }`) gets it: the step limit used to cut such a wait at 30 s,
+        // which under load ended waits that were still on their way (a covering eased frame by frame in software WebGL, #943)
+        const own = Math.max(0, ...args.map((a) => (a && typeof a === 'object' ? Number((a as { timeout?: unknown }).timeout) || 0 : 0)));
+        const ms = Math.max(own && own + 5000, k === 'waitForTimeout' ? STEP + (Number(args[0]) || 0) : STEP + (k === 'goto' || k === 'screenshot' ? STEP : 0));
         let to: ReturnType<typeof setTimeout>;
         const stuck = new Promise<never>((_, rej) => { to = setTimeout(() => rej(new Error(`step timed out after ${ms}ms: ${what}`)), ms); });
         return Promise.race([call, stuck]).then((x) => x, async (e) => {
@@ -96,7 +102,7 @@ function guardPage<T extends object>(p: T, label: string): T {
             if (why) e.message += `\neditor error (studio.ed.error): ${why}`;
           }
           throw e;
-        }).finally(() => clearTimeout(to));
+        }).finally(() => { clearTimeout(to); if (SLOW && Date.now() - t0 >= SLOW) console.error(`step ${((Date.now() - t0) / 1000).toFixed(1)}s at ${((t0 - started) / 1000).toFixed(1)}s: ${what}`); });
       };
     },
   });

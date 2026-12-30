@@ -7,7 +7,7 @@ import type { HouseDocument } from '../document.ts';
 import { OpError } from '../edit-ops.ts';
 import { toSite } from '../frame.ts';
 import type { House, Side, SolarPanels } from '../spec.ts';
-import { SOLAR_DEFAULTS, SOLAR_LAYS, SOLAR_MOST, solarSum } from '../solar-panels.ts';
+import { PEAK_W, SOLAR_DEFAULTS, SOLAR_LAYS, SOLAR_MOST, solarSum } from '../solar-panels.ts';
 import { ceilingOf, roofFloor } from '../../geom/site.ts';
 import { Materials } from '../../geom/materials.ts';
 import { buildRoofs } from '../../geom/roof.ts';
@@ -15,7 +15,7 @@ import type { FloorBuild } from '../../geom/scene.ts';
 import { solarAuto, solarNear, solarProblem, type SolarSite } from '../../geom/solar.ts';
 import { checkRoofs, migrateRoofs, roofAt, roofIndex, roofNameAt, roofsOf, roofSrc } from './roof.ts';
 
-export const SOLAR_FIELDS = ['side', 'at', 'up', 'rows', 'columns', 'lay', 'panel', 'entity'] as const;
+export const SOLAR_FIELDS = ['side', 'at', 'up', 'rows', 'columns', 'lay', 'panel', 'peak_w', 'entity'] as const;
 export type SolarCommand = { op: string; [k: string]: unknown };
 export type SolarTarget = { kind: 'solar'; i: number; k: number };
 type Aliases = Map<string, { kind: string } & Record<string, any>>;
@@ -54,6 +54,7 @@ function keysOf(c: SolarCommand, len: Len): Record<string, unknown> {
   put('columns', count('columns'));
   put('lay', (v) => (SOLAR_LAYS.includes(v as 'portrait') ? v : fail('lay is portrait (the long side up the slope) or landscape', 'lay')));
   put('panel', (v) => (Array.isArray(v) && v.length === 2 ? v.map((x) => r3(len(x, 'panel'))) : fail('panel is one panel\'s [short side, long side]', 'panel')));
+  put('peak_w', (v) => (typeof v === 'number' && v >= PEAK_W[0] && v <= PEAK_W[1] ? v : fail(`peak_w is one panel's rated power, ${PEAK_W[0]} to ${PEAK_W[1]} watts`, 'peak_w')));
   put('entity', (v) => (typeof v === 'string' && v.includes('.') ? v : fail('entity is a Home Assistant entity id like sensor.solar_power', 'entity')));
   return out;
 }
@@ -146,6 +147,6 @@ export function solarStillFits(doc: HouseDocument, field: string): void {
 
 export const SOLAR_COMMANDS: { op: string; fields: string[]; summary: string; example: string }[] = [
   { op: 'solar.add', fields: ['roof', ...SOLAR_FIELDS], summary: 'lay solar panels on a roof\'s slope in rows and columns: side (the way the slope faces; default the one nearest south), at (their middle along the ridge), up (metres up the slope from the wall line to their lower edge), rows and columns (default 2 and 4, fewer where they do not fit), lay (portrait, or landscape), panel (one panel\'s [short, long] sides; default 1.134 × 1.722 m), entity (what they produce: the twin lists it). What is left out is worked out; what is given is kept. Refused, with the reason, within 0.2 m of the slope\'s edges, 0.15 m of a roof window, dormer or chimney, under another roof, and on a flat roof. Alias names it', example: '{"op":"solar.add","roof":"Roof","side":"s","rows":2,"columns":5,"entity":"sensor.solar_power","as":"pv"}' },
-  { op: 'solar.set', fields: ['solar', ...SOLAR_FIELDS], summary: 'change solar panels ("roof.roofs[0].solar[0]", "<roof>.solar[0]" or alias); with other rows, columns, lay, panel or side they stay where they are, or move as little as it takes to fit unless at and up are given too; null removes panel or entity', example: '{"op":"solar.set","solar":"Roof.solar[0]","rows":3}' },
+  { op: 'solar.set', fields: ['solar', ...SOLAR_FIELDS], summary: 'change solar panels ("roof.roofs[0].solar[0]", "<roof>.solar[0]" or alias); with other rows, columns, lay, panel or side they stay where they are, or move as little as it takes to fit unless at and up are given too; null removes panel, peak_w (watts a panel) or entity', example: '{"op":"solar.set","solar":"Roof.solar[0]","rows":3}' },
   { op: 'solar.remove', fields: ['solar'], summary: 'remove a group of solar panels', example: '{"op":"solar.remove","solar":"Roof.solar[0]"}' },
 ];

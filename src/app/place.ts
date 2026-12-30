@@ -7,6 +7,7 @@ import { CATALOGUE, footprint, insertFurniture, placeable } from './catalogue.ts
 import { gardenThing } from './garden-things.ts';
 import { kitchenThing } from './kitchen-things.ts';
 import { besideUnit } from './unit-snap.ts';
+import { joinBeside } from './kitchen-join.ts';
 import { modelName } from './model-names.ts';
 import { snapGrid, snappedToWalls, r3, type P } from './snap.ts';
 import { guideLayer } from './guide-layer.ts';
@@ -163,7 +164,9 @@ export class PlaceTool extends Tool {
 
   private insert(d: HouseDocument, p: P): string {
     const extra = this.piece ? { ...this.extra, model: putInHouse(d, this.piece.id, this.piece.spec), size: this.piece.spec.size } : this.extra;
-    return insertFurniture(d, this.vp.site ? 'site' : this.vp.floor, this.item.type, p, this.rotation, this.z, extra, this.piece?.spec.name ?? this.file?.name ?? (isLibrary(extra?.model) ? this.item.name : undefined));
+    const uid = insertFurniture(d, this.vp.site ? 'site' : this.vp.floor, this.item.type, p, this.rotation, this.z, extra, this.piece?.spec.name ?? this.file?.name ?? (isLibrary(extra?.model) ? this.item.name : undefined));
+    if (!this.vp.site && this.item.type.startsWith('kitchen_unit')) joinBeside(d, this.vp.floor, uid);   // into the run of the one beside it (#945)
+    return uid;
   }
 
   click(ev: PointerEvent): void {

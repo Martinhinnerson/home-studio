@@ -154,6 +154,8 @@ async function example(browser: Browser, url: string, house: string, errors: str
     await waitShown(page);
     assert(await page.locator('#panel').isHidden(), 'Properties is hidden in Render');
     const r0 = await page.evaluate(() => { const r = (window as any).studio.render; return { shown: r.shown, kind: r.kind, history: r.history }; });
+    // the floor that is marked is the floor that is shown, from the first picture (#982)
+    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.render-floors .on')].map((b) => (b as HTMLElement).dataset.floor)), [await page.evaluate(() => (window as any).studio.render.viewer.getCamera().floor)]);
     console.log(`${house}: Render shows build ${r0.shown} (${r0.kind} viewer)`);
     await page.screenshot({ path: join(shots, `${house}-render.png`) });
 

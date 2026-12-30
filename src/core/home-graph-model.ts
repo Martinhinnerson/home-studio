@@ -3,17 +3,21 @@
 import type { House, Item, P2 } from './spec.ts';
 import { roomGeometry, type RoomGeometry } from '../geom/room-geometry.ts';
 import type { GraphModel, ModelNode } from './home-graph.ts';
+import { segmentsOf } from './strip-segments.ts';
+import { detectList } from './camera-view.ts';
 import { resolveInstalls } from './installs.ts';
 
-const BIND_KEYS = ['entity', 'entity_down', 'remaining', 'status', 'presence', 'lock'] as const;
+const BIND_KEYS = ['entity', 'entity_down', 'remaining', 'status', 'presence', 'lock', 'soc', 'power', 'progress'] as const;
 const isEntityId = (v: unknown): v is string => typeof v === 'string' && /^[a-z_]+\.[a-z0-9_]+$/.test(v);
 
 function itemBindings(it: Item) {
   const out: { entity: string; role?: string }[] = [];
   for (const k of BIND_KEYS) if (isEntityId(it[k])) out.push({ entity: it[k] as string, ...(k === 'entity' ? {} : { role: k }) });
+  for (const s of segmentsOf(it.segments)) out.push({ entity: s.entity, role: 'segment' });
   const alert = it.alert;
   if (isEntityId(alert)) out.push({ entity: alert, role: 'alert' });
   else if (alert && typeof alert === 'object') for (const k of Object.keys(alert).sort()) if (isEntityId(k)) out.push({ entity: k, role: 'alert' });
+  for (const [entity] of detectList(it.detect)) out.push({ entity, role: 'detect' });   // a camera's (#969)
   return out;
 }
 const centre = (it: Item): P2 | null =>

@@ -356,7 +356,7 @@ describe('publish', () => {
     expect((await haStatus(house, { target })).state).toBe('draft-newer');
     await publish();
     expect([v().revision, (await haStatus(house, { target })).state, r.version !== ha.studio.active!.version]).toEqual([ha.studio.draft.revision, 'in-step', true]);
-  }, 20000);
+  }, 120_000);   // a limit for a loaded machine, not for the work (#760, #943)
   test('an older integration: as before, with a word about it, and nothing it does not know is sent', async () => {
     ha.studio.older = true;
     const { plan } = await publish();

@@ -326,16 +326,41 @@ A first visit with examples/small-villa, before (0fa81a2c6) and after, the middl
 | English, normal line | 0.19 / 0.19 s | 1.26 / 1.17 s | 1.82 / 1.75 s |
 | Swedish, normal line | (English) / 0.60 s | 1.26 / 1.24 s | 1.84 / 1.82 s |
 
-Before the house is there an English visitor fetches 2268 kB (2482 before), a Swedish one 2460 kB. The scripts before the first picture are 10 files, 1.99 MiB compressed. The measuring server speaks HTTP/1.1, where Chrome has six connections: the Swedish texts wait for a free one there (asked for at 1.49 s on the slow line, the others at 0.2 s). HTTP/2 has no such limit; that was not measured.
+Before the house is there an English visitor fetches 2268 kB (2482 before), a Swedish one 2460 kB. The scripts before the first picture were then 10 files, 1.99 MiB compressed. The measuring server speaks HTTP/1.1, where Chrome has six connections: the Swedish texts wait for a free one there (asked for at 1.49 s on the slow line, the others at 0.2 s). HTTP/2 has no such limit; that was not measured.
 
-**The guard.** All of it counts, nothing is timed. `bun run test:perf-guard`: opening builds a house once, the build is asked for before the panels are drawn, the panel is drawn at most three times, at most 12 requests, nothing asked for twice. `bun run test:offline`: at most 65 requests before the house of a first visit is there, and none of them for what is only kept for later. `test/offline-site.test.ts`: the scripts before the first picture are at most 10 files and 2.1 MiB compressed (1.99 now), and none of them holds the Swedish texts. `test/open-work.test.ts`: the files asked for ahead are those the build reads.
+**Live comes later (#985).** Live with its panels, Home Assistant's states and control, the automation drafts and the walk round to link things are files of their own. Live is fetched 1.5 s after the house is on the screen, when the browser has nothing to do, or as soon as the pointer or the keyboard comes to Live's or Walk's button (`src/app/render-open.ts`). A press before that waits for it: the button is pressed in at once, "Opening…" stands over the view after 0.2 s, and Escape, another press or another view takes it back. When it cannot be fetched a message says so, and the next press tries again. What the editor needs of it from the start stays out of those files: `ha-availability.ts`, `walk-place.ts`, `automation-start.ts`, `automation-refs.ts`. One import of `render-live.ts`, `automation-draft.ts` or `walk-mode.ts` from code that opens with the house brings it all back; `test/offline-site.test.ts` looks for that.
+
+**The guard.** All of it counts, nothing is timed. `bun run test:perf-guard`: opening builds a house once, the build is asked for before the panels are drawn, the panel is drawn at most three times, at most 12 requests, nothing asked for twice. `bun run test:offline`: at most 65 requests before the house of a first visit is there, and none of them for what is only kept for later. `test/offline-site.test.ts`: the scripts before the first picture are at most 10 files and 2.1 MiB compressed (2.05 now), and none of them holds the Swedish texts. `test/open-work.test.ts`: the files asked for ahead are those the build reads.
 
 **Left.**
 
-- What else only a click needs, but is imported by code that is not: the piece editor (17 kB before compression), importing heights (11), the maps for aligning and placing (46), the feasibility layouts (26), sections (25), Render · Live and automations (43 and more). Each needs its opening made to wait for the file. The house schema (125) is read by every check of a house.
+- What else only a click needs, but is imported by code that is not: the piece editor with its view (26 kB before compression), importing heights (11), the maps for aligning and placing (46), the feasibility layouts (26), sections (25). Each needs its opening made to wait for the file. The house schema (125) is read by every check of a house.
 - With `?view=plan` the plan waits for the model, because its framing comes from the built house. Drawn earlier, it could jump when the model arrives.
 - The page holds still for about 0.2 s when the first 3D picture is drawn: the graphics programs are compiled then.
 - Over a slow line nearly all the wait is the main script. Splitting it further is the only thing left that would help much there.
+
+## Everyday edits on the page's own path, without drawing (#943)
+
+What `Editor.edit` and a drag step (`tryOut`: a copy of the file, the commands, the rules, the house read) take with no model built and nothing drawn: median and worst of 25, in ms, on the 18-line fixture, the small-villa example (459 lines) and the made-up house of `test/perf-house.ts`. Load 4 to 5 on the shared machine.
+
+| | fixture | small-villa | made-up |
+| --- | --- | --- | --- |
+| move furniture | 0.4 / 0.8 | 6.9 / 10 | 9.1 / 12 |
+| move a wall | 0.7 / 1.0 | 9.1 / 11 | 14.6 / 17 (was 58 / 126) |
+| move a door | | 8.1 / 11 | 11.1 / 13 |
+| add a window | 0.4 / 0.6 | | 11.2 / 16 |
+| rename a room | 0.3 / 1.8 | 11.5 / 14 | 15.0 / 22 |
+| cut a wall | 0.3 / 0.6 | 41 / 46 | 34 / 39 |
+| add a wall | 0.4 / 3.2 | 7.5 / 9 | 10.6 / 14 |
+| delete a wall | 0.1 / 0.4 | 6.1 / 8 | 8.7 / 10 |
+| undo, redo | 0.2 / 1.5 | 6 / 9.5 | 6.9 / 10 |
+| a step of a wall drag | 0.7 / 2.4 | 9.6 / 12 (was 11.4 / 16) | 22 / 24 (was 48 / 53) |
+| a step of a furniture drag | 0.2 / 1.5 | 5.9 / 8 | 7.9 / 9 |
+| load | 0.2 / 0.3 | 7.4 / 9 | 8.6 / 10 |
+
+One edit costs about as many full reads of the file as it makes changes the document cannot patch into its parsed file, plus the one check at the end (`HouseDocument.check`, left on purpose): a read is 5 to 8 ms on these houses. A wall moved with a room that follows it and is no rectangle afterwards wrote the room's `points` and took out its `rects`, and taking an entry out of a `{...}` on one line was read in full, each time with a check before it: two to five reads on every step of the drag. That removal is patched now (`document-entries.ts` `removeFlow`; `test/document-entries.test.ts` holds it against a full parse, also with random files).
+
+What is left there: a wall cut is the slowest everyday edit (35 to 45 ms: the new wall, its id and each opening moved are changes of their own, three to four reads), and `wall.split-joints` on a whole floor reads the file about 17 times. Neither is felt as one click; a patched move of an entry between lists would take both down.
 
 ## What is left, by gain
 
@@ -351,6 +376,10 @@ Where a build after an edit spends its time now (the made-up house, CPU profile 
 | What is kept takes memory in the worker: about 200 bytes a triangle, numbers as 8 bytes each. Typed arrays in `Mesh` would halve it. | Memory, not time | Large | none yet |
 
 Left alone on purpose: the check of the held file against a full parse in every edit (15 to 20 ms). It is what guarantees that no text is saved that does not read back as the house; a cheaper check would be a different promise.
+
+## Lamps with colours and effects (#964)
+
+Measured with a script of its own (not in the repository) on the public small villa in the evening, all 15 lamps on, 1280 x 800 at one pixel per pixel, Apple M2, headless Chrome, 2026-12-29; two or three runs each, on a shared machine. The work of a frame without the drawing: 0.023 to 0.027 ms before and 0.022 to 0.030 ms after in draft, 0.026 to 0.031 before and 0.027 to 0.035 after in studio; with a colour loop on all 15 lamps 0.04 to 0.05 ms. A whole frame: 6.4 to 7.5 ms before and 6.6 to 7.3 after in draft; in studio 15 before and 15 to 21 after, which is the spread between runs of the same build (one run before gave 149). No shader is built anew (27 and 37 programs in each). At rest a house with an effect running draws 11 frames a second, as it does with a television on; without one it rests as before.
 
 ## Not measured
 

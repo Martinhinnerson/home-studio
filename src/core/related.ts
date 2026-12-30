@@ -3,7 +3,8 @@
 // bound to in HA) and automations, each with the relationship named. Pure: reads the graph only, writes nothing.
 // Not modelled yet, so never listed: circuits/fuses and attached documents. Automations come from the HA snapshot's
 // `used_by` edges, plus the project's automation drafts (#286) when the caller passes them (optional, read-only).
-import { draftRefs, type Draft } from './automation-draft.ts';
+import type { Draft } from './automation-draft.ts';
+import { draftRefs } from './automation-refs.ts';
 import { ancestors, modelId, walk, type EdgeKind, type EdgeType, type GraphEdge, type GraphNode, type HomeGraph } from './home-graph.ts';
 
 export type RelatedGroup = 'physical' | 'logical' | 'automations';

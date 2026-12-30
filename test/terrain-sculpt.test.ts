@@ -101,7 +101,7 @@ test('200 strokes in one place keep the file the same size', () => {
   // and raising for ever stops at the limit
   for (let k = 0; k < 6; k++) stroke(doc, 'raise', [SPOT], { strength: 5 });
   expect(Math.max(...doc.raw().site.terrain.sculpt.rows.flatMap((r: { h: number[] }) => r.h))).toBe(20);
-}, 30000);
+}, 120_000);   // a limit for a loaded machine, not for the work (#760, #943)
 
 test('comments stay: in the file, on a row and between rows; rows are added and removed in order', () => {
   const doc = open();

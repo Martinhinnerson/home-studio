@@ -16,7 +16,7 @@ const list = (v: unknown): any[] => (Array.isArray(v) ? v : []);
 const clone = <T,>(v: T): T => structuredClone(v);
 
 /** Keys that bind an element to Home Assistant: real twin data, which the copy here keeps. */
-const BIND = new Set(['ha', 'area', 'entity', 'entities', 'entity_down', 'sensor', 'sensors', 'sensor_doors', 'installs']);
+const BIND = new Set(['ha', 'area', 'entity', 'entities', 'entity_down', 'segments', 'sensor', 'sensors', 'sensor_doors', 'installs']);
 const entityLike = (v: unknown): boolean =>
   typeof v === 'string' ? ENTITY_ID.test(v) && DOMAINS.has(v.split('.')[0]!) : Array.isArray(v) ? v.some(entityLike) : isObj(v) ? Object.values(v).some(entityLike) : false;
 const childList = (v: unknown) => Array.isArray(v) && v.some(isObj);

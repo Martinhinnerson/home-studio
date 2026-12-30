@@ -1,7 +1,7 @@
 // Render (#823): a picture of the house as it is shown, by the renderer on this Mac (photo-api.ts). Beside the drawing;
 // a picture goes on being made while the panel is closed, and is there when it is opened again.
 import { stringify } from 'yaml';
-import { dependencyPaths } from '../io/project-deps.ts';
+import { contextFile, dependencyPaths } from '../io/project-deps.ts';
 import { fovFor, guessSeconds, ownSize, QUALITIES, readKept, SIDE, SIZES, viewSize, type PhotoWish, type Quality, type SizeName } from '../photo/wish.ts';
 import type { Editor } from './editor.ts';
 import { isModelFile } from './home-logic.ts';
@@ -56,6 +56,9 @@ async function sent(ed: Editor): Promise<{ house: string; files: [string, Uint8A
   if (read) for (const p of dependencyPaths(alt ? alt.raw : ed.raw)) {
     if (isModelFile(p)) try { files.push([p, await read(p)]); } catch { /* the editor has said that it is not there: the picture is without it */ }
   }
+  // the neighbours' houses on the map (#941): the picture shows them too
+  const map = contextFile(alt ? alt.raw : ed.raw);
+  if (read && map?.safe) try { files.push([map.path, await read(map.path)]); } catch { /* not there: the picture is without them */ }
   return { house, files };
 }
 

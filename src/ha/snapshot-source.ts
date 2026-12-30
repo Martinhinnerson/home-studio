@@ -8,6 +8,7 @@
 import { createHash } from 'node:crypto';
 import { HaConnection, HaError } from './client.ts';
 import { historyFrom } from './panel-live.ts';
+import { placesFrom, placesMessage } from './places.ts';
 import type { HaConfig } from './config.ts';
 import {
   buildSnapshot, emptyCapabilities, type Capability, type CapabilityName, type CapabilityReport, type ConnectionStatus,
@@ -113,6 +114,17 @@ export function createSnapshotSource(o: SnapshotSourceOptions) {
     return { areas, floors, labels, devices, entities };
   }
 
+  /** The Energy settings (#959). Home Assistant answers not_found when nobody has set the Energy dashboard up. */
+  async function readEnergy(c: HaConnection): Promise<any> {
+    const via = 'energy/get_prefs';
+    try { const v = await c.request(via, {}, timeoutMs); caps.energy = { status: 'available', via }; return v; }
+    catch (e) {
+      if (e instanceof HaError && e.code === 'connect') throw e;
+      caps.energy = e instanceof HaError && e.haCode === 'not_found' ? { status: 'not-read', via, reason: 'the Energy dashboard is not set up in Home Assistant' } : explain('the Energy settings', via, e);
+      return undefined;
+    }
+  }
+
   async function readAll(c: HaConnection): Promise<RawHaData> {
     const config = c.request('get_config', {}, timeoutMs).catch((e) => { if (e instanceof HaError && e.code === 'connect') throw e; return undefined; });
     const [cfg, list, services, regs] = await Promise.all([
@@ -125,7 +137,8 @@ export function createSnapshotSource(o: SnapshotSourceOptions) {
     if (first) await part(c, 'history', 'history', 'history/history_during_period', { start_time: start.toISOString(), end_time: end.toISOString(), entity_ids: [first], minimal_response: true, no_attributes: true });
     else caps.history = { status: 'not-read', reason: 'no entities to ask about' };
     await part(c, 'statistics', 'statistics', 'recorder/list_statistic_ids', { statistic_type: 'mean' });
-    return { config: cfg, states: list ?? [], services, ...regs };
+    const energy = await readEnergy(c);
+    return { config: cfg, states: list ?? [], services, ...regs, energy };
   }
 
   async function subscribe(c: HaConnection, run: number) {
@@ -278,6 +291,12 @@ export function parseRange(q: URLSearchParams, maxDays: number): { start: string
 export async function readHistory(c: HaConnection, ids: string[], start: string, end: string, timeoutMs = 10_000) {
   const r = await c.request('history/history_during_period', { start_time: start, end_time: end, entity_ids: ids, minimal_response: true, no_attributes: true }, timeoutMs);
   return historyFrom(r, ids);
+}
+
+/** Where trackers have been: history with the attributes that say a place (#950). */
+export async function readPlaces(c: HaConnection, ids: string[], start: string, end: string, timeoutMs = 10_000) {
+  const { type, ...rest } = placesMessage(ids, start, end);
+  return placesFrom(await c.request(type, rest, timeoutMs), ids);
 }
 
 /** Long-term statistics (mean, min, max, sum) of a few statistic ids. */

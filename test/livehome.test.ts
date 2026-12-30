@@ -235,4 +235,4 @@ test('home-studio import writes a new house that passes check, and never over on
   const bad = run('import', join(tmp, 'bad.lhzd'), join(tmp, 'bad.yaml'));
   expect([bad.code, existsSync(join(tmp, 'bad.yaml'))]).toEqual([1, false]);
   expect(bad.err).toContain('not a Live Home 3D project');
-}, 30_000);
+}, 120_000);   // a limit for a loaded machine, not for the work (#760, #943)

@@ -174,5 +174,5 @@ describe('feasible layouts', () => {
     expect(JSON.parse(wrote.out).dryRun).toBe(false);
     expect(readFileSync(file, 'utf8')).toContain('# keep me');
     expect(JSON.parse((await run(file, 'layouts', '--room', 'living', '--json')).out).problems).toEqual([]);
-  }, 30000);
+  }, 120_000);   // a limit for a loaded machine, not for the work (#760, #943)
 });

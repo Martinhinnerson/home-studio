@@ -26,6 +26,7 @@
 | 3 | `nav-map.ts`, `figure.ts` | game mode's walkable map and its figures |
 | 3 | `soil.ts` | the earth round a basement, the shadow under the exploded view |
 | 4 | `ground-map.ts`, `power-flow.ts` | map tiles and neighbours; the power flow's tubes and dots |
+| #960 | `energy-flow.ts` | the whole power flow from an `EnergyPicture`: panels, inverter, battery and export, arrows, the panels' glow, the list. The core keeps `_power` and calls `apply`, `build` and `ready` |
 | 5 | `garden-life.ts`, `flights.ts`, `traffic.ts`, `fireworks.ts` | smoke and fireflies; birds and the sleigh; street lamps and the passing car; rockets. The core hands them the view as `_outsideView()` |
 | 5 | `snowman.ts`, `lightning.ts` | the snowman and the spot for it; a bolt's shape |
 | #415 | `weather.ts` | the weather's numbers (cloud, rain, snow, fog by condition; what cloud does to the light; the grey sky), shared with the editor's Realistic view. Numbers only |

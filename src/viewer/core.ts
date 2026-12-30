@@ -136,6 +136,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { NightSky, makeHalo } from './sky.ts';
 import { growthScale, leafSeason, resolveSeason, seasonLabel, seasonState } from './season.ts';
 import { t as tr, num as fnum, weatherName, compass } from './i18n.ts';
+import { animateTech, applyTech, setupTech, lightScale } from './tech.ts';
 import { View } from './view.ts';
 import { coverDrawing, coverTap } from '../core/capabilities.ts';
 import { isSimId } from '../core/sim-ids.ts';
@@ -152,6 +153,10 @@ import { PROFILES, profileName, fitCaps, firstFramesVerdict, pixelRatioFor, step
 import { readStored, removeStored } from './stored.ts';
 import { DRY_RUN_KEY, dryRunNote, dryRunState, guardAction } from './dry-run.ts';
 import { ProblemLayer } from './problem-layer.ts';
+import { lampFrame, lampLight, lampState, lessMotion, SEGMENT_GREY, segmentReading } from './lamp-light.ts';
+import { RobotLayer } from './robots.ts';
+import { NetworkLayer } from './network-layer.ts';
+import { CameraLayer } from './camera-layer.ts';
 import { age, availabilityMarks, DEFAULT_LAYERS, lampReading, layerList, roomTemperatures, STALE_AFTER_MS } from './layers.ts';
 import { b2t, smooth } from './maths.ts';
 import { esc, picSrc } from './html.ts';
@@ -177,7 +182,8 @@ import { aroundDistance, WHOLE } from './around.ts';
 import { fadeDistance, plotRing } from './neighbours.ts';
 import { isWithin, withinObject } from './within.ts';
 import { WITHIN_MODES } from '../core/within.ts';
-import { buildPower, powerFrame } from './power-flow.ts';
+import { allFlows, buildPower, flowMaker, powerFrame } from './power-flow.ts';
+import { EnergyFlow } from './energy-flow.ts';
 import { chimneySmoke, fireflies, firefliesFrame, smokeFrame } from './garden-life.ts';
 import { birdFlock, birdsFrame, buildSleigh, sleighFrame } from './flights.ts';
 import { lampMaterials, streetLamps, trafficCar, trafficFrame } from './traffic.ts';
@@ -249,6 +255,14 @@ export class HouseCore {
     this._availTags = [];
     this._showProblems = startLayers.includes('problems');
     this._problemLayer = new ProblemLayer(this);
+    this._energyFlow = new EnergyFlow(this);            // panels, battery and export, when the host tells of them (#960)
+    this._energyFlow.picture = this._opts.energy ?? null;
+    this._wantPower = startLayers.includes('energy');
+    this._robots = new RobotLayer(this);                // mowers and vacuums that say where they are (#949)
+    this._robots.on = startLayers.includes('robots');
+    this._network = new NetworkLayer(this);              // the radio map the host gives (#968)
+    this._network.on = startLayers.includes('network');
+    this._cameraLayer = new CameraLayer(this);              // cameras' boxes and what they see (#969)
     this._showNeighbours = this._config.neighbours !== false;   // the neighbours' houses (#691; the host may replace it)
     const bw = this._config.building;
     this._withinMode = bw === false ? 'off' : WITHIN_MODES.includes(bw) ? bw : 'whole';   // the building round the home (#917)
@@ -265,6 +279,7 @@ export class HouseCore {
   // of Home Assistant's hass (the ported code reads this._hass). A burst of changes is applied once per
   // frame: the first one at the next frame (or within 100 ms where frames are paused), the rest with it.
   _setStates(src) {
+    this._cameraLayer.close();
     if (this._unsubStates) { this._unsubStates(); this._unsubStates = null; }
     this._stateSrc = src || null;
     if (src) this._unsubStates = src.subscribe(() => this._statesChanged());
@@ -319,6 +334,7 @@ export class HouseCore {
 
   // things only the host can do: Home Assistant's dialogs and navigation, Studio's panels
   _request(r) {
+    if (r.type === 'more-info' && this._cameraLayer.guards(r.entityId)) { this._cameraLayer.open(r.entityId); return true; }   // a guest sees no camera (#969)
     if (r.type === 'more-info' && this._dry.on) {    // a detail dialog could expose controls (locks, covers): not in a dry run
       const act = { domain: String(r.entityId).split('.')[0], service: 'more-info', data: { entity_id: r.entityId } };
       this._dryNote(dryRunNote(act));
@@ -507,6 +523,8 @@ export class HouseCore {
     this._bindKeys();
     this._splitOutside();
     this._ready = true;
+    this._energyFlow.ready();
+    if (this._wantPower) this._setPower(true);
     this._makeFloorButtons();                           // the card: one button per floor, bottom to top
     if (this._style && this._style !== 'material') this.setStyle(this._style, true);   // asked for before the model was there
     if (!this._floor || (this._floor !== 'outdoor' && this._floor !== 'all' && !this._floors[this._floor])) this._floor = this._base;
@@ -537,6 +555,7 @@ export class HouseCore {
 
   _setCam(c, animate) {
     if (!c || !this._camera) return;
+    this._cameraLayer.close();                       // another view: no more pictures (#969)
     if (c.floor && c.floor !== this._floor && (c.floor === 'outdoor' || c.floor === 'all' || (this._floors && this._floors[c.floor]))) this._setFloor(c.floor, !animate);
     const cur = this._getCam();
     const tg = c.target || cur.target, dist = c.distance ?? cur.distance, az = THREE.MathUtils.degToRad(c.azimuth ?? cur.azimuth);
@@ -591,6 +610,9 @@ export class HouseCore {
     }
     if (this._statusEl) this._statusEl.remove();
     this._problemLayer.clear();
+    this._robots.clear();
+    this._network.clear();
+    this._cameraLayer.dispose();
     for (const el of this._tags || []) if (el && el.el && el.el.remove) el.el.remove();
     // what the core put into the host's DOM (a reload keeps the host, so none of it may stay behind)
     for (const el of [this._dryEl, this._buildupBtn, this._seasonEl, this._actEl, this._view && this._view.saveBtn,
@@ -789,6 +811,7 @@ export class HouseCore {
         sources = [pts.reduce((a, p) => a.add(p), new THREE.Vector3()).multiplyScalar(1 / pts.length)];
         each *= Math.sqrt(pts.length) * 1.5;
       }
+      if (l.glow_only) sources = [];                   // one of a strip's many parts: its bar only
       const lights = sources.map((p) => {
         let light;
         if (l.kind === 'SPOT' && !(this._low && pts.length > 1)) {
@@ -806,12 +829,12 @@ export class HouseCore {
       for (const p of pts) {
         const ball = new THREE.Mesh(hitGeo, hitMat);
         ball.position.copy(p);
-        ball.userData = { entity_id: l.entity, floorKey: l.floor };
+        ball.userData = { entity_id: l.main || l.entity, floorKey: l.floor };   // a strip's part is tapped as the strip
         floor.node.add(ball);
         this._hits.push(ball);
       }
       // one entity can have lamps in several places (three light strings on one plug), each with its own lights
-      const lamp = this._lamps[l.entity] || (this._lamps[l.entity] = { def: l, parts: [], cur: { i: 0, c: [...WARM] }, to: { i: 0, c: [...WARM] } });
+      const lamp = this._lamps[l.entity] || (this._lamps[l.entity] = { def: l, parts: [], ...lampLight(l.entity, WARM) });
       const part = { def: l, lights, each, floor: l.floor, halo: null };
       lamp.parts.push(part);
       if (l.halo) {                                     // outdoor lamps with bare bulbs glow a little (twin.json halo)
@@ -1012,7 +1035,7 @@ export class HouseCore {
       if (r) at(m.entity, m.floor, b2t([r.center[0], r.center[1], r.center[2] + 0.6]));
     }
     for (const l of twin.leaks || []) at(l.entity, l.floor, b2t([l.point[0], l.point[1], l.point[2] + 0.5]));
-    for (const l of twin.lamps || []) at(l.entity, l.floor, b2t(l.points[0]).add(new THREE.Vector3(0, 0.3, 0)));
+    for (const l of twin.lamps || []) for (const e of l.main ? [l.entity, l.main] : [l.entity]) at(e, l.floor, b2t(l.points[0]).add(new THREE.Vector3(0, 0.3, 0)));
     this._roomsByArea = {};
     for (const r of twin.rooms || []) if (r.area) this._roomsByArea[r.area] = r;
     this._batteries = [];
@@ -1049,7 +1072,7 @@ export class HouseCore {
     this._devices = [];
     const statusGeo = new THREE.SphereGeometry(0.07, 12, 8);
     model.traverse((o) => {
-      const k = o.userData.kind;
+      let k = o.userData.kind;
       if (k === 'car') {
         this._car = { node: o, battery: o.userData.entity_id, presence: o.userData.presence, lock: o.userData.lock };
         if (o.userData.navigate) (this._navigate = this._navigate || {})[o.userData.entity_id] = o.userData.navigate;
@@ -1058,6 +1081,7 @@ export class HouseCore {
       if (k === 'mower') { this._mower = { node: o, baseP: o.position.clone(), baseQ: o.quaternion.clone(), entity: o.userData.entity_id,
                                             activity: o.userData.activity, charging: o.userData.charging, location: o.userData.location,
                                             floor: floorOf(o), mode: 'dock', s: 0 }; return; }
+      if (k === 'vacuum') k = 'running';               // a robot vacuum shows that it runs as a machine does (#948)
       if (!['screen', 'speaker', 'running', 'heat', 'charger', 'turntable', 'water', 'heatpump'].includes(k)) return;
       const mats = [];
       o.traverse((m) => {
@@ -1118,7 +1142,9 @@ export class HouseCore {
       if (k === 'running' || k === 'charger') {         // a small status light above the machine
         const box = new THREE.Box3().setFromObject(o);
         const dot = new THREE.Mesh(statusGeo, new THREE.MeshBasicMaterial({ color: 0x5dff8a, transparent: true, opacity: 0 }));
-        dot.position.copy(o.worldToLocal(new THREE.Vector3((box.min.x + box.max.x) / 2, box.max.y + 0.15, (box.min.z + box.max.z) / 2)));
+        const small = lightScale(box.getSize(new THREE.Vector3()));      // #981: a smaller light over a small thing
+        dot.scale.setScalar(small);
+        dot.position.copy(o.worldToLocal(new THREE.Vector3((box.min.x + box.max.x) / 2, box.max.y + 0.15 * small, (box.min.z + box.max.z) / 2)));
         dot.visible = false;
         o.add(dot);
         d.dot = dot;
@@ -1151,6 +1177,7 @@ export class HouseCore {
       }
       this._devices.push(d);
     });
+    this._tech = setupTech(this, model);                // batteries, inverters, printers, sensor tags (#961, #971: tech.ts)
     // alerts: a red tag over an object while its alert entity is on (a dehumidifier's tank full, a filter to clean ...)
     this._alerts = [];
     this._model.traverse((o) => {
@@ -1164,6 +1191,8 @@ export class HouseCore {
       this._alerts.push(al);
       this._tagMoreInfo(al);                           // tap it: the dialog of the sensor that is on
     });
+
+    this._cameraLayer.setup(twin);                      // #969
 
     // The car: shown while it is home, with a label (battery, lock, charging) and a charging cable
     if (this._car) {                                   // without twin.json car: a label over the car, no cable
@@ -1300,34 +1329,15 @@ export class HouseCore {
     const g = twin.grid;
     if (!g || !twin.power || !this._floors[g.floor]) return;
     const COL = { heat: '#ff8a3d', water: '#ff5d8f', car: '#5dff8a', appliance: '#4aa8ff', cold: '#8be9ff', grid: '#ffd54f' };
-    const dot = document.createElement('canvas');
-    dot.width = dot.height = 32;
-    const dg = dot.getContext('2d'), grad = dg.createRadialGradient(16, 16, 0, 16, 16, 16);
-    grad.addColorStop(0, 'rgba(255,255,255,1)'); grad.addColorStop(0.4, 'rgba(255,255,255,0.9)'); grad.addColorStop(1, 'rgba(255,255,255,0)');
-    dg.fillStyle = grad; dg.fillRect(0, 0, 32, 32);
-    const dotTex = new THREE.CanvasTexture(dot);
     const group = new THREE.Group();
     group.visible = false;
     this._scene.add(group);
-    const mk = (def, color) => {
-      const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.75, depthTest: false, depthWrite: false, toneMapped: false });
-      const mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat);
-      mesh.renderOrder = 10;
-      mesh.userData = { entity_id: def.sensor, power: true };
-      const n = 48, geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
-      const dots = new THREE.Points(geo, new THREE.PointsMaterial({ color, size: 0.22, map: dotTex, transparent: true, depthTest: false,
-                                                                   depthWrite: false, toneMapped: false }));
-      dots.renderOrder = 11;
-      dots.frustumCulled = false;
-      group.add(mesh, dots);
-      return { def, color, mesh, dots, w: 0, built: null, curve: null, len: 1, phase: Math.random(), n };
-    };
+    const mk = flowMaker(group);
     const flows = twin.power.filter((p) => this._floors[p.floor]).map((p) => mk(p, COL[p.kind] || '#cccccc'));
     flows.forEach((f, i) => { f.off = (i - (flows.length - 1) / 2) * 0.06; });
     const feed = mk({ sensor: g.sensor, label: tr('Grid') }, COL.grid);
     feed.feed = true;
-    this._power = { g, flows, feed, group, total: 0, dirty: true };
+    this._power = { g, flows, feed, group, total: 0, dirty: true, mk };
     feed.tag = this._addTag('pw grid', g.floor, b2t(g.box));
     feed.tag.any = true;
     for (const f of flows) { f.tag = this._addTag('pw', f.def.floor, b2t(f.def.point)); f.tag.any = true; }
@@ -1528,6 +1538,9 @@ export class HouseCore {
     if (this._showTemps && !this._powerOn) on.push('temperature');
     if (this._showAvail) on.push('availability');
     if (this._showProblems) on.push('problems');
+    if (this._ready ? this._powerOn : this._wantPower) on.push('energy');
+    if (this._robots.on && this._robots.any) on.push('robots');
+    if (this._network.on && this._network.any) on.push('network');
     return on;
   }
 
@@ -1538,9 +1551,13 @@ export class HouseCore {
     this._showAvail = want.includes('availability');
     this._showProblems = want.includes('problems');
     if (!this._showProblems) this._problemLayer.clear();
+    if (this._robots.any) { this._robots.on = want.includes('robots'); this._robots.apply(); }
+    this._network.show(want.includes('network'));
     const temps = want.includes('temperature');
-    if (temps && this._powerOn) this._setPower(false);
-    this._showTemps = temps;
+    const power = want.includes('energy') && !(temps && this._powerOn);          // one of the two at a time: the newest asked for
+    this._wantPower = power;
+    this._showTemps = temps && !power;
+    if (!!this._powerOn !== power && (this._ready || !power)) this._setPower(power);
     this._availKey = null;
     if (this._saveOverlays) this._saveOverlays(false);
     this._layersChanged();
@@ -1580,6 +1597,7 @@ export class HouseCore {
     this._powerBtn.classList.toggle('on', on);
     if (this._saveOverlays) this._saveOverlays(this._ready);
     if (this._events) this._emitLayers();
+    this._energyFlow.shown(on);
     if (!this._power) return;
     this._power.group.visible = on;
     this._legend.style.display = on ? 'block' : 'none';
@@ -1608,7 +1626,7 @@ export class HouseCore {
 
   _applyPower() {
     const P = this._power;
-    if (!P || !this._powerOn) return;
+    if (!P || !this._powerOn || this._energyFlow.apply() || !P.g) return;
     const fmt = (w) => w >= 1000 ? fnum(w / 1000, 2) + ' kW' : Math.round(w) + ' W';
     let sum = 0;
     for (const f of P.flows) { f.w = this._watts(f.def.sensor); sum += f.w; }
@@ -1636,12 +1654,26 @@ export class HouseCore {
 
   // Rebuild the tubes (after a floor change, while floors move apart, or when the watts change)
   _buildPower() {
-    buildPower(this._power, { floors: this._floors, base: this._base, site: this._site, shows: (k) => this._shows(k) });
+    if (this._power.g) buildPower(this._power, { floors: this._floors, base: this._base, site: this._site, shows: (k) => this._shows(k) });
+    this._energyFlow.build();
   }
 
   _powerFrame(dt) {
     if (!this._power || !this._powerOn) return false;
-    return powerFrame(this._power, dt, this._floors, () => this._buildPower());
+    return powerFrame(this._power, dt, this._floors, () => this._buildPower(), this._energyFlow.still);
+  }
+
+  // A lamp that runs an effect whose look is not known is drawn steady, with the effect's name on a tag (#964)
+  _effectTags() {
+    const tags = this._fxTags || (this._fxTags = new Map());
+    for (const [e, { named }] of Object.entries(this._lamps)) {
+      let t = tags.get(e);
+      if (!named) { if (t) { t.el.remove(); this._tags.splice(this._tags.indexOf(t), 1); tags.delete(e); } continue; }
+      const w = this._where[e];
+      if (!w) continue;
+      if (!t) { t = this._addTag('fx', w.floor, w.pos.clone().add(new THREE.Vector3(0, 0.15, 0))); t.el.dataset.effect = e; tags.set(e, t); }
+      this._setTag(t, `✨ ${esc(named)}`, true);
+    }
   }
 
   // Low batteries: a marker on the device (or in its room) for every battery at the threshold or less
@@ -1699,6 +1731,7 @@ export class HouseCore {
     if (this._info && this._info.iso && key !== this._info.iso.el.floor) this._info.unisolate(true);
     if (this._game && !this._floors[this._vf(key)]) this._setGame(false, true);   // "Hela huset" ends the game
     if (!instant && key !== this._floor && this._ready) this._buzz();
+    this._cameraLayer.close();
     this._floor = key;
     if (this._viewLens != null) { this._viewLens = null; this._relens(); }     // a saved view's lens ends with it
     const of = this._floors && this._floors[key] ? this._floors[key].of : this._stack;
@@ -2376,11 +2409,11 @@ export class HouseCore {
     // the lighting layer (#242): each lamp as its state says (E3's light kind); dark while the layer is off
     const fresh = this._freshOpts();
     for (const [eid, lamp] of Object.entries(this._lamps)) {
-      const r = lampReading(eid, hass.states[eid], this._lightLayer !== false, fresh);
-      lamp.to.i = r.level;
-      if (r.level > 0) lamp.to.c = r.color || lamp.def.color || WARM;
-      if (instant) { lamp.cur.i = lamp.to.i; lamp.cur.c = [...lamp.to.c]; }
+      const r = segmentReading(lampReading(eid, hass.states[eid], this._lightLayer !== false, fresh), lamp.def.main && hass.states[lamp.def.main]);
+      lamp.grey = lamp.def.main !== undefined && r.freshness !== 'ok' && r.freshness !== 'stale';
+      lampState(lamp, r, lamp.def.color || WARM, !!instant, performance.now());
     }
+    this._effectTags();
     const isOn = (e) => hass.states[e] && hass.states[e].state === 'on';
     for (const d of this._doors) {
       if (!d.entity) continue;
@@ -2410,7 +2443,7 @@ export class HouseCore {
         : d.kind === 'charger' ? (v === 'connected_charging' ? 1 : v.startsWith('connected') ? 0.6 : 0)
         : d.kind === 'turntable' ? (v === 'playing' && this._fromRecord(st) ? 1 : 0)
         : d.kind === 'heatpump' ? (v === 'on' ? 1 : isOn(d.u.tap) ? 2 : 0)
-        : (v === 'on' ? 1 : 0);
+        : (v === 'on' || (v === 'cleaning' && d.node.userData.kind === 'vacuum') ? 1 : 0);
       if (d.kind === 'heatpump') {
         const tap = isOn(d.u.tap), heat = v === 'on', boost = isOn(d.u.boost);
         const num = (e) => { const x = parseFloat(hass.states[e] && hass.states[e].state); return Number.isFinite(x) ? Math.round(x) + '°' : ''; };
@@ -2419,7 +2452,7 @@ export class HouseCore {
         this._setTag(d.tag, `${esc(d.u.label || tr('Heat pump'))} · ${what}${hw && !tap ? ` <small>${tr('HW')} ${hw}</small>` : ''}`, true);
         d.to = tap ? 2 : heat ? 1 : 0;
       }
-      if (d.tag && (d.rem || d.status)) {                // '42 min' (or '1 h 05') while it runs; '✓ done' when it has finished
+      if (d.tag && (d.rem || d.status) && !d.node.userData.progress) {   // (with progress: tech.ts)                // '42 min' (or '1 h 05') while it runs; '✓ done' when it has finished
         const r = d.rem && hass.states[d.rem], u = r && r.attributes.unit_of_measurement;
         let m = r ? parseFloat(r.state) : NaN;
         if (u === 'h') m *= 60; else if (u === 's') m /= 60;
@@ -2432,6 +2465,7 @@ export class HouseCore {
       }
       if (instant && d.kind !== 'heatpump') d.on = d.to;
     }
+    applyTech(this, hass);
     // now playing: a tag over a playing speaker with the song (or station) and artist, and over a playing TV
     // with the show (or the app); speakers playing together (a group) show it once on each floor
     const told = new Set();
@@ -2471,6 +2505,7 @@ export class HouseCore {
       if (this._car && al.node === this._car.node) { this._car.alert = txt; this._setTag(al.tag, '', false); }   // in the car's own label
       else this._setTag(al.tag, txt, on.length > 0);
     }
+    this._cameraLayer.apply(hass);
     if (this._mower) {
       const m = this._mower, st = (e) => (hass.states[e] && String(hass.states[e].state)) || '';
       const act = st(m.activity).toLowerCase(), loc = st(m.location).toLowerCase();
@@ -2491,6 +2526,7 @@ export class HouseCore {
     };
     this._applyTempLabels(hass, fmt);
     this._applyProblems(hass);
+    this._robots.apply();
     this._applyAvail(hass);
     this._layerClock();
     const persons = this._persons();
@@ -3769,15 +3805,16 @@ export class HouseCore {
         if (f.node.visible !== vis) { f.node.visible = vis; this._shadowDirty = true; }
       }
     }
+    this._network.frame();                               // its lines follow the floors
     for (const m of this._clipped || []) if (m.clippingPlanes) this._clipPlanes(m);   // façade cuts follow their floor while it moves
     if (this._focus && this._focusTo && ['x', 'y', 'z', 'dist'].some((k) => this._focus[k] !== this._focusTo[k])) {
       for (const k of ['x', 'y', 'z', 'dist']) this._focus[k] = ease(this._focus[k], this._focusTo[k], 5);
       this._placeCamera();
     }
 
+    const still = !!this._poster || lessMotion();
     for (const [eid, lamp] of Object.entries(this._lamps)) {
-      lamp.cur.i = ease(lamp.cur.i, lamp.to.i, 6);
-      lamp.cur.c = lamp.cur.c.map((v, k) => ease(v, lamp.to.c[k], 6));
+      if (lampFrame(lamp, t, ease, still) && lamp.parts.some((p) => this._shows(p.floor))) ambient = true;   // an effect moves (#964)
       const lit = lamp.cur.i > 0.001;
       for (const part of lamp.parts) {
         const shown = this._shows(part.floor);
@@ -3797,6 +3834,7 @@ export class HouseCore {
       for (const g of this._glow[eid] || []) {
         g.emissive.setRGB(...lamp.cur.c);
         g.emissiveIntensity = (lamp.bulbs ? 1.3 : 2.2) * Math.min(1, lamp.cur.i * 1.5);
+        if (lamp.grey) { g.emissive.setRGB(...SEGMENT_GREY); g.emissiveIntensity = 1; }
       }
     }
     this._windowGlow();
@@ -3846,6 +3884,7 @@ export class HouseCore {
         ambient = true;                                 // keep pulsing while a leak is active
       }
     }
+    ambient = animateTech(this, t) || ambient;
     for (const d of this._devices) {
       d.on = ease(d.on, d.to, 4);
       const on = d.on;
@@ -3870,8 +3909,9 @@ export class HouseCore {
       } else if (d.kind === 'running') {
         d.dot.visible = on > 0.01;
         d.dot.material.opacity = on * (0.6 + 0.4 * Math.sin(t / 300));
-        d.node.position.copy(d.baseP);
-        if (d.to) { d.node.position.x += 0.004 * Math.sin(t / 37); ambient = true; }   // a gentle hum
+        const driven = this._robots.drives(d.node);     // (its place is the robot layer's)
+        if (!driven) d.node.position.copy(d.baseP);
+        if (d.to && !driven) { d.node.position.x += 0.004 * Math.sin(t / 37); ambient = true; }   // a gentle hum
         if (d.steam) {
           const N = d.steam.puffs.length, at = d.steam.top;
           d.steam.puffs.forEach((sp, i) => {
@@ -3929,7 +3969,8 @@ export class HouseCore {
       }
     }
 
-    if (this._mower) {                                 // drives back and forth over its zone while it mows
+    if (this._robots.frame(dt)) moving = true;
+    if (this._mower && !this._robots.drives(this._mower.node)) {   // drives back and forth over its zone while it mows
       const m = this._mower, z = m.mode === 'mow' && m.zones && m.zones[m.zone];
       if (z) {
         m.s = (m.s + dt * 0.45) % z.len;
@@ -4082,7 +4123,7 @@ export class HouseCore {
     const shownTags = [];
     for (const tg of this._tags) {
       // power labels show in any view (with the overlay); the others only on their own floor
-      const shown = !fp && tg.show && (!tg.bat || this._showBat) && (!tg.avail || this._showAvail) && (tg.any ? this._powerOn && this._shows(tg.floor) : tg.view ? !this._powerOn && this._shows(tg.floor) : !this._powerOn && this._floor === tg.floor) &&
+      const shown = !fp && tg.show && (!tg.bat || this._showBat) && (!tg.avail || this._showAvail) && (tg.any ? this._powerOn && (tg.seen ? tg.seen() : this._shows(tg.floor)) : tg.view ? !this._powerOn && this._shows(tg.floor) : !this._powerOn && this._floor === tg.floor) &&
                     (!this._info || this._info.isoContains(tg.pos));
       if (!shown) { tg.el.style.display = 'none'; continue; }
       v.copy(tg.pos);
@@ -4133,6 +4174,7 @@ export class HouseCore {
     }
     if (this._editor) this._editor.place(w, h);
     if (this._devs) this._devs.place(w, h, v, fp);
+    this._cameraLayer.place(w, h);
     if (this._compassEl) {                              // the compass: the camera's heading (from its turn, which is up to date
       // before the frame is drawn, unlike its matrices), clockwise from north (-z); north on screen is that much anticlockwise
       const f = v.set(0, 0, -1).applyQuaternion(this._camera.quaternion);
@@ -4304,6 +4346,7 @@ export class HouseCore {
   _setGame(on, keepView) {
     on = !!on;
     if (on === !!this._game || !this._ready) return;
+    this._cameraLayer.close();
     this._gameBtn.classList.toggle('on', on);
     this._gameEl.classList.toggle('open', on);
     this._wrap.classList.toggle('gaming', on);        // the game bar takes the bottom edge: people and weather step aside
@@ -5041,7 +5084,8 @@ export class HouseCore {
     const domain = entity.split('.')[0], nav = this._navigate && this._navigate[entity];
     if (nav) {
       this._request({ type: 'navigate', path: nav });
-    } else if (domain === 'light' || domain === 'switch') { this._buzz(); this._perform(domain, 'toggle', { entity_id: entity }); }
+    } else if (this._cameraLayer.owns(entity)) this._cameraLayer.open(entity);      // its picture, in a box beside it (#969)
+    else if (domain === 'light' || domain === 'switch') { this._buzz(); this._perform(domain, 'toggle', { entity_id: entity }); }
     else if (this._covers.some((c) => c.entity === entity)) this._tapCover(entity);
     else this._request({ type: 'more-info', entityId: entity });
   }
@@ -5108,7 +5152,7 @@ export class HouseCore {
       ray.setFromCamera(p, this._camera); ray.layers.mask = this._camera.layers.mask;   // Hela huset: the outside (layer 1) is hidden
       const targets = this._hits.filter((o) => this._shows(o.userData.floorKey) && !o.userData.editRemoved);   // removed by an edit: not there
       if (this._powerOn && this._power) {
-        const tubes = [...this._power.flows, this._power.feed].filter((f) => f.mesh.visible).map((f) => f.mesh);
+        const tubes = allFlows(this._power).filter((f) => f.mesh.visible).map((f) => f.mesh);
         const ph = ray.intersectObjects(tubes, false)[0];
         if (ph) return { entity: ph.object.userData.entity_id };
       }
@@ -5185,13 +5229,15 @@ export class HouseCore {
       const still = down && !down.held, h = still && down.hit;
       down = null;
       if (!h) {                                          // a tap on nothing closes the room sheet; a double tap goes home
-        if (still) { if (this._roomPop) this._roomPop.close(); if (this._view && !this._lock) this._view.emptyTap(ev); }
+        if (still) { this._cameraLayer.close(); if (this._roomPop) this._roomPop.close(); if (this._view && !this._lock) this._view.emptyTap(ev); }
         return;
       }
       if (h.problem) return this._problemLayer.select(h.problem);   // what is wrong with it; no toggle
       this._problemLayer.deselect();
-      this._emit('select', { entityId: h.entity || null, elementId: h.element || null, floor: this._floor || null });
-      if (h.tag) return this._request({ type: 'more-info', entityId: h.entity });
+      const cam = this._cameraLayer.owns(h.entity);
+      if (!cam) this._cameraLayer.close();
+      this._emit('select', { entityId: h.entity || null, elementId: h.element || null, floor: this._floor || null, ...(cam && { camera: true }) });
+      if (h.tag && !cam) return this._request({ type: 'more-info', entityId: h.entity });
       if (h.wall) { this._togglePin(h.wall); return this._lockMarks(h.wall); }
       if (h.door) { if (!this._noLocalTaps) this._toggleDoor(h.door); return; }   // a door opens or closes (hold for information); not in Studio: a tap changes nothing it shows
       // lamps and switches toggle on a tap (hold for information); a window or floor opens its panel

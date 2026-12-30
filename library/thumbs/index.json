@@ -1598,6 +1598,12 @@
    "bytes": 3634,
    "hash": "f4516f9b28e26872"
   },
+  "lib:electricity-meter": {
+   "file": "models/electricity-meter.webp",
+   "size": 256,
+   "bytes": 5414,
+   "hash": "402a70f2a8e7edd6"
+  },
   "lib:entry-storage": {
    "file": "models/entry-storage.webp",
    "size": 256,
@@ -1711,6 +1717,12 @@
    "size": 256,
    "bytes": 11668,
    "hash": "7cd42dd2af0bd426"
+  },
+  "lib:home-battery": {
+   "file": "models/home-battery.webp",
+   "size": 256,
+   "bytes": 4526,
+   "hash": "1400ff63df04a7b8"
   },
   "lib:home-gym": {
    "file": "models/home-gym.webp",
@@ -1916,11 +1928,23 @@
    "bytes": 9324,
    "hash": "9b2279346cd5f6b2"
   },
+  "lib:nas": {
+   "file": "models/nas.webp",
+   "size": 256,
+   "bytes": 7110,
+   "hash": "408995125bf34cae"
+  },
   "lib:nest-tables": {
    "file": "models/nest-tables.webp",
    "size": 256,
    "bytes": 9444,
    "hash": "5da540942948391b"
+  },
+  "lib:network-switch": {
+   "file": "models/network-switch.webp",
+   "size": 256,
+   "bytes": 6928,
+   "hash": "2cbe6fda8fd1d252"
   },
   "lib:office-chair": {
    "file": "models/office-chair.webp",
@@ -2060,6 +2084,12 @@
    "bytes": 7502,
    "hash": "f1eca9ac7ee10f44"
   },
+  "lib:printer-3d": {
+   "file": "models/printer-3d.webp",
+   "size": 256,
+   "bytes": 8480,
+   "hash": "24090ea57ffabe3b"
+  },
   "lib:record-disc": {
    "file": "models/record-disc.webp",
    "size": 256,
@@ -2107,6 +2137,12 @@
    "size": 256,
    "bytes": 7276,
    "hash": "8f9e5ea28d3eb0fe"
+  },
+  "lib:server-rack": {
+   "file": "models/server-rack.webp",
+   "size": 256,
+   "bytes": 4752,
+   "hash": "f6626f10d2f50a8a"
   },
   "lib:shelf-tall-black": {
    "file": "models/shelf-tall-black.webp",
@@ -2198,6 +2234,12 @@
    "bytes": 7782,
    "hash": "8dc50d21da5a85b2"
   },
+  "lib:solar-inverter": {
+   "file": "models/solar-inverter.webp",
+   "size": 256,
+   "bytes": 6334,
+   "hash": "8b16ba8609e43457"
+  },
   "lib:sun-lounger": {
    "file": "models/sun-lounger.webp",
    "size": 256,
@@ -2275,6 +2317,12 @@
    "size": 256,
    "bytes": 3640,
    "hash": "edaa6c3d81e6e625"
+  },
+  "lib:ups": {
+   "file": "models/ups.webp",
+   "size": 256,
+   "bytes": 7016,
+   "hash": "1037c9053e9725f7"
   },
   "lib:utility-counter": {
    "file": "models/utility-counter.webp",

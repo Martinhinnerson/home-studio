@@ -20,7 +20,7 @@ import { versionsFor } from './versions-store.ts';
 const pct = (part: number, whole: number) => `${whole ? Math.round((100 * part) / whole) : 0} %`;
 
 /** A study worked out beside the page: says so while it is, and what stopped it if something did. */
-abstract class WorkedOut<K extends StudyAsk['kind']> extends StudyView {
+export abstract class WorkedOut<K extends StudyAsk['kind']> extends StudyView {
   private run: StudyRun<K> | null = null;
   constructor(ed: Editor, id: string, title: string) { super(ed, id, title, 300); }
 

@@ -1,0 +1,52 @@
+{
+  "id": "home-battery",
+  "name": "Home battery",
+  "category": "Tech",
+  "size": [
+    0.75,
+    0.15,
+    1.1
+  ],
+  "facing": "n",
+  "roles": {
+    "frame": "frame",
+    "dark": "dark",
+    "Gauge": "gauge"
+  },
+  "default_materials": {
+    "frame": "white",
+    "dark": "#2b2e33",
+    "gauge": "#3ddc84"
+  },
+  "materials": {
+    "frame": {
+      "color": "#f7f6f3",
+      "rough": 0.5,
+      "role": "frame"
+    },
+    "dark": {
+      "color": "#2b2e33",
+      "rough": 0.7,
+      "role": "dark"
+    },
+    "Gauge": {
+      "color": "#3ddc84",
+      "rough": 0.7,
+      "role": "gauge"
+    }
+  },
+  "copy_of": "",
+  "measured": false,
+  "source": "drawn for home-studio from usual sizes; no particular product",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {},
+  "words": "battery storage solar energy wall batteri energilager solel",
+  "type": "box",
+  "z": 0.3,
+  "plan": "battery",
+  "main": "frame",
+  "keep_materials": true
+}

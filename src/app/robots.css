@@ -1,0 +1,49 @@
+/* Robots on the plan (#949); the same colours as the 3D view's (viewer/robots.ts). */
+#plan-robots { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: hidden; }
+.gliding #plan-robots, .rendering :is(#plan-robots, #plan-robots-note) { visibility: hidden; }
+#plan-robots path { fill: none; stroke-linejoin: round; stroke-linecap: round; }
+#plan-robots .rb-mown { stroke: #1f78ff; stroke-opacity: 0.2; }
+#plan-robots .rb-edge { stroke: #fff; stroke-opacity: 0.85; }
+#plan-robots .rb-driven { stroke: #1f78ff; }
+#plan-robots .rb-planned { stroke: #1b3a66; stroke-dasharray: 6 5; }
+#plan-robots :is(.rb-work, .rb-room) { stroke: #2f7d3a; stroke-width: 1.3; }
+#plan-robots .rb-no-go { stroke: #d62f33; stroke-width: 2; fill: #e5383b2e; }
+#plan-robots .rb-obstacle { stroke: #b9690a; stroke-width: 1.6; }
+#plan-robots .rb-dock circle { fill: #1b3a66; stroke: #fff; stroke-width: 1.5; }
+#plan-robots .rb-dock path { fill: #fff; }
+#plan-robots .rb-base circle { fill: #6b3fa0; stroke: #fff; stroke-width: 1.5; }
+#plan-robots .rb-base path { fill: #fff; }
+#plan-robots .rb-name { font: 500 11.5px/1 system-ui, sans-serif; text-anchor: middle; fill: #1d5a2a; stroke: #fff; stroke-width: 3; paint-order: stroke; }
+#plan-robots .rb-at :is(circle, path) { fill: #1f78ff; stroke: #fff; stroke-width: 2; }
+#plan-robots .rb-unsure { fill: #1f78ff1f; stroke: #1f78ff; stroke-width: 1; }
+#plan-robots .rb-tag rect { fill: #102a54e0; }
+#plan-robots .rb-tag text { font: 600 12px/1 system-ui, sans-serif; text-anchor: middle; fill: #fff; }
+#plan-robots .rb-tag .rb-seen { font-weight: 400; font-size: 11px; }
+#plan-robots .rb-old :is(.rb-mown, .rb-driven, .rb-planned, .rb-work, .rb-room, .rb-no-go, .rb-obstacle) { stroke: #8b9096; }
+#plan-robots .rb-old .rb-no-go { fill: #8b90962e; }
+#plan-robots .rb-old :is(.rb-at circle, .rb-at path, .rb-dock circle) { fill: #8b9096; }
+#plan-robots .rb-old .rb-tag rect { fill: #464a50e6; }
+#plan-robots-note { position: absolute; z-index: 2; left: 50%; top: 58px; transform: translateX(-50%); max-width: calc(100% - 140px); padding: 4px 10px; border-radius: 12px; background: var(--panel); color: var(--fg); border: 1px solid var(--line); font-size: 11.5px; pointer-events: none; }
+@media (max-width: 600px) { #plan-robots-note { top: auto; bottom: 110px; max-width: calc(100% - 16px); font-size: 10.5px; } }
+
+/* lining a robot's own map up with the drawing (#953): faint over it, and told apart by form as well as colour */
+.aligning-robot :is(#plan-robots, #plan-robots-note) { display: none; }
+.align-robot-marks .ar-area { stroke: #1d5a2a; stroke-width: 1.8; fill: #2f8f46; fill-opacity: .1; }
+.align-robot-marks .ar-area:is(.ar-obstacle, .ar-no-go) { stroke: #a32020; stroke-dasharray: 3 4; fill: #c03030; }
+.align-robot-marks .ar-trail { stroke: #1f78ff; stroke-width: 2.2; opacity: .65; }
+.align-robot-marks .ar-route { stroke: #1b3a66; stroke-width: 1.2; stroke-dasharray: 6 5; opacity: .5; }
+.align-robot-marks .ar-dock { fill: #1b3a66; stroke: #fff; stroke-width: 2; }
+.align-robot-marks .ar-base { fill: #6b3fa0; stroke: #fff; stroke-width: 1.5; }
+.align-robot-marks .ar-robot { fill: #1f78ff; stroke: #fff; stroke-width: 2; }
+.align-robot-marks .ar-ring { fill: none; stroke: #155745; stroke-width: 1.2; stroke-dasharray: 5 6; opacity: .6; }
+.align-robot-marks .ar-open { fill: none; stroke: #ff7a1a; stroke-width: 3; }
+.align-robot-marks .ar-off { stroke: #ff7a1a; stroke-width: 2.5; }
+.align-robot-marks .ar-to { fill: #ff7a1a; stroke: #fff; stroke-width: 1.5; }
+.align-robot-marks .ar-no { fill: #111; font: 700 11px system-ui, sans-serif; text-anchor: middle; dominant-baseline: central; }
+.aligning-robot > canvas { touch-action: none; }
+.align-card .al-ways { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.align-card .al-ways:empty { display: none; }
+.align-card .al-ways button[aria-pressed=true] { background: var(--accent-soft, var(--soft)); font-weight: 600; box-shadow: inset 0 0 0 2px currentColor; }
+.align-card .al-pairs { margin: 6px 0; padding-left: 22px; }
+.align-card .al-pairs:empty { display: none; }
+#plan-robots-align[hidden] { display: none; }

@@ -45,8 +45,8 @@ const ROWS: Record<string, string> = {
   room: `key name area floor temperature humidity info buildup ceiling counts_as ${RECORD}`,
   furniture: `${PLACED} model installs flue base front levels front_style drawers hinge ${RECORD}`,       // model, type: Replace, with pictures; the rest: TYPE_OPTIONS
   kitchen: 'units units.w units.kind units.drawers handle sink hob upper material worktop plinth counter',
-  device: `${PLACED} model kind installs facing fov range ${RECORD}`,     // model, type: "Change look…"
-  lamp: `kind at z out entity component installs lumens lm_m kelvin beam profile dir ${RECORD}`,
+  device: `${PLACED} model kind installs facing fov range detect ${RECORD}`,     // model, type: "Change look…"
+  lamp: `kind at z out entity component installs lumens lm_m kelvin beam profile dir segments ${RECORD}`,
   motion: 'room z entity kind fov range facing installs',
   leak: 'entity installs',
   power: 'kind sensor',

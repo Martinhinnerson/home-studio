@@ -104,7 +104,7 @@ describe('turns', () => {
     }
     expect(next!.status).toBe(200);
     expect((await events(next!)).at(-1)?.type).toBe('done');
-  }, 15_000);
+  }, 120_000);   // a limit for a loaded machine, not for the work (#760, #943)
 
   test('stopping the server removes the conversations\' folders', async () => {
     const s2 = serveEditor(() => new Map(), 0, true, undefined, false, { agent: { fake: true, claude: { bin: '/nonexistent/claude' } } });

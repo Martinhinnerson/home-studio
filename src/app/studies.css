@@ -45,11 +45,40 @@
 .study-card .study-scale i { flex: 1; height: 10px; border-radius: 3px; border: 1px solid #0004; }
 .study-card .study-legend { display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 6px 0; color: var(--muted); }
 .study-card .study-legend span { display: inline-flex; align-items: center; gap: 4px; }
-.study-card .study-legend i { width: 14px; height: 12px; border-radius: 2px; }
+.study-card .study-legend:not(.mesh-legend) i { width: 14px; height: 12px; border-radius: 2px; }
 .study-card .study-legend .cut { background: repeating-linear-gradient(135deg, #5e2700 0 2px, #d98a55 2px 5px); }
 .study-card .study-legend .fill { background: #2866a8; }
 .study-card [data-floor] > th { padding-top: 4px; color: var(--muted); }
 .study-card[aria-busy=true] > :not(header) { opacity: .6; }
+/* Solar panels (#962): the year as squares, bright in the sun and dark in shade, one hue */
+.study-card[data-study=solar] { width: 300px; right: 84px; }
+.study-card[data-study=solar] input[type=range] { display: block; width: 100%; margin: 4px 0; }
+.study-card .solar-now, .study-card .solar-now tr { overflow-wrap: anywhere; }
+.study-card .solar-year { table-layout: fixed; border-collapse: separate; border-spacing: 1px; margin: 4px 0; }
+.study-card .solar-year :is(td, th) { height: 13px; padding: 0; font-size: 10px; line-height: 13px; color: var(--muted); overflow: visible; white-space: nowrap; }
+.study-card .solar-year thead th { text-align: left; }
+.study-card .solar-year tr > :first-child { width: 28px; }
+.study-card .solar-year td { position: relative; }
+.study-card .solar-year .lit { border-radius: 2px; background: color-mix(in oklab, #f5c84b var(--lit), #5a3d0a); box-shadow: inset 0 0 0 1px #0002; }
+.study-card .solar-scale i { background: linear-gradient(90deg in oklab, #5a3d0a, #f5c84b); }
+.study-card .solar-said { min-height: 1.3em; font-size: 11px; }
+.mesh-legend { display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 6px 0; color: var(--muted); }
+.mesh-legend span { display: inline-flex; align-items: center; gap: 4px; }
+.study-legend.mesh-legend i { width: 26px; height: 0; border-radius: 0; border-top: 5px solid #1f8f4a; }
+.study-legend.mesh-legend i.fair { height: 3px; border: 0; background: repeating-linear-gradient(90deg, #c77700 0 11px, #0000 11px 15px); }
+.study-legend.mesh-legend i.poor { border-top: 2px dashed #d4231c; }
+/* an MQTT topic or a device's name can be one long word */
+.study-card[data-study=mesh] :is(p, li) { overflow-wrap: anywhere; }
+.study-card :is(.mesh-weak, .mesh-problem) { font-weight: 600; }
+.study-card .mesh-all { display: flex; align-items: center; gap: 6px; }
+.study-card tr[data-node] > * { overflow-wrap: anywhere; white-space: normal; vertical-align: top; }
+.study-card tr[data-node] > :last-child { white-space: nowrap; }
+.study-card .mesh-unplaced { padding: 0; list-style: none; }
+.study-card .mesh-unplaced li { margin: 6px 0; overflow-wrap: anywhere; }
+.study-card .mesh-unplaced small { display: block; color: var(--muted); }
+.study-card .mesh-unplaced button { margin: 3px 4px 0 0; max-width: 100%; white-space: normal; }
+.label.radio-source.mesh-weak { color: #fff; background: #c81e17; border-color: #fff; }
+.label.radio-source.mesh-elsewhere { font-weight: 400; border-style: dashed; }
 .label.radio-source { font-weight: 700; background: #fff; color: #1b4f9c; border: 1px solid #1b4f9c; }
 /* the open list has its own room: the cards stand to the left of it */
 .studies-open :is(.study-card, .coverage-card, .light-card, .runoff-card) { right: calc(var(--studies-right, 64px) + 338px); }
@@ -62,7 +91,7 @@
   #studies-list .row { min-height: 44px; }
 }
 @media (max-width: 700px) {
-  .study-card:is([data-study=checks], [data-study=areas]) { right: 72px; width: auto; left: 8px; }     /* a list to press in: clear of the display buttons */
+  .study-card:is([data-study=checks], [data-study=areas], [data-study=solar]) { right: 72px; width: auto; left: 8px; }     /* a list to press in: clear of the display buttons */
   .study-card { right: 6px; width: 250px; max-height: 38%; padding: 6px 8px; font-size: 12px; }
-  .study-card:is([data-study=checks], [data-study=areas]) { max-height: 48%; }
+  .study-card:is([data-study=checks], [data-study=areas], [data-study=solar]) { max-height: 48%; }
 }

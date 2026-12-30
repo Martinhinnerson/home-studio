@@ -59,6 +59,7 @@ export function unrecognized(raw: any): string[] {
   };
   const things = (v: unknown, at: (string | number)[]) => list(v).forEach((item, i) => {
     const t = isObj(item) ? unknownType(item) : null;
+    if (isObj(item) && item.detect !== undefined && item.kind !== 'camera') out.push(`${pathString([...at, i, 'detect'])}: 'detect' is only read on a camera (kind: camera)`);
     if (t !== null) out.push(`${pathString([...at, i])}: unknown furniture type '${t}'${didYouMean(t, Object.keys(TYPES))}`);
   });
   list(raw?.floors).forEach((floor, f) => {

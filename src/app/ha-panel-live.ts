@@ -11,8 +11,12 @@
 //
 // No token ever reaches this page: the panel's session does everything.
 
+import { trimEntities } from '../ha/client.ts';
+import { actionOf } from '../ha/light-control.ts';
+import { houseScenes, type RoomScene } from '../ha/scenes.ts';
+import { placesFrom, placesMessage, type Places } from '../ha/places.ts';
 import type { ActionResult, ActionSpec, StateEvent } from '../viewer/contract.ts';
-import { compactState } from '../ha/live.ts';
+import { followedState } from '../ha/live.ts';
 import { controllableEntities, createControl } from '../ha/control.ts';
 import { historyFrom, type HassState } from '../ha/panel-live.ts';
 import { HostError, type HostOp } from '../ha/panel-channel.ts';
@@ -44,7 +48,7 @@ export function createPanelLive(o: PanelLiveOptions): HaLive {
   const replace = (snap: { entities?: HassState[]; missing?: string[] }) => {
     const gone = Object.keys(states);
     states = {};
-    for (const s of snap.entities ?? []) states[s.entity_id] = compactState(s);
+    for (const s of snap.entities ?? []) states[s.entity_id] = followedState(s);
     missing = snap.missing ?? [];
     emit({ changed: { ...states }, removed: gone.filter((id) => !states[id]), status: sourceStatus(status) });
   };
@@ -77,7 +81,7 @@ export function createPanelLive(o: PanelLiveOptions): HaLive {
     if (m.status === 'disconnected') { setStatus('disconnected', 'closed'); return; }
     if (m.status === 'resynced') { status = 'resynced'; reason = null; replace(m.snapshot ?? {}); return; }
     const changed: Record<string, HaState> = {};
-    for (const s of Array.isArray(m.changed) ? m.changed : []) if (typeof s?.entity_id === 'string') changed[s.entity_id] = states[s.entity_id] = compactState(s);
+    for (const s of Array.isArray(m.changed) ? m.changed : []) if (typeof s?.entity_id === 'string') changed[s.entity_id] = states[s.entity_id] = followedState(s);
     const removed: string[] = (Array.isArray(m.removed) ? m.removed : []).filter((id: unknown) => typeof id === 'string' && id in states);
     for (const id of removed) delete states[id];
     if (Object.keys(changed).length || removed.length) emit({ changed, removed, status: sourceStatus(status) });
@@ -86,6 +90,7 @@ export function createPanelLive(o: PanelLiveOptions): HaLive {
   return {
     snapshot: () => ({ ...states }),
     subscribe(cb) { listeners.add(cb); return () => { listeners.delete(cb); }; },
+    onData: () => () => {},                    // Home Assistant's panel has no way to ask for these yet (#951)
     get status() { return sourceStatus(status); },
     get connection() { return status; },
     get reason() { return reason; },
@@ -137,6 +142,8 @@ export function createPanelActions(o: PanelActionsOptions): HaActions {
     live: () => o.states.status === 'live',
     instance: () => o.instance,
     deviceClass: (id) => { const s = o.states.snapshot()[id]; return s ? String(s.attributes?.device_class ?? '') : undefined; },
+    lamp: (id) => o.states.snapshot()[id],
+    scenes: async () => (await panelScenes(o.request, o.raw())).map((s) => s.entity),
     async send(domain, service, data, timeoutMs) {
       try { await o.request('service', { domain, service, data }, timeoutMs + 1000); }
       catch (e) { throw (e as HostError).code === 'timeout' ? Object.assign(new Error('timeout'), { code: 'timeout' }) : e; }
@@ -175,13 +182,18 @@ export function createPanelActions(o: PanelActionsOptions): HaActions {
     onChange(cb) { listeners.add(cb); return () => { listeners.delete(cb); }; },
     async perform(a): Promise<ActionResult> {
       if (!grant) return 'denied';
-      const action: Record<string, unknown> = { kind: `${a.domain}.${a.service}`, entity_id: a?.data?.entity_id };
-      if (a.data.brightness !== undefined) action.brightness = a.data.brightness;
-      const r = await control.perform(grant, action, globalThis.crypto.randomUUID());
+      const r = await control.perform(grant, actionOf(a), globalThis.crypto.randomUUID());
       if (r.outcome === 'denied' && /session|enabled/.test(String(r.reason ?? ''))) reset();
       return r.outcome;
     },
   };
+}
+
+/** The scenes in the areas of the house's rooms (#965), read now. */
+export async function panelScenes(request: Request, raw: unknown): Promise<RoomScene[]> {
+  const ask = (type: string) => request<any[]>('ws', { msg: { type } }, 10_000);
+  const [states, areas, devices, registry] = await Promise.all(['get_states', 'config/area_registry/list', 'config/device_registry/list', 'config/entity_registry/list'].map(ask));
+  return houseScenes(raw, trimEntities((states ?? []).filter((s) => String(s?.entity_id).startsWith('scene.')), areas ?? [], devices ?? [], registry ?? []).entities);
 }
 
 /** Home Assistant's name and time zone, for Live's status. */
@@ -190,6 +202,11 @@ export async function panelInstance(request: Request, url: string): Promise<{ ur
     const c = await request<{ location_name?: string; time_zone?: string }>('ws', { msg: { type: 'get_config' } }, 10_000);
     return { url, name: c?.location_name || null, timeZone: c?.time_zone || null };
   } catch { return { url, name: null, timeZone: null }; }
+}
+
+/** Where trackers have been, through the panel (#950). */
+export async function panelPlaces(request: Request, ids: string[], start: string, end: string): Promise<Places> {
+  return placesFrom(await request('ws', { msg: placesMessage(ids, start, end) }, 30_000), ids);
 }
 
 /** Recorded history through the panel (history/history_during_period), as GET /api/ha/history answers it. */

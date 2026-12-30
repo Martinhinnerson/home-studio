@@ -74,7 +74,7 @@ addEventListener('message', async (e) => {
     else if (m.op === 'unwatch') { if (watch?.watch === String(m.watch)) { watch.stop(); watch = null; } }
     else if (m.op === 'service') {
       if (!hass.user.is_admin) throw Object.assign(new Error('only administrators can control devices from Home Studio'), { code: 'not_admin' });
-      const why = serviceAllowed(watch?.scope ?? null, m.domain, m.service, m.data);
+      const why = serviceAllowed(watch?.scope ?? null, m.domain, m.service, m.data, hass.states);
       if (why) throw Object.assign(new Error(why), { code: 'refused' });
       await hass.callService(m.domain, m.service, m.data);
     } else if (m.op === 'ws') {

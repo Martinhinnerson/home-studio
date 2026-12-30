@@ -14,7 +14,8 @@ import type { PhotoWish } from './wish.ts';
 import { takePhoto } from './render.ts';
 import { gather } from './scene.ts';
 import { litScene } from './lights.ts';
-import { stuckInPhoto } from './stand.ts';
+import { stuckInPhoto, withContext } from './stand.ts';
+import { photoContext } from './context.ts';
 import { asShown } from './shown.ts';
 import { PhotoError, setup } from './setup.ts';
 import { findView, goodSun, LOWEST, realSun } from './shot.ts';
@@ -30,10 +31,11 @@ async function picture(dir: string, wish: PhotoWish, files: Record<string, strin
   const own = async (p: string) => { const f = files[cleanPath(p)]; if (!f) throw new Error(`no file ${p}`); return new Uint8Array(await readFile(join(dir, f))); };
   JSON.stringify(house, (k, v) => { if (k === 'model' && typeof v === 'string' && /\.(glb|gltf)$/i.test(v) && !v.startsWith('library:') && !files[cleanPath(v)]) gone.add(cleanPath(v)); return v; });
   const inLibrary = (p: string) => { if (p.split(/[\\/]/).includes('..')) throw new Error(`no file ${p}`); return library(p); };
-  const seen = asShown(house, wish.shown), nodes = (await build(gone.size ? withoutModels(seen.house, gone) : seen.house, { readFile: async (p) => (p.startsWith('library:') ? inLibrary(p) : own(p)), lenient: true, modelOnly: true })).nodes;
-  const shown = seen.view(nodes), g = gather(shown);
+  const read = async (p: string) => (p.startsWith('library:') ? inLibrary(p) : own(p));
+  const seen = asShown(house, wish.shown), nodes = (await build(gone.size ? withoutModels(seen.house, gone) : seen.house, { readFile: read, lenient: true, modelOnly: true })).nodes;
+  const shown = seen.view(nodes), ctx = await photoContext(seen.house, read, wish.shown), g = withContext(seen.house, gather(shown), ctx);
   if (!g.pieces.length) throw new Wrong('empty');
-  const camera = wish.camera ? { position: wish.camera.position as V3, target: wish.camera.target as V3, fov: wish.camera.fov } : findView(g, wish.width / wish.height, undefined, ((stuck) => (eye) => !!stuck(eye))(stuckInPhoto(house, shown, g)));
+  const camera = wish.camera ? { position: wish.camera.position as V3, target: wish.camera.target as V3, fov: wish.camera.fov } : findView(g, wish.width / wish.height, undefined, ((stuck) => (eye) => !!stuck(eye))(stuckInPhoto(house, shown, g, ctx)));
   let sun = goodSun(camera);
   if (wish.sun) {
     const { latitude, longitude } = house.site;

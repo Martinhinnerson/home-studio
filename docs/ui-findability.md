@@ -51,6 +51,7 @@ Compared: `home-studio help --all`, the edit operations in `src/app/commands.ts`
 | Delete a floor, move a floor up or down (`floor.delete`, `floor.move`) | Yes, basic | House tab ▸ This floor ▸ Settings for this floor, beside Add a floor above |
 | Balcony, porch roof (canopy), ramp, carport (`balcony.add`, `canopy.add`, `ramp.add`, `car.set`) | Yes | With #747's building blocks: Areas tool at the plot, Doors & windows for a porch roof |
 | Fetch neighbours, the property line and ground heights (`geo fetch-context`, `fetch-boundary`, `fetch-heights`) | Yes: "show neighbours" is empty until the command has been run | House settings ▸ Place on map (with #742's button): **Fetch what is around…**, asking first as the map does |
+| A saved Zigbee radio map (`mesh`) | Yes (#968) | Row in Studies, layer in Live |
 | Heat loss, Wi-Fi/Zigbee/Thread reach, cut and fill (`heatloss`, `coverage --tech`, `cutfill`) | Yes (#732) | Rows in Studies |
 | Quantities and shopping list (`quantities --shopping`), schedules on their own (`schedule`) | Yes | Studies ▸ **Quantities**; before that only inside the handbook and the drawing set |
 | Recipes: kitchen, bathroom, stairs, terrace, garage, room devices (`recipe`) | Probably | A room's Properties, beside Suggest layouts… |

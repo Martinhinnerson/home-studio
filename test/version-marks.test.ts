@@ -1,6 +1,7 @@
 // #585: two versions of a house as marks on the plan: what kind each difference is, where it was and is, and what
 // has no place to draw.
 import { describe, expect, test } from 'bun:test';
+import { cpuNow } from './cpu-time.ts';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { compareVersions } from '../src/app/version-marks.ts';
@@ -131,9 +132,9 @@ describe('a difference as a mark', () => {
     // the quickest of three: other work on the machine slows one run, a slow comparison slows them all
     let c = compare(to, text), quickest = Infinity;
     for (let i = 0; i < 3; i++) {
-      const start = performance.now();
+      const start = cpuNow();                 // processor time: a loaded machine does not count
       c = compare(to, text);
-      quickest = Math.min(quickest, performance.now() - start);
+      quickest = Math.min(quickest, cpuNow() - start);
     }
     expect(quickest).toBeLessThan(1000);
     expect(c.marks.length).toBeGreaterThan(20);

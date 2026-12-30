@@ -7,7 +7,7 @@ import { lenText } from '../core/display-units.ts';
 import { frameKey } from '../core/frame.ts';
 import { SOLAR_DEFAULTS, SOLAR_GAP, SOLAR_THICK, solarSize } from '../core/solar-panels.ts';
 import type { Floor, House, P2, Rect, Roof, Side, SolarPanels } from '../core/spec.ts';
-import { dormerFrame, dormerHole } from './dormer.ts';
+import { dormerFrame, dormerHole, type DormerFrame } from './dormer.ts';
 import type { Materials } from './materials.ts';
 import { Mesh, signedArea, type V2, type V3 } from './mesh.ts';
 import { clipConvex, clipHalf, lift, zAt, type Face, type Plane } from './roof-faces.ts';
@@ -26,7 +26,7 @@ export type SolarWhy = 'slope' | 'fit' | 'window' | 'dormer' | 'chimney' | 'roof
 export interface SolarSite {
   roof: Roof; rect: Rect;
   faces: { poly: V2[]; top: Plane; side: Side; k: number }[];       // k: slope length per metre in plan
-  things: { rect: Rect; what: 'window' | 'dormer' | 'chimney' }[];
+  things: { rect: Rect; what: 'window' | 'dormer' | 'chimney'; /** a dormer's own shape, for its shade (core/solar-yield.ts) */ dormer?: DormerFrame & { gable: boolean } }[];
   others: { poly: V2[]; under: Plane; top: Plane }[];               // the other roofs there
 }
 
@@ -50,7 +50,7 @@ export function solarSite(house: House, r: SolarRoof, all: SolarRoof[]): SolarSi
     const v0 = f.edge + f.inn * (f.vf - f.fo - o), v1 = f.edge + f.inn * Math.max(f.ve, f.holeEnd, f.end(d.at));
     const [a, b] = [Math.min(v0, v1), Math.max(v0, v1)], hole = dormerHole(f, r.reach);
     const over: Rect = axis === 'x' ? [f.uL - o, a, f.uR + o, b] : [a, f.uL - o, b, f.uR + o];
-    things.push({ rect: [Math.min(over[0], hole[0]), Math.min(over[1], hole[1]), Math.max(over[2], hole[2]), Math.max(over[3], hole[3])], what: 'dormer' });
+    things.push({ rect: [Math.min(over[0], hole[0]), Math.min(over[1], hole[1]), Math.max(over[2], hole[2]), Math.max(over[3], hole[3])], what: 'dormer', dormer: { ...f, gable: d.type === 'gable' } });
   }
   const stack = (at: P2, [w, d]: P2) => things.push({ rect: [at[0] - w / 2 - 0.05, at[1] - d / 2 - 0.05, at[0] + w / 2 + 0.05, at[1] + d / 2 + 0.05], what: 'chimney' });
   for (const o of all) if (o.roof.chimney) stack(o.roof.chimney.at, o.roof.chimney.size ?? [0.6, 0.6]);
@@ -189,15 +189,33 @@ export function solarAuto(site: SolarSite, want: Partial<SolarPanels>, sides: re
   return null;
 }
 
-/** The panels and the rails under them. */
-export function solarMesh(site: SolarSite, p: SolarPanels, mats: Materials): Mesh {
-  const m = new Mesh(), f = solarFrame(site, p)!, top = f.slope.faces[0]!.top, flat = levelU(p.side), { w, h, height } = solarSize(p);
-  const l = Math.hypot(1, top.a, top.b), n: V3 = [-top.a / l, -top.b / l, 1 / l];
-  /** a point u along the ridge, s up from the panels' lower edge, t square to the slope */
-  const at = (u: number, s: number, t: number): V3 => {
+/** The way out of the slope under a group, and `at`: the point u along the ridge, s up from the panels' lower edge and t
+ *  square to the slope. */
+function onSlope(f: SolarFrame, p: SolarPanels): { n: V3; at: (u: number, s: number, t: number) => V3 } {
+  const top = f.slope.faces[0]!.top, flat = levelU(p.side), l = Math.hypot(1, top.a, top.b), n: V3 = [-top.a / l, -top.b / l, 1 / l];
+  return { n, at: (u, s, t) => {
     const v = f.edge + f.inn * (f.d0 + s / f.k), [x, y] = flat ? [u, v] : [v, u];
     return [x + n[0] * t, y + n[1] * t, zAt(top, x, y) + n[2] * t];
-  };
+  } };
+}
+
+/** Each panel of a group: its corners and k × k points spread evenly over it, on its upper side above the roof's floor.
+ *  `row` counts from the eaves up, `column` from the left as one stands outside facing the slope, both from 1. */
+export function solarFaces(site: SolarSite, p: SolarPanels, k = 3): { n: V3; panels: { row: number; column: number; corners: V3[]; points: V3[] }[] } | null {
+  const f = solarFrame(site, p);
+  if (!f) return null;
+  const { n, at } = onSlope(f, p), { w, h } = solarSize(p), t = SOLAR_ABOVE + SOLAR_THICK, panels = [];
+  for (let r = 0; r < p.rows; r++) for (let c = 0; c < p.columns; c++) {
+    const u = f.uL + c * (w + SOLAR_GAP), s = r * (h + SOLAR_GAP), points: V3[] = [];
+    for (let i = 0; i < k; i++) for (let j = 0; j < k; j++) points.push(at(u + (w * (j + 0.5)) / k, s + (h * (i + 0.5)) / k, t));
+    panels.push({ row: r + 1, column: p.side === 's' || p.side === 'e' ? c + 1 : p.columns - c, corners: [at(u, s, t), at(u + w, s, t), at(u + w, s + h, t), at(u, s + h, t)], points });
+  }
+  return { n, panels };
+}
+
+/** The panels and the rails under them. */
+export function solarMesh(site: SolarSite, p: SolarPanels, mats: Materials): Mesh {
+  const m = new Mesh(), f = solarFrame(site, p)!, flat = levelU(p.side), { w, h, height } = solarSize(p), { at } = onSlope(f, p);
   const quad = [[0, 0], [1, 0], [1, 1], [0, 1]] as const, turned = flat === (f.inn < 0);      // the winding seen from above
   const box = (u0: number, u1: number, s0: number, s1: number, t0: number, t1: number, sides: string, face = sides) => {
     const ends = turned ? [...quad].reverse() : quad, low = ends.map(([a, b]) => at(a ? u1 : u0, b ? s1 : s0, t0)), high = ends.map(([a, b]) => at(a ? u1 : u0, b ? s1 : s0, t1));

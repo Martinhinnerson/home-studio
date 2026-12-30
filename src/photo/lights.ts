@@ -8,6 +8,7 @@ import type { Floor, House, Item, Room } from '../core/spec.ts';
 import { bodiesAt, indoors, reach } from '../geom/camera-place.ts';
 import { buildLamp } from '../geom/lamps.ts';
 import { Materials } from '../geom/materials.ts';
+import { lampInModel } from '../geom/model-lights.ts';
 import type { V3 } from '../geom/mesh.ts';
 import { roomInside, solids } from '../geom/room-inside.ts';
 import type { SceneNode } from '../geom/scene.ts';
@@ -41,7 +42,7 @@ function lampsOf(house: House, floor: Floor): Lamp[] {
   return floor.lamps.flatMap((item): Lamp[] => {
     let made;
     // a lamp no light is bound to is lit here as well: that is what the entity is for
-    try { made = buildLamp({ ...item, entity: item.entity || 'light.photo' } as Item, { house, floor, z: floor.z, zBase: 0, ground: false, mats, readFile: async () => new Uint8Array() }); } catch { return []; }
+    try { made = buildLamp({ ...lampInModel(floor, item), entity: item.entity || 'light.photo' } as Item, { house, floor, z: floor.z, zBase: 0, ground: false, mats, readFile: async () => new Uint8Array() }); } catch { return []; }
     return made.twinLamps.flatMap((t): Lamp[] => {
       const points = (t.points as V3[] ?? []).filter((p) => p.every(Number.isFinite)); if (!points.length) return [];
       const [x, y] = points[0]!, room = floor.rooms.find((r) => roomInside(floor, r).contains([x, y])), kind = String(item.kind ?? 'ceiling'), aim = t.aim as V3 | undefined;
@@ -99,7 +100,7 @@ export function litScene(house: House, nodes: readonly SceneNode[], g: Gathered,
   if (want === 'off') return none;
   const at = indoors(house, eye), opaque = at ? opaqueOf(g) : [], inside = at && (whole || reach(opaque, eye, [0, 0, 1]) < Infinity) ? at.floor : null;
   if (!inside && (want !== 'on' || at)) return none;
-  const lit = gather(nodes, { lamps: true }), floors = inside ? house.floors.filter((f) => (f.building ?? null) === (inside.building ?? null)) : house.floors, lights: Light[] = [], from = [eye];
+  const lit: Gathered = { ...gather(nodes, { lamps: true }), ...(g.context ? { context: g.context } : {}) }, floors = inside ? house.floors.filter((f) => (f.building ?? null) === (inside.building ?? null)) : house.floors, lights: Light[] = [], from = [eye];
   const seen = (p: V3) => from.some((o) => reach(opaque, o, [0, 1, 2].map((k) => p[k]! - o[k]!) as V3) >= 0.95);
   if (inside) floors.sort((a, b) => Number(b === inside) - Number(a === inside));        // its own first: what its lights reach is seen
   for (const f of floors) {

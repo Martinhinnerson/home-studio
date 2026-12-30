@@ -417,6 +417,7 @@ function topOps(k: string, w: any, g: any, v: View): Op[][] {
       return [...x.filter((id) => !y.includes(id)).map((id) => [{ op: 'material.favourite', id, on: false }]), ...y.filter((id) => !x.includes(id)).map((id) => [{ op: 'material.favourite', id }])];
     }
     case 'grid': case 'car': return single(setting(`${k}.set`, {}, a, b));
+    case 'energy': return single(setting('energy.set', {}, a, b, { merge: ['grid'] }));
     case 'twin': return leavesOf(a, b).map(([path, value]) => [{ op: 'twin.set', path, value }]);
     case 'foundation': return single(setting('foundation.set', {}, a, b));
     case 'views': return byId(w, g, 'view', 'view');

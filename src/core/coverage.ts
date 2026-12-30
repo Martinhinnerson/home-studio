@@ -202,7 +202,8 @@ export function floorCoverage(floor: Floor, opts: CoverageOptions = {}): FloorCo
       assumed.push('facing');
       const rc = rooms.find(r => r.room.key === (roomKey ?? roomAt(at)?.key));
       const c = rc ? centroid(rc.cells) : at;
-      facing = Math.atan2(c[1] - at[1], c[0] - at[0]) / D2R;
+      // a camera in no room and without `rot` stands as every item does then: facing north (#969)
+      facing = !rc && kind === 'camera' ? 90 : Math.atan2(c[1] - at[1], c[0] - at[0]) / D2R;
     }
     sensors.push({ id, kind, room: roomKey ?? roomAt(at)?.key ?? null, at: [at[0], at[1]], facing, fov, range, covered: 0, assumed });
   };

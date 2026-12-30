@@ -387,6 +387,7 @@ export interface SolarPanels {
   columns: number;         // along the ridge
   lay: 'portrait' | 'landscape';   // the panels' long side up the slope, or along the ridge
   panel?: [number, number];        // one panel's short and long side (default SOLAR_PANEL)
+  peak_w?: number;         // one panel's rated power in watts (default: from its area, core/solar-yield.ts)
   entity?: string | null;  // what they produce now (a power sensor): the twin lists it
   src: string;
 }
@@ -732,6 +733,7 @@ export interface House {
   /** parts of the house (`house_parts`, #843) with their members' places; only when it has any. builtOnly() leaves the planned ones out, and what the built ones replace (#935) */
   parts?: import('./house-parts.ts').ResolvedPart[];
   grid?: Record<string, unknown> | null;     // pass-through: the fuse box (HA)
+  energy?: import('./energy-model.ts').EnergySettings;   // which entities are the grid, the panels and the batteries (#959); only when the file has any
   circuits?: Circuit[];                      // the fuse box's circuits (B9, #232); only when the file has any
   car?: Record<string, unknown> | null;      // pass-through
   extra?: Record<string, unknown> | null;    // pass-through card data (old `twin:`)

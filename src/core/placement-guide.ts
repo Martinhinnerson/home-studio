@@ -10,11 +10,13 @@
 import { isOwnEntity } from './own-entities.ts';
 import type { HaSnapshotV1, SnapDevice, SnapEntity } from '../ha/snapshot.ts';
 import { usedEntities } from '../ha/match.ts';
+import { segmentLights } from './strip-segments.ts';
 import { nameSimilarity, norm } from './commission.ts';
+import { panelsToPlace, sourceOf } from './energy-places.ts';
 
 /** What a queued device becomes in the house. */
 export type GuideKind = 'lamp' | 'screen' | 'speaker' | 'camera' | 'heat' | 'running' | 'mower' | 'water' | 'lift' | 'meter'
-  | 'motion' | 'leak' | 'power' | 'contact' | 'room-climate';
+  | 'motion' | 'leak' | 'power' | 'contact' | 'room-climate' | 'panels';
 
 export interface GuideSuggestion {
   floor: string; room: string; roomName: string;
@@ -40,6 +42,16 @@ export interface GuideEntry {
    *  like is suggested from them (core/device-looks.ts). */
   deviceClass?: string;
   entityName?: string;
+  /** Which of its entities is which (#961): `soc`, `power`, `status` ..., for the looks that show them. */
+  keys?: Record<string, string>;
+  /** A look the entities speak for (core/device-looks.ts). */
+  hint?: string;
+  /** Sensors to show over it (`tags`): a temperature, a load. */
+  tags?: { entity: string; label?: string }[];
+  /** Home Assistant's Energy settings say this device is the home's battery, or what the solar panels are read from (#959). */
+  energy?: 'battery' | 'inverter';
+  /** A strip whose parts are lights of their own: those, from its first end (#966). `entity` is the whole strip's. */
+  segments?: string[];
   /** Every physical entity of the device (the bound one first). */
   entities: string[];
   /** All of them unavailable right now. */
@@ -78,7 +90,7 @@ const PHYSICAL = new Set(['light', 'switch', 'fan', 'cover', 'climate', 'water_h
 const LABELS: Record<GuideKind, string> = {
   lamp: 'lamp', screen: 'screen', speaker: 'speaker', camera: 'camera', heat: 'heater', running: 'appliance', mower: 'mower', water: 'water tap',
   lift: 'garage door', meter: 'device', motion: 'motion sensor', leak: 'leak sensor', power: 'power sensor', contact: 'door contact',
-  'room-climate': 'room temperature sensor',
+  'room-climate': 'room temperature sensor', panels: 'solar panels',
 };
 
 /** An entity that is a physical thing's, not a helper's or the integration's own. */
@@ -91,8 +103,59 @@ export function physicalEntity(e: SnapEntity): boolean {
 }
 
 const dc = (e: SnapEntity) => e.device_class ?? '';
+/** Lower case without diacritics, words apart. */
+const plain = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ');
+const textOf = (e: SnapEntity) => plain(`${e.name} ${e.entity_id.slice(e.domain.length + 1)}`);
+
+/** A device's sensors by what they say, for the keys a look shows. */
+function roles(es: SnapEntity[]): Record<string, SnapEntity> {
+  const sensors = es.filter((e) => e.domain === 'sensor');
+  const out: Record<string, SnapEntity | undefined> = {
+    power: sensors.find((e) => dc(e) === 'power'),
+    soc: sensors.find((e) => dc(e) === 'battery' && e.unit === '%'),
+    status: sensors.find((e) => !e.unit && /\b(status|state|mode|lage)\b/.test(textOf(e))),
+    progress: sensors.find((e) => e.unit === '%' && /\b(progress|forlopp|completion)\b/.test(textOf(e))),
+    remaining: sensors.find((e) => dc(e) === 'duration' || /\b(remaining|time left|aterstaende|kvar)\b/.test(textOf(e))),
+  };
+  return Object.fromEntries(Object.entries(out).filter(([, e]) => e)) as Record<string, SnapEntity>;
+}
+
+/** A home battery, an inverter or an electricity meter: by the device's words, or a battery by having a capacity in kWh. */
+function energyThing(name: string, es: SnapEntity[]): Classified | null {
+  // a car or a robot has a battery and a capacity too: what drives, locks or heats is none of these
+  if (es.some((e) => ['lock', 'climate', 'cover', 'vacuum', 'lawn_mower', 'media_player', 'camera', 'light'].includes(e.domain))) return null;
+  const words = plain([name, ...es.map((e) => e.name)].join(' '));
+  if (/\b(car|bil|bilen|vehicle)\b/.test(words)) return null;
+  const r = roles(es);
+  const energy = es.find((e) => e.domain === 'sensor' && ['power', 'energy', 'energy_storage'].includes(dc(e)));
+  const capacity = es.find((e) => e.domain === 'sensor' && e.unit === 'kWh' && (dc(e) === 'energy_storage' || /capacit|kapacit/.test(textOf(e))));
+  const made = (hint: string, main: SnapEntity) => ({ kind: 'meter' as const, entity: main, keys: r, hint });
+  if (/\b\w*(inverter|vaxelriktar)\w*/.test(words)) return r.power || energy ? made('device:inverter', r.status ?? r.power ?? energy!) : null;
+  if (r.soc && ((capacity && r.power) || (/\b(home ?batter\w*|powerwall|hembatteri\w*|batter(y|i|iet))\b/.test(words) && (r.power || capacity)))) return made('device:home-battery', r.soc);
+  if (/\b(\w*elmatare\w*|electricity meter|smart meter|grid meter|p1 meter)\b/.test(words) && energy) return made('device:power-meter', r.power ?? energy);
+  return null;
+}
+
+interface Classified { kind: GuideKind; entity: SnapEntity; humidity?: SnapEntity; keys?: Record<string, SnapEntity>; hint?: string; tags?: SnapEntity[] }
+
+/** A 3D printer, a UPS, a NAS, a rack or a network switch (#971): by the device's words and what it reads. */
+function labThing(name: string, es: SnapEntity[]): Classified | null {
+  if (es.some((e) => ['media_player', 'light', 'climate', 'lock', 'vacuum', 'lawn_mower', 'cover'].includes(e.domain))) return null;
+  const words = plain([name, ...es.map((e) => e.name)].join(' '));
+  const r = roles(es), of = (domain: string) => es.find((e) => e.domain === domain);
+  // a paper printer has ink levels, no progress
+  if (/\b(3d ?(printer|skrivare)\w*|\w*printer|\w*skrivare|octoprint|bambu|prusa)\b/.test(words)) return r.progress ? { kind: 'running', entity: of('binary_sensor') ?? r.status ?? r.progress, keys: r, hint: 'device:3d-printer' } : null;
+  const tags = [es.find((e) => e.domain === 'sensor' && dc(e) === 'temperature'), es.find((e) => e.domain === 'sensor' && e.unit === '%' && /\b(load|cpu|belastning)\b/.test(textOf(e)))].filter((e): e is SnapEntity => !!e);
+  if (/\b(ups|avbrottsfri\w*)\b/.test(words) && r.soc) { const { power: _draw, ...keys } = r; return { kind: 'meter', entity: r.soc, keys, tags, hint: 'device:ups' }; }
+  const hint = /\bnas\b/.test(words) ? 'device:nas' : /\b(network switch|natverksswitch|poe switch|ethernet switch)\b/.test(words) ? 'device:network-switch' : /\b(server|rack|serverrack|serverskap)\b/.test(words) ? 'device:server-rack' : null;
+  const main = of('binary_sensor') ?? of('switch') ?? tags[0];
+  return hint && main ? { kind: 'running', entity: main, tags, hint } : null;
+}
+
 /** The kind a device is placed as, and its main entity, from the entities it has (the most telling first). */
-function classify(es: SnapEntity[]): { kind: GuideKind; entity: SnapEntity; humidity?: SnapEntity } | null {
+function classify(es: SnapEntity[], name: string): Classified | null {
+  const thing = labThing(name, es) ?? energyThing(name, es);
+  if (thing) return thing;
   const of = (f: (e: SnapEntity) => boolean) => es.find(f);
   const by = (domain: string, classes?: string[]) => of((e) => e.domain === domain && (!classes || classes.includes(dc(e))));
   let e: SnapEntity | undefined;
@@ -106,7 +169,7 @@ function classify(es: SnapEntity[]): { kind: GuideKind; entity: SnapEntity; humi
   if ((e = by('binary_sensor', ['moisture']))) return { kind: 'leak', entity: e };
   if ((e = by('binary_sensor', ['door', 'window', 'opening']))) return { kind: 'contact', entity: e };
   if ((e = by('valve'))) return { kind: 'water', entity: e };
-  if ((e = by('switch') ?? by('fan') ?? by('vacuum') ?? by('humidifier'))) return { kind: 'running', entity: e };
+  if ((e = by('switch') ?? by('fan') ?? by('vacuum') ?? by('humidifier'))) return { kind: 'running', entity: e, keys: roles(es) };
   if ((e = by('sensor', ['power']) ?? by('sensor', ['energy']))) return { kind: 'power', entity: e };
   const t = by('sensor', ['temperature']), h = by('sensor', ['humidity']);
   if (t || h) return { kind: 'room-climate', entity: (t ?? h)!, ...(h ? { humidity: h } : {}) };
@@ -173,14 +236,22 @@ export function buildGuide(raw: any, snap: HaSnapshotV1, opts: GuideOptions = {}
     if (!es.length) continue;
     const d = id.startsWith('entity:') ? undefined : devices.get(id);
     const name = d?.name ?? es[0].name;
-    const bound = all.find((e) => used.has(e.entity_id));
+    // what is named on a roof's panels or in the file's own `energy:` says what is read, not where the device stands
+    const placeOf = (e: SnapEntity) => used.get(e.entity_id)?.find((p) => p[0] !== 'energy' && !p.includes('solar'));
+    const bound = all.find(placeOf);
     if (bound) {
-      const p = used.get(bound.entity_id)![0];
+      const p = placeOf(bound)!;
       placed.push({ id, name, entity: bound.entity_id, where: p.map((k, i) => (typeof k === 'number' ? `[${k}]` : i ? `.${k}` : k)).join('') });
       continue;
     }
-    const c = classify(es);
+    // Home Assistant's Energy settings know best what is a battery or an inverter; its other sensors are found by their words
+    const energy = sourceOf(snap.energy, es);
+    const c: Classified | null = energy ? { ...energy, keys: { ...roles(es), ...(energy.energy === 'battery' && dc(energy.entity) === 'battery' ? { soc: energy.entity } : {}) }, hint: energy.energy === 'battery' ? 'device:home-battery' : 'device:inverter' } : classify(es, name);
     if (!c) continue;
+    // a gradient strip's segments are hidden in Home Assistant until asked for, so all the device's lights are read
+    const parts = c.kind === 'lamp' && d ? segmentLights((snap.entities ?? []).filter((e) => e.device_id === d.id && e.domain === 'light' && !e.disabled && !e.entity_category)) : null;
+    const whole = parts?.main ? es.find((e) => e.entity_id === parts.main) : undefined;
+    if (whole) c.entity = whole;
     const areaId = d?.area_id ?? c.entity.area_id ?? es.find((e) => e.area_id)?.area_id ?? null;
     const a = areaId ? areas.get(areaId) : undefined;
     const area = areaId ? { id: areaId, name: a?.name ?? areaId } : null;
@@ -189,13 +260,22 @@ export function buildGuide(raw: any, snap: HaSnapshotV1, opts: GuideOptions = {}
     const { order = Infinity, ...suggest } = s ?? {};
     open.push({
       id, name, manufacturer: d?.manufacturer ?? null, model: d?.model ?? null, area, suggest: s ? suggest as GuideSuggestion : null,
-      kind: c.kind, label: LABELS[c.kind], entity: c.entity.entity_id, ...(c.humidity ? { humidity: c.humidity.entity_id } : {}),
+      kind: c.kind, label: energy ? (energy.energy === 'battery' ? 'home battery' : 'solar inverter') : LABELS[c.kind], ...(energy ? { energy: energy.energy } : {}), entity: c.entity.entity_id,
+      ...(c.keys && Object.keys(c.keys).length ? { keys: Object.fromEntries(Object.entries(c.keys).map(([k, e]) => [k, e.entity_id])) } : {}),
+      ...(c.hint ? { hint: c.hint } : {}),
+      // a tag is named by what the sensor is called without the device's name
+      ...(c.tags?.length ? { tags: c.tags.map((e) => { const label = e.name.replace(name, '').trim(); return { entity: e.entity_id, ...(label && label !== e.name ? { label } : {}) }; }) } : {}), ...(c.humidity ? { humidity: c.humidity.entity_id } : {}),
       entities: ordered.map((e) => e.entity_id),
+      ...(whole ? { segments: parts!.segments } : {}),
       ...(c.entity.device_class ? { deviceClass: c.entity.device_class } : {}),
       ...(c.entity.name && c.entity.name !== name ? { entityName: c.entity.name } : {}),
       unavailable: es.every((e) => !e.has_state || stateOf.get(e.entity_id) === 'unavailable'),
       order,
     });
+  }
+  for (const p of panelsToPlace(raw, snap)) {
+    if (p.where) placed.push({ id: p.id, name: p.name, entity: p.entity, where: p.where });
+    else open.push({ id: p.id, name: p.name, manufacturer: null, model: null, area: null, suggest: null, kind: 'panels', label: LABELS.panels, entity: p.entity, entities: [p.entity], unavailable: p.unavailable, order: Infinity });
   }
   open.sort((x, y) => x.order - y.order || x.name.localeCompare(y.name) || (x.id < y.id ? -1 : 1));
   const strip = ({ order: _o, ...e }: GuideEntry & { order: number }): GuideEntry => e;

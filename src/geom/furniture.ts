@@ -24,6 +24,7 @@ import { flueOf, HAS_FLUE, HEATING_SIZES, type Flue } from './heating.ts';
 import { groundAt, type TerrainGrid } from './terrain.ts';
 import { load, place, placeSpec } from './furniture-library.ts';
 import { HOUSE_MODEL, type ModelSpec } from '../core/model-spec.ts';
+import { pieceKind } from '../core/device-looks.ts';
 import { matureYears } from '../core/plantings.ts';
 import { freshNode, holdNodes, trianglesOf, type BuildKeep } from './keep.ts';
 
@@ -73,7 +74,8 @@ const libEntry = (t: string, model: unknown) => (model && APPLIANCE_MODELS.has(t
 
 /** Keys a device passes on to the viewer (extra data some kinds use). */
 export const DEVICE_KEYS = ['presence', 'lock', 'navigate', 'tap', 'boost', 'hot_water', 'supply', 'label', 'activity', 'location', 'tilt',
-  'alert', 'alert_text', 'steam', 'remaining', 'status', 'lift', 'slide', 'dir', 'charging'];
+  'alert', 'alert_text', 'steam', 'remaining', 'status', 'lift', 'slide', 'dir', 'charging',
+  'soc', 'power', 'progress', 'tags'];
 
 /** Keys that say what a thing is to the viewer, passed on as they are: `role` (stairs, window, walls ...),
  *  `upper` (1: a part above the cut, shown with the walls at full height; 2: one that never fades),
@@ -255,7 +257,8 @@ export async function buildThing(item: Item, ctx: ThingContext): Promise<{ nodes
   const sensorDoors = t === 'closet' ? closetSensorNodes(it, ctx.mats, name, (m) => new B(m, ctx.mats)) : [];   // a closet's entity drives these doors, not the closet
   if (it.entity && !sensorDoors.length) {
     extras.entity_id = it.entity;
-    extras.kind = it.kind ?? 'running';
+    // a Tech piece says what it is (#981); a car charger piece keeps what it was before unless the file says
+    extras.kind = it.kind ?? (it.model !== 'lib:ev-charger' ? pieceKind(it.model) : undefined) ?? 'running';
     for (const k of DEVICE_KEYS) if (it[k] !== undefined && it[k] !== null) extras[k] = it[k];
   }
   const node: SceneNode = {

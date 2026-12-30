@@ -119,6 +119,18 @@ describe('the panel watch', () => {
     expect(serviceAllowed(null, 'light', 'toggle', { entity_id: 'light.a' })).toMatch(/not shown live/);
   });
 
+  test('a colour must be the lamp\'s own, a scene must exist (#965)', () => {
+    const scope = watchScope(['light.a']), lamp = (a: Record<string, unknown>): HassStates => ({ 'light.a': st('light.a', 'on', 'T0', a), 'scene.x': st('scene.x', 'T0') });
+    const rgb = { entity_id: 'light.a', rgb_color: [1, 2, 3] };
+    expect(serviceAllowed(scope, 'light', 'turn_on', rgb, lamp({ supported_color_modes: ['rgb'] }))).toBeNull();
+    expect(serviceAllowed(scope, 'light', 'turn_on', rgb, lamp({ supported_color_modes: ['brightness'] }))).toMatch(/no colours/);
+    expect(serviceAllowed(scope, 'light', 'turn_on', rgb)).toMatch(/no state/);
+    expect(serviceAllowed(scope, 'light', 'toggle', rgb, lamp({ supported_color_modes: ['rgb'] }))).toMatch(/takes no rgb_color/);
+    expect(serviceAllowed(scope, 'scene', 'turn_on', { entity_id: 'scene.x' }, lamp({}))).toBeNull();
+    for (const id of ['scene.y', 'scene.x, scene.y']) expect(serviceAllowed(scope, 'scene', 'turn_on', { entity_id: id }, lamp({}))).toMatch(/no such scene/);
+    expect(serviceAllowed(scope, 'scene', 'turn_on', { entity_id: 'scene.x', transition: 2 }, lamp({}))).toMatch(/takes no transition/);
+  });
+
   test('history: the compressed answer as {entity: [{state, at}]}', () => {
     expect(historyFrom({ 'light.a': [{ s: 'on', lu: 1766656800 }] }, ['light.a', 'light.b']))
       .toEqual({ 'light.a': [{ state: 'on', at: '2025-12-25T10:00:00.000Z' }], 'light.b': [] });
@@ -126,11 +138,11 @@ describe('the panel watch', () => {
 });
 
 /** The panel as home-studio-panel.js answers, in-process: hass.states, a watch, callService. */
-function standIn(o: { admin?: boolean } = {}) {
+function standIn(o: { admin?: boolean; more?: HassStates; registry?: any[] } = {}) {
   let states: HassStates = {
     'light.lamp': st('light.lamp', 'on', 'T0', { friendly_name: 'Lamp', brightness: 255, secret: 'x' }),
     'sun.sun': st('sun.sun', 'above_horizon'), 'weather.home': st('weather.home', 'cloudy'),
-    'cover.garage': st('cover.garage', 'closed', 'T0', { device_class: 'garage' }),
+    'cover.garage': st('cover.garage', 'closed', 'T0', { device_class: 'garage' }), ...o.more,
   };
   let watch: ReturnType<typeof createStateWatch> | null = null;
   const pushes = new Set<(m: any) => void>(), calls: string[] = [], ops: string[] = [];
@@ -145,11 +157,12 @@ function standIn(o: { admin?: boolean } = {}) {
     if (op === 'user') return { name: 'Owner', is_admin: o.admin ?? true };
     if (op === 'service') {
       if (!(o.admin ?? true)) throw new HostError('not_admin', 'only administrators');
-      const why = serviceAllowed(watch?.scope ?? null, body.domain, body.service, body.data);
+      const why = serviceAllowed(watch?.scope ?? null, body.domain, body.service, body.data, states);
       if (why) throw new HostError('refused', why);
       calls.push(`${body.domain}.${body.service} ${JSON.stringify(body.data)}`);
       return null;
     }
+    if (op === 'ws') return body.msg.type === 'get_states' ? Object.values(states) : body.msg.type === 'config/entity_registry/list' ? o.registry ?? [] : [];
     throw new HostError('unknown', `unknown request ${op}`);
   };
   return {
@@ -242,4 +255,25 @@ describe('Live through the panel', () => {
     expect(p.ops).not.toContain('service');
     live.close();
   });
+});
+
+test('colour and scenes through the panel (#965): the same checks, the scenes read when one is run', async () => {
+  const p = standIn({
+    more: { 'light.lamp': st('light.lamp', 'on', 'T0', { supported_color_modes: ['hs'] }), 'scene.here': st('scene.here', 'T0', 'T0', { friendly_name: 'Here' }), 'scene.there': st('scene.there', 'T0') },
+    registry: [{ entity_id: 'scene.here', area_id: 'kitchen' }, { entity_id: 'scene.there', area_id: 'attic' }],
+  });
+  const raw = { ...HOUSE, floors: [{ ...HOUSE.floors[0], rooms: [{ key: 'k', name: 'K', area: 'kitchen' }] }] };
+  const states = createPanelLive({ request: p.request, onPush: p.onPush });
+  states.setScope('h', ['light.lamp']);
+  await tick(20);
+  const a = createPanelActions({ request: p.request, states, raw: () => raw, instance: 'http://ha.example' });
+  const scene = (id: string) => a.perform({ domain: 'scene', service: 'turn_on', data: { entity_id: id } });
+  expect(await scene('scene.here')).toBe('denied');
+  expect((await a.enable('h', 'http://ha.example')).ok).toBe(true);
+  expect(await scene('scene.here')).toBe('done');
+  expect(await scene('scene.there')).toBe('denied');
+  expect(await a.perform({ domain: 'light', service: 'turn_on', data: { entity_id: 'light.lamp', rgb_color: [255, 0, 64] } })).toBe('done');
+  expect(await a.perform({ domain: 'light', service: 'turn_on', data: { entity_id: 'light.lamp', color_temp_kelvin: 3000 } })).toBe('denied');
+  expect(p.calls).toEqual(['scene.turn_on {"entity_id":"scene.here"}', 'light.turn_on {"entity_id":"light.lamp","rgb_color":[255,0,64]}']);
+  states.close();
 });

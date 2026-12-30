@@ -1,3 +1,5 @@
+import type { ReadRequest } from '../core/response-services.ts';
+import type { Places } from '../ha/places.ts';
 import { ENTRY_COVERS } from '../core/capabilities.ts';
 // Render · Live (#81) and its device controls (#82's UI). The draft in the shared viewer with Home
 // Assistant's real states from the dev server's live stream (ha-live.ts): lamps, doors and windows,
@@ -12,7 +14,7 @@ import { ENTRY_COVERS } from '../core/capabilities.ts';
 
 import { DRY_RUN_KEY, dryRunState, type DryRunState } from '../viewer/dry-run.ts';
 import { readStored } from '../viewer/stored.ts';
-import type { Action, ActionAdapter, ActionResult, EntityState, HouseViewer, StateEvent } from '../viewer/contract.ts';
+import type { Action, ActionAdapter, ActionResult, CameraPictures, EntityState, HouseViewer, StateEvent } from '../viewer/contract.ts';
 import { actionAllowed } from '../viewer/contract.ts';
 import { CONTROL_SERVICES } from '../ha/client.ts';
 import { isSimId } from '../core/sim-ids.ts';
@@ -27,30 +29,12 @@ import { h } from './panel.ts';
 import { lang, t } from './i18n.ts';
 import { WhyBox } from './why-ui.ts';
 import { inPanel, onPush, request } from '../ha/panel-channel.ts';
-import { createPanelActions, createPanelLive, panelHistory, panelInstance } from './ha-panel-live.ts';
-
-/** What /api/ha/status says about Live: available with the instance address, or why not. */
-export type HaAvailability = { ok: true; url: string } | { ok: false; why: string };
-
-export async function haAvailability(doFetch: typeof fetch = fetch): Promise<HaAvailability> {
-  // inside Home Assistant's panel (#658): Home Assistant itself, through the panel, when the panel can watch states
-  if (inPanel()) {
-    try {
-      const f = await request<{ features?: string[] }>('features', {}, 10_000);
-      if (f?.features?.includes('watch')) return { ok: true, url: location.origin };
-    } catch { /* an older panel answers 'unknown request' */ }
-    return { ok: false, why: t('Real states need a newer Home Studio integration in Home Assistant: update it.') };
-  }
-  try {
-    const r = await doFetch('/api/ha/status', { cache: 'no-store' });
-    if (!r.ok) return { ok: false, why: t('Home Assistant states show your real home. This version of the page has no connection to Home Assistant.') };
-    const d: any = await r.json();
-    if (!d?.configured || typeof d.url !== 'string') return { ok: false, why: t('Real states need a Home Assistant connection: set it up under Settings ▸ Home Assistant…') };
-    return { ok: true, url: d.url };
-  } catch {
-    return { ok: false, why: t('Home Assistant states show your real home. This version of the page has no connection to Home Assistant.') };
-  }
-}
+import { LampExtras } from './render-live-lamp.ts';
+import type { RoomScene } from '../ha/scenes.ts';
+import { actionDetail } from '../viewer/dry-run.ts';
+import { createPanelActions, createPanelLive, panelHistory, panelInstance, panelPlaces, panelScenes } from './ha-panel-live.ts';
+import { devServerPictures } from './camera-pictures.ts';
+import { hassPictures } from '../viewer/camera-picture.ts';
 
 /** The house name the dev server knows the open draft by (its example or house folder), else the file name. */
 export function houseKey(label: string | undefined, name: string | undefined): string {
@@ -65,6 +49,8 @@ const HISTORY_HOURS = 24;
 const HISTORY_CHUNK = 24;                      // the server's limit of entities per read
 
 export interface LiveHost {
+  /** entities a replay should have too (the home's energy sensors, #960) */
+  also?(): string[];
   /** something the status element shows changed */
   changed(): void;
   /** the states the viewer should show changed (live or playback) */
@@ -81,6 +67,8 @@ export interface LiveHost {
   others?(): string[];
   /** the window coverings' cover entities (#479): what may also be moved */
   covers(): string[];
+  /** the solar panels against a clear sky at an instant (#962); '' when there is nothing to say */
+  solarAt?(states: Readonly<Record<string, EntityState | undefined>>, ms: number): string;
   /** control turned on or off: the host passes `adapter` to the viewer (or null) */
   controlChanged(on: boolean): void;
 }
@@ -94,16 +82,29 @@ export interface LiveBackend {
   instance(): Promise<{ url: string; name: string | null; timeZone: string | null } | null>;
   /** {entity: [{state, at}]} of a few entities over a period; throws a message when it cannot be read */
   history(ids: string[], start: string, end: string): Promise<History>;
+  /** the same with the places of device trackers (#950) */
+  places(ids: string[], start: string, end: string): Promise<Places>;
+  /** stills of a house's cameras, one at a time and only when asked (#969) */
+  pictures(house: string): CameraPictures;
   /** is "Why did this change?" there (the dev server's /api/ha/why)? */
   why: boolean;
   /** can it send on and off to switches, fans, players and helpers (#836)? */
   switching(): Promise<boolean>;
+  /** may it send a lamp's colour, warmth and effect, and run scenes (#965)? */
+  extras(): Promise<{ colour: boolean; scenes: boolean }>;
+  /** the scenes in the areas of the house's rooms (#965) */
+  scenes(house: string): Promise<RoomScene[]>;
 }
 
 /** The dev server's /api/ha/live, /control, /history and /instance. */
 export function devServerBackend(): LiveBackend {
   return {
-    states: createHaLive(), actions: createHaActions(), why: true, switching: async () => true,
+    states: createHaLive(), actions: createHaActions(), why: true, switching: async () => true, extras: async () => ({ colour: true, scenes: true }), pictures: (house) => devServerPictures(house),
+    async scenes(house) {
+      const r = await fetch(`/api/ha/scenes?${new URLSearchParams({ house })}`, { cache: 'no-store' });
+      if (!r.ok) throw new Error(String(r.status));
+      return (await r.json()).scenes;
+    },
     async instance() {
       try {
         const r = await fetch('/api/ha/instance', { cache: 'no-store' });
@@ -117,6 +118,12 @@ export function devServerBackend(): LiveBackend {
       if (!r.ok) throw new Error(String(d.error ?? r.status));
       return d.history;
     },
+    async places(ids, start, end) {
+      const r = await fetch(`/api/ha/history?${new URLSearchParams({ entities: ids.join(','), start, end, places: '1' })}`, { cache: 'no-store' });
+      const d: any = await r.json();
+      if (!r.ok) throw new Error(String(d.error ?? r.status));
+      return d.history;
+    },
   };
 }
 
@@ -126,10 +133,14 @@ export function panelBackend(raw: () => unknown): LiveBackend {
   const states = createPanelLive({ request, onPush });
   return {
     states, actions: createPanelActions({ request, states, raw, instance: location.origin }), why: false,
+    pictures: () => hassPictures(() => ({ states: states.snapshot() })),
     // the panel's own check of services (ha-home-studio) says when it takes these; an older one refuses them
     switching: () => request<{ features?: string[] }>('features', {}, 10_000).then((f) => !!f?.features?.includes('switching'), () => false),
+    extras: () => request<{ features?: string[] }>('features', {}, 10_000).then((f) => ({ colour: !!f?.features?.includes('lamp-colour'), scenes: !!f?.features?.includes('scenes') })),
+    scenes: () => panelScenes(request, raw()),
     instance: () => panelInstance(request, location.origin),
     history: (ids, start, end) => panelHistory(request, ids, start, end),
+    places: (ids, start, end) => panelPlaces(request, ids, start, end),
   };
 }
 
@@ -158,7 +169,8 @@ export class LiveSession {
   private switching = false;
   private tick: ReturnType<typeof setInterval>;
   /** the outcomes shown, oldest first (tests read them) */
-  readonly log: { entity: string; service: string; outcome: Outcome }[] = [];
+  readonly log: { entity: string; service: string; outcome: Outcome; detail?: string }[] = [];
+  private extra: LampExtras;
   /** the side panel's content (status, control, outcome) */
   readonly panel: HTMLElement;
   closed = false;
@@ -175,33 +187,42 @@ export class LiveSession {
 
   private backend: LiveBackend;
 
-  constructor(readonly house: string, entities: string[], instance: string, private host: LiveHost, backend?: LiveBackend) {
+  /** What the robots on screen may be asked (#952); empty while their layer is off. */
+  private reads: ReadRequest[] = [];
+
+  constructor(readonly house: string, private entities: string[], instance: string, private host: LiveHost, backend?: LiveBackend, reads: ReadRequest[] = []) {
+    this.reads = reads;
     this.state = reduce(initialState, { type: 'enter-live', instance });
     this.backend = backend ?? devServerBackend();
     this.states = this.backend.states;
+    this.states.history = (ids, start, end) => this.backend.places(ids, start.toISOString(), end.toISOString());   // where the robots have been (#950)
     this.actions = this.backend.actions;
     const self = this;
     this.adapter = {
       get allowed() {
         const all = mayControl(self.state) && self.states.status === 'live' ? self.actions.allowed : [];
-        return self.switching ? all : all.filter((a) => a.domain === 'light' || a.domain === 'cover');
+        return self.extra.allowed(self.switching ? all : all.filter((a) => a.domain === 'light' || a.domain === 'cover'));
       },
       perform: (a) => this.history ? playbackActions(null, this.history).perform(a) : this.perform(a),
     };
     this.panel = h('div', { class: 'render-live', 'data-live': 'panel' });
     this.pop = h('div', { class: 'render-inspect', 'data-live': 'inspect', role: 'dialog', 'aria-label': t('Inspect entity'), hidden: '' });
     host.stage.append(this.pop);
+    this.extra = new LampExtras({
+      house, instance: () => this.instance, scenes: (h_) => this.backend.scenes(h_), can: () => this.backend.extras(),
+      perform: (a) => this.adapter.perform(a), dry: () => this.dry.on, redraw: () => { this.draw(); this.drawPop(); },
+    }, this.pop);
     this.why = new WhyBox({                                    // "Why did this change?" (#284)
       house, moment: () => this.history?.position ?? Date.now(),
       known: (id) => id in this.viewStates.snapshot(), select: (id) => { this.inspect(id, null); this.why.focus(); },
       reachable: (ms) => { const e = this.history?.engine; return e ? ms >= e.start && ms <= e.end : ms > Date.now() - HISTORY_HOURS * 3600_000; },
       goTo: (ms) => void (async () => { if (!this.history) await this.openHistory(); this.history?.seek(ms); })(),
     });
-    this.tick = setInterval(() => this.host.changed(), 1000);
+    this.tick = setInterval(() => { this.drawSolar(); this.host.changed(); }, 1000);
     this.offs.push(this.states.subscribe((e) => this.onStates(e)));
     this.offs.push(this.actions.onChange(() => { if (!this.actions.enabled) this.dispatch({ type: 'disabled' }); this.sync(); }));
     this.dryBox.onchange = () => { this.viewer?.setDryRun?.(this.dryBox.checked); this.draw(); this.drawPop(); };
-    this.states.setScope(house, entities);
+    this.states.setScope(house, entities, reads);
     void this.actions.refresh(house);
     void this.backend.switching().then((yes) => { this.switching = yes; this.drawPop(); });
     this.draw();
@@ -209,8 +230,16 @@ export class LiveSession {
 
   /** The instance's address. */
   get instance(): string { return this.state.instance ?? ''; }
+  /** The instance's time zone, once it is known. */
+  get zone(): string { return this.timeZone; }
   /** What the viewer shows: the playback, else the live stream. */
   get viewStates(): HaLive | HistoryStateSource { return this.history ?? this.states; }
+
+  /** A still for a camera's open box (#969): current states only, never in a playback. */
+  async still(entity: string, signal: AbortSignal): Promise<Blob | null> {
+    if (this.closed || this.history || this.states.status !== 'live') return null;
+    return this.backend.pictures(this.house).still(entity, signal);
+  }
 
   /** Moves the state machine; anything it takes away (control, the enable dialog) goes at once. */
   private dispatch(e: LiveEvent): void {
@@ -252,7 +281,10 @@ export class LiveSession {
   }
 
   /** The draft's bindings changed (an edit while Live is shown): follow the new set. */
-  rescope(entities: string[]): void { if (!this.closed) this.states.setScope(this.house, entities); }
+  rescope(entities = this.entities, reads = this.reads): void {
+    this.entities = entities; this.reads = reads;
+    if (!this.closed) this.states.setScope(this.house, entities, reads);
+  }
 
   /** A newly mounted viewer: listen to its taps. */
   attach(v: HouseViewer): void {
@@ -263,11 +295,11 @@ export class LiveSession {
       // a tap the viewer itself stopped: shown like the ones stopped in perform()
       v.on('action', (e) => {
         if (e.result !== 'dry-run' || e.action.service === 'more-info') return;
-        this.log.push({ entity: e.action.data.entity_id, service: e.action.service, outcome: 'dry-run' });
+        this.log.push({ entity: e.action.data.entity_id, service: e.action.service, outcome: 'dry-run', detail: actionDetail(e.action.data) });
         this.draw(); this.drawPop();
       }),
-      // a problem's mark says what is wrong in the view itself (#395): no second box over it
-      v.on('select', (e) => { if (e.problem) this.closeInspect(); else if (e.entityId || e.elementId) this.inspect(e.entityId, e.elementId); }),
+      // a problem's mark says what is wrong in the view itself (#395), a camera opens its own box (#969): no second box over it
+      v.on('select', (e) => { if (e.problem || e.camera) this.closeInspect(); else if (e.entityId || e.elementId) this.inspect(e.entityId, e.elementId); }),
       v.on('request', (r) => { if (r.type === 'more-info') this.inspect(r.entityId, null); else if (r.type === 'element') this.inspect(null, r.elementId); }),
     ];
   }
@@ -296,7 +328,7 @@ export class LiveSession {
     this.offs = []; this.viewerOffs = [];
     this.states.close();
     if (wasOn) this.host.controlChanged(false);
-    this.pop.remove(); this.why.clear();
+    this.pop.remove(); this.why.clear(); this.extra.close();
     this.host.stage.querySelector('dialog.render-dialog')?.remove();
   }
 
@@ -336,7 +368,7 @@ export class LiveSession {
     this.dispatch({ type: 'interrupt' });
     this.sync();
     const epoch = this.state.epoch;
-    const ids = Object.keys(this.states.snapshot()).sort();
+    const ids = [...new Set([...Object.keys(this.states.snapshot()), ...this.host.also?.() ?? []])].sort();
     const end = Date.now(), start = end - HISTORY_HOURS * 3600_000;
     const history: Record<string, History[string]> = {};
     let failed = 0, why = '';
@@ -356,7 +388,7 @@ export class LiveSession {
     });
     source.seek(end);
     this.history = source;
-    this.offs.push(source.subscribe(() => { this.drawPop(); this.host.changed(); }));
+    this.offs.push(source.subscribe(() => { this.drawPop(); this.drawSolar(); this.host.changed(); }));
     this.dispatch({ type: 'history' });
     this.host.sourceChanged();
     this.sync();
@@ -410,8 +442,17 @@ export class LiveSession {
     };
   }
 
+  private solar = h('p', { class: 'muted render-live-count', 'data-live': 'solar', hidden: '' });
+  /** Only from states that are of the moment shown. */
+  private drawSolar(): void {
+    const text = this.history || this.statusWord === 'live' ? this.host.solarAt?.(this.viewStates.snapshot(), this.history?.position ?? Date.now()) ?? '' : '';
+    if (text !== this.solar.textContent) this.solar.textContent = text;
+    this.solar.hidden = !text;
+  }
+
   private draw(): void {
     if (this.closed) return;
+    this.drawSolar();
     const word = this.statusWord, text = this.statusText();
     const status = h('p', { class: `render-live-status s-${word}`, 'data-live': 'status', 'data-status': word },
       h('span', { class: 'dot', 'aria-hidden': 'true' }), h('span', {}, text[word] ?? word), h('br'), h('small', { class: 'muted' }, this.instance));
@@ -452,9 +493,9 @@ export class LiveSession {
     if (this.notice) ctl.append(h('p', { class: 'render-live-notice', 'data-live': 'notice' }, this.notice));
     const last = this.log.at(-1);
     if (last) ctl.append(h('p', { class: `render-outcome o-${last.outcome}`, 'data-live': 'outcome', 'data-outcome': last.outcome },
-      `${nice(last.entity)} ${last.service}: ${outcomeText(last.outcome)}`));
+      `${this.extra.nameOf(last.entity) ?? nice(last.entity)} ${last.service}${last.detail ? ` (${last.detail})` : ''}: ${outcomeText(last.outcome)}`));
     const focused = document.activeElement === this.dryBox;
-    this.panel.replaceChildren(h('section', { class: 'render-sec' }, h('h5', {}, t('Home Assistant')), status, counts), ctl);
+    this.panel.replaceChildren(h('section', { class: 'render-sec' }, h('h5', {}, t('Home Assistant')), status, counts, this.solar), ctl);
     if (focused) this.dryBox.focus();
 
     this.host.changed();
@@ -462,7 +503,7 @@ export class LiveSession {
 
   // --- actions ---------------------------------------------------------------------------------------
   private async perform(a: Action): Promise<ActionResult> {
-    const entry = { entity: a.data.entity_id, service: a.service, outcome: 'pending' as Outcome };
+    const entry = { entity: a.data.entity_id, service: a.service, outcome: 'pending' as Outcome, detail: actionDetail(a.data) };
     if (this.closed || !mayControl(this.state) || !this.actions.enabled || this.states.status !== 'live') return 'denied';
     if (this.dry.on) {                                       // also for the inspector's buttons, which do not go through the viewer
       entry.outcome = 'dry-run';
@@ -482,6 +523,7 @@ export class LiveSession {
   inspect(entity: string | null, element: string | null): void {
     if (this.closed) return;
     this.popEntity = entity; this.popElement = element;
+    this.extra.opened(element);
     this.drawPop();
   }
 
@@ -492,7 +534,7 @@ export class LiveSession {
   }
 
   private drawPop(): void {
-    if (this.closed || (!this.popEntity && !this.popElement)) return;
+    if (this.closed || (!this.popEntity && !this.popElement) || this.extra.holds()) return;
     const id = this.popEntity, s: EntityState | undefined = id ? this.viewStates.snapshot()[id] : undefined;
     const close = h('button', { type: 'button', class: 'x', title: t('Close'), 'aria-label': t('Close'), 'data-live': 'inspect-close' }, '✕');
     close.onclick = () => this.closeInspect();
@@ -505,7 +547,7 @@ export class LiveSession {
         kids.push(h('p', { class: 'state' }, t('State '), h('b', { 'data-live': 'inspect-state' }, String(s.state)),
           h('small', { class: 'muted' }, t(' · changed {time}', { time: ago(s.last_changed) }))));
         if (this.backend.why) kids.push(this.why.for(id));
-        const rows = Object.entries(s.attributes ?? {}).filter(([k]) => k !== 'friendly_name');
+        const rows = Object.entries(s.attributes ?? {}).filter(([k]) => k !== 'friendly_name' && k !== 'effect_list' && !(id.startsWith('camera.') && k === 'entity_picture'));   // (it carries the camera's token)
         if (rows.length) {
           kids.push(h('table', { 'data-live': 'inspect-attrs' }, ...rows.map(([k, v]) =>
             h('tr', {}, h('th', {}, k), h('td', {}, typeof v === 'object' ? JSON.stringify(v) : String(v))))));
@@ -513,10 +555,17 @@ export class LiveSession {
       } else kids.push(h('p', { class: 'muted' }, t('Home Assistant does not report this entity.')));
       kids.push(...this.controls(id, s));
     } else kids.push(h('p', { class: 'muted' }, t('{popElement}: nothing bound to Home Assistant.', { popElement: String(this.popElement) })));
+    if (!this.history) kids.push(...this.extra.room(this.popElement, this.controlOn ? this.adapter.allowed : [], () => this.observing(t('Control is off, so no scene is run.')), (e) => this.outcomeOf(e)));
     const focused = document.activeElement as HTMLElement | null, scrolled = this.pop.scrollTop;
     this.pop.replaceChildren(...kids);
     this.pop.hidden = false;
     if (focused && focused !== document.activeElement && this.pop.contains(focused)) { focused.focus({ preventScroll: true }); this.pop.scrollTop = scrolled; }
+  }
+
+  /** What the last command to an entity came to, for its box. */
+  private outcomeOf(id: string): HTMLElement | null {
+    const last = [...this.log].reverse().find((x) => x.entity === id);
+    return last ? h('span', { class: `render-outcome o-${last.outcome}`, 'data-live': 'inspect-outcome' }, outcomeText(last.outcome) + (last.outcome === 'dry-run' && last.detail ? ` (${last.detail})` : '')) : null;
   }
 
   private controls(id: string, s: EntityState | undefined): Node[] {
@@ -525,7 +574,7 @@ export class LiveSession {
     const domain = id.slice(0, id.indexOf('.'));
     if (this.host.covers().includes(id)) return this.coverControls(id, s);
     const service = (name: string) => ({ domain, service: name, data: { entity_id: id } });
-    if (!CONTROL_SERVICES[domain]?.turn_on) return [];
+    if (domain === 'scene' || !CONTROL_SERVICES[domain]?.turn_on) return [];       // a scene goes by its room (#965)
     if (domain !== 'light' && !this.switching) return [h('p', { class: 'muted', 'data-live': 'inspect-observe' },
       t('This version of the Home Studio integration can only switch lights and move window coverings. Switch this in Home Assistant, or update the integration.'))];
     if (!this.controlOn) return this.observing(t('Control is off, so a tap switches nothing.'));
@@ -533,10 +582,9 @@ export class LiveSession {
     const toggle = service(domain === 'light' ? 'toggle' : off ? 'turn_on' : 'turn_off');
     if (!actionAllowed(allowed, toggle)) return [h('p', { class: 'muted' }, t('Not controllable: bind it as a lamp or a device in the saved house file, with a live connection.'))];
     const out: Node[] = [];
-    const last = [...this.log].reverse().find((x) => x.entity === id);
     const b = h('button', { type: 'button', 'data-live': 'inspect-toggle' }, off ? t('Turn on') : t('Turn off'));
     b.onclick = () => void this.adapter.perform(toggle);
-    out.push(h('div', { class: 'row' }, b, last ? h('span', { class: `render-outcome o-${last.outcome}`, 'data-live': 'inspect-outcome' }, outcomeText(last.outcome)) : ''));
+    out.push(h('div', { class: 'row' }, b, this.outcomeOf(id) ?? ''));
     if (domain === 'light' && actionAllowed(allowed, service('turn_on'))) {
       const r = h('input', { type: 'range', min: '0', max: '255', step: '1', 'data-live': 'brightness', 'aria-label': t('Brightness') }) as HTMLInputElement;
       r.value = String(Number(s?.attributes?.brightness ?? (s?.state === 'on' ? 255 : 0)));
@@ -544,6 +592,7 @@ export class LiveSession {
       r.oninput = () => { pct.textContent = `${Math.round(Number(r.value) / 2.55)} %`; };
       r.onchange = () => void this.adapter.perform({ domain: 'light', service: 'turn_on', data: { entity_id: id, brightness: Number(r.value) } });
       out.push(h('label', { class: 'row' }, h('span', {}, t('Brightness')), r, pct));
+      out.push(...this.extra.lamp(id, s, allowed));
     }
     return out;
   }
@@ -582,7 +631,7 @@ export class LiveSession {
     const instance = info.instance ?? this.instance;
     const lamps = this.host.lamps(), covers = this.host.covers(), snap = this.states.snapshot();
     // TVs, switches and fans the saved file binds too (#836)
-    const others = [...new Set(this.host.others?.() ?? [])].filter((id) => !id.startsWith('cover.') && !id.startsWith('light.') && CONTROL_SERVICES[id.slice(0, id.indexOf('.'))]?.turn_on && this.switching);
+    const others = [...new Set(this.host.others?.() ?? [])].filter((id) => !id.startsWith('cover.') && !id.startsWith('light.') && !id.startsWith('scene.') && CONTROL_SERVICES[id.slice(0, id.indexOf('.'))]?.turn_on && this.switching);
     const input = h('input', { type: 'text', 'data-live': 'confirm', autocomplete: 'off', spellcheck: 'false', placeholder: instance, 'aria-label': t('Instance address') }) as HTMLInputElement;
     const err = h('p', { class: 'render-dialog-err', 'data-live': 'confirm-error', role: 'alert' });
     const ok = h('button', { type: 'submit', class: 'primary', 'data-live': 'confirm-enable' }, t('Enable control')) as HTMLButtonElement;
@@ -591,6 +640,7 @@ export class LiveSession {
       h('h3', {}, others.length ? t('Control lights and other devices in Home Assistant?') : covers.length ? t('Control lights and window coverings in Home Assistant?') : t('Control lights in Home Assistant?')),
       h('p', {}, t('Instance: '), h('code', { 'data-live': 'instance' }, instance)),
       h('p', {}, t('For this page only, a tap on a bound light switches it in that instance. It turns off when you leave Live, switch to Simulated, replay history, switch house, reload or lose the connection.')),
+      ...this.extra.dialogText(),
       h('h5', {}, t('Bound lamps ({length})', { length: lamps.length })),
       h('ul', { class: 'render-dialog-lamps' }, ...lamps.map((l) => h('li', {}, h('code', {}, l.entity), ` ${snap[l.entity]?.state ?? t('unknown to Home Assistant')}`))),
       ...(covers.length ? [h('h5', {}, t('Bound window coverings ({length})', { length: covers.length })),

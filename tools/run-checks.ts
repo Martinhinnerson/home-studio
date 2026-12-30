@@ -3,7 +3,30 @@
 // A check that ran out of time (its own limit, the browser guard's, or every failed unit test timed out) runs once more with the whole machine to itself, and the run says so; a wrong result is never repeated.
 // The first failure stops the rest (CHECKPOINT_KEEP_GOING=1 or browser.ts --keep-going: run them all). CHECKPOINT_LIMIT_S overrides every limit; CHECKPOINT_JOBS how many run at once.
 import { spawnSync } from 'node:child_process';
-import { acquireSlot, DEFAULT_SLOTS, slotCount } from './slots.ts';
+import { noteTimes } from './test-times.ts';
+import { acquireSlot, DEFAULT_SLOTS, openSlots, slotCount } from './slots.ts';
+
+/** What this machine remembers of each check, by name: how long it took when it last passed (seconds; the table's `secs` is
+ *  a guess that goes stale, and a long check started late runs on alone at the end), and whether it failed in the last
+ *  day and has not passed since. Only for the order to start them in. Nothing is known without the store. */
+export function lastTimes(dir?: string, now: () => number = Date.now): { get(name: string): number | undefined; set(name: string, secs: number): void; failed(name: string): boolean; fail(name: string): void } {
+  const use = <T>(f: (db: ReturnType<typeof openSlots>) => T, otherwise: T): T => {
+    try { const db = openSlots(dir); try { db.exec('create table if not exists times (name text primary key, secs real, at int)'); db.exec('create table if not exists fails (name text primary key, at int)'); return f(db); } finally { db.close(); } } catch { return otherwise; }
+  };
+  const known = use((db) => new Map((db.query('select name, secs from times').all() as { name: string; secs: number }[]).map((r) => [r.name, r.secs])), new Map<string, number>());
+  const bad = use((db) => new Set((db.query('select name from fails where at > ?').all(now() - 24 * 3600_000) as { name: string }[]).map((r) => r.name)), new Set<string>());
+  return {
+    get: (name) => known.get(name), failed: (name) => bad.has(name),
+    set: (name, secs) => use((db) => { db.run('insert or replace into times values (?, ?, ?)', [name, secs, now()]); db.run('delete from fails where name = ?', [name]); }, undefined),
+    fail: (name) => use((db) => { db.run('insert or replace into fails values (?, ?)', [name, now()]); }, undefined),
+  };
+}
+/** Those marked `first` (the unit tests), then what failed last time, so that a failure that is still there shows after
+ *  minutes and not at the end; then slowest first, by what each took last time (else its `secs`). Every check still runs. */
+export function startOrder(jobs: Job[], took: (name: string) => number | undefined = () => undefined, failed: (name: string) => boolean = () => false): Job[] {
+  const t = (j: Job) => took(j.name) ?? j.secs;
+  return [...jobs].sort((a, b) => Number(!!b.first) - Number(!!a.first) || Number(failed(b.name)) - Number(failed(a.name)) || t(b) - t(a));
+}
 
 /** The failed tests, each with the lines that say why, that the shown tail would cut off (#615). */
 export function failedAbove(lines: readonly string[], tail: number): string[] {
@@ -20,7 +43,7 @@ export function failedAbove(lines: readonly string[], tail: number): string[] {
   return out.length ? ['failed above the lines shown:', ...out] : [];
 }
 
-export type Job = { name: string; cmd: string[]; secs: number; limit: number; env?: Record<string, string>; /** machine slots it takes (default 1); a run starts one check of 2 or more at a time */ weight?: number; /** start it before the slower ones */ first?: boolean };
+export type Job = { name: string; cmd: string[]; secs: number; limit: number; env?: Record<string, string>; /** machine slots it takes (default 1); a run starts one check of 2 or more at a time */ weight?: number; /** start it before the slower ones */ first?: boolean; /** where it writes bun's junit report, for the note on slow tests */ report?: string };
 type Result = 'ok' | 'bad' | 'time';
 const LIMIT = Number(process.env.CHECKPOINT_LIMIT_S) || 0;
 export const JOBS = Math.min(slotCount(), Math.max(1, Number(process.env.CHECKPOINT_JOBS) || DEFAULT_SLOTS));
@@ -40,7 +63,8 @@ export function onlyTimeouts(text: string): boolean {
 
 /** Runs the jobs JOBS at a time, slowest first; the first failure (or timeout) kills the rest. `passed` is told of each pass. */
 export async function runAll(jobs: Job[], cwd: string, keepGoing = !!process.env.CHECKPOINT_KEEP_GOING, passed?: (job: Job) => void): Promise<boolean> {
-  const queue = [...jobs].sort((a, b) => Number(!!b.first) - Number(!!a.first) || b.secs - a.secs);
+  const times = lastTimes(), queue = startOrder(jobs, times.get, times.failed);
+  { const again = queue.filter((j) => times.failed(j.name)); if (again.length) console.log(`checkpoint: first, what failed last time: ${again.map((j) => j.name).join(', ')}`); }
   const heavy = (j: Job) => (j.weight ?? 1) > 1, second: string[] = [];
   let heavies = 0;                                                    // running or waiting for their slots
   const live = new Set<{ kill(sig?: number | string): void; pid: number }>();
@@ -83,7 +107,7 @@ export async function runAll(jobs: Job[], cwd: string, keepGoing = !!process.env
     clearTimeout(timer);
     live.delete(p);
     const secs = ((Date.now() - start) / 1000).toFixed(1);
-    if (code === 0 && !timedOut) { console.log(`checkpoint: ok     ${job.name} (${secs}s)${again ? ', second run' : ''}`); passed?.(job); return 'ok'; }
+    if (code === 0 && !timedOut) { console.log(`checkpoint: ok     ${job.name} (${secs}s)${again ? ', second run' : ''}`); if (!again) times.set(job.name, Number(secs)); if (job.report) for (const line of noteTimes(await Bun.file(job.report).text().catch(() => ''))) console.log(`checkpoint: ${line}`); passed?.(job); return 'ok'; }
     if (stopped()) return 'bad';                             // killed because another check failed
     const text = out + err, late = timedOut || /^BROWSER TEST TIMEOUT:/m.test(text) || onlyTimeouts(text);
     if (late && !again) {
@@ -91,6 +115,7 @@ export async function runAll(jobs: Job[], cwd: string, keepGoing = !!process.env
       return 'time';
     }
     failed = true;
+    times.fail(job.name);
     console.error(timedOut ? `checkpoint: TIMEOUT ${job.name}: killed after ${limit / 1000}s (limit; CHECKPOINT_LIMIT_S)` : `checkpoint: FAILED  ${job.name} (${secs}s)`);
     const lines = text.split('\n'), TAIL = Number(process.env.CHECKPOINT_TAIL) || 60;   // the error is at the end; CHECKPOINT_TAIL=100000 prints everything
     if (!text.trim()) console.error(`checkpoint: ${job.name} printed nothing (exit code ${code}); run it alone: ${job.cmd.join(' ')}`);

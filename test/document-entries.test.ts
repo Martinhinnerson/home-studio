@@ -279,4 +279,14 @@ test('the everyday additions and removals are patched, not parsed', async () => 
   d.set(['floors', 0, 'rooms', 0, 'id'], 'r-test');
   expect([patched, parsed]).toEqual([6, 0]);
   same(d, () => 'everyday');
+  // a room that follows a moved wall and is no rectangle any more: points in, rects out, on every step of the drag (#943)
+  const room = d.get(['floors', 0, 'rooms', 0]) as any;
+  expect(room.rects).toBeDefined();
+  d.set(['floors', 0, 'rooms', 0, 'points'], [[0, 0], [6, 0], [6, 4.6], [3, 4.6], [3, 4], [0, 4]]);
+  d.remove(['floors', 0, 'rooms', 0, 'rects']);          // in the middle of the entry
+  d.remove(['floors', 0, 'rooms', 0, 'points']);         // the last of it
+  d.remove(['floors', 0, 'rooms', 0, 'key']);            // the first
+  expect([patched, parsed]).toEqual([10, 0]);
+  expect(Object.keys(d.get(['floors', 0, 'rooms', 0]) as object)).toEqual(Object.keys(room).filter((k) => k !== 'rects' && k !== 'key'));
+  same(d, () => 'a room entry');
 });

@@ -48,6 +48,13 @@
   "plan": "lamp",
   "main": "frame",
   "keep_materials": true,
+  "light": [
+    [
+      0,
+      -0.04,
+      1.37
+    ]
+  ],
   "footprint": [
     [0, 0, 1, 0.5],
     [0.333, 0.5, 0.667, 1]

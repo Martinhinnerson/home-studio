@@ -38,10 +38,15 @@ export const DYNAMIC_WORDS = [
   msg('Washbasin'), msg('Bathtub'), msg('Shower'), msg('Washer'), msg('Box'), msg('Cylinder'), msg('Radiator'),
   msg('ceiling'), msg('spots'), msg('pendant'), msg('chandelier'), msg('crystal'), msg('table'), msg('mushroom'), msg('ball'), msg('window'),
   msg('candles'), msg('lantern'), msg('bollard'), msg('string'), msg('spot'), msg('strip'), msg('screen'), msg('speaker'), msg('running'),
-  msg('heat'), msg('fridge'), msg('meter'), msg('turntable'), msg('water'), msg('charger'), msg('car'), msg('lift'), msg('heatpump'), msg('mower'),
-  msg('slide'), msg('camera'), msg('access_point'), msg('router'), msg('coordinator'), msg('border_router'),
+  msg('heat'), msg('fridge'), msg('meter'), msg('turntable'), msg('water'), msg('charger'), msg('car'), msg('lift'), msg('heatpump'), msg('mower'), msg('vacuum'),
+  msg('slide'), msg('camera'), msg('access_point'), msg('router'), msg('coordinator'), msg('border_router'), msg('battery'), msg('inverter'),
   msg('grass'), msg('leaf'), msg('roof'), msg('paved'), msg('floor'), msg('wall'), msg('façade'), msg('outdoor'), msg('paint'),
   msg('the language changed: element ids made from names (windows, floors, doors) are renamed, so references by id may need updating'), msg('Lawn'), msg('Paving'), msg('Deck'), msg('Bed'), msg('Pool'), msg('Terrace'), msg('Gravel'), msg('Path'), msg('Road'), msg('Drive'), msg('Kerb'), msg('Edging'), msg('Fence'), msg('Hedge'), msg('Wall'), msg('Rail'), msg('N'), msg('NE'), msg('E'), msg('SE'), msg('S'), msg('SW'), msg('W'), msg('NW'),
+  // what its tags over batteries and printers say (viewer/tech.ts)
+  msg('charging'), msg('discharging'), msg('on battery'), msg('{time} left'),
+  // its energy layer (viewer/energy-flow.ts, core.ts)
+  msg('Made by the solar panels'), msg('Sold to the grid'), msg('Bought from the grid'), msg('The grid'), msg('Battery'), msg('Into the battery'), msg('From the battery'), msg('Battery at rest'), msg('Used in the home'), msg('Not measured on its own'), msg('at most {power}'), msg('Price now'), msg('cheap now'), msg('normal price now'), msg('dear now'), msg('Cheapest {hours}'), msg('The price for the coming {n} hours'),
+  msg('Solar panels'), msg('Fuse box'), msg('From the grid'), msg('Other'), msg('Today'), msg('Grid'), msg('today'),
   // the viewer's weather chip in Render
   msg('Sunny'), msg('Clear'), msg('Partly cloudy'), msg('Cloudy'), msg('Fog'), msg('Rain'), msg('Pouring'), msg('Snow'), msg('Sleet'), msg('Hail'), msg('Thunder'),
   msg('Thunder and rain'), msg('Windy'), msg('Exceptional weather'),

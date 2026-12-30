@@ -306,6 +306,7 @@ Metres. x runs east, y north, z up. Put the origin at the house's south-west cor
 | `collections` | saved dynamic collections, see Collections |
 | `house_parts` | named parts of the house (an extension), built or planned: see Parts of the house |
 | `grid` | *(viewer)* the main fuse box, for the power-flow overlay: `{sensor, at: [x, y, z], floor, street, entry}`. Passed through untyped; the electrical plan draws the box at `at`. Its circuits are `circuits` (see Electrical) |
+| `energy` | which Home Assistant sensors are the home's energy (#959), for a home without the Energy dashboard or to say it otherwise: `grid: {power, export, price, inverted}`, `solar: [{entity, roof, name}]`, `battery: [{power, soc, device, name, inverted}]`. Powers are sensors in W or kW, never kWh. `grid.power` is plus in and minus out (`export`: a sensor of its own for what goes out, taken off), a battery's `power` plus while charging, panels' `entity` plus; `inverted: true` turns one that counts the other way. `price` is the price sensor, `soc` the charge in percent, `roof` the group of panels (`Main.solar[0]`), `device` the drawn battery's id. A part given here is as it says; what is left out comes from Home Assistant's Energy settings, else from the panels' own `entity` and `grid.sensor`. Command: `energy.set`. See [Home Assistant's energy](ha-connection.md#the-homes-energy). |
 | `circuits` | the fuse box's circuits: `{id, name, fuse, rcd, phase, points, lamps, switches}` (see Electrical) |
 | `car` | *(viewer)* extra data for a car device: `{name, charger_mode, presence, windows, doors, label: [x, y, z], cable: [[x, y, z], ...], floor}` |
 | `ha_entities` | opt-in model-derived Home Assistant sensors, default none: `{room: [area, volume, ceiling_height, open_windows], floor: [area, open_windows], house: [floor_area, open_windows, model_freshness]}` (any subset); `except_rooms: [<floor>/<room key>, <room key>, <room name>]` gives those rooms no room sensors (they still count in the floor and house totals); `sun: [windows, terraces, <opening ref>, <terrace id or name>]` gives those elements a sun sensor (K10). Volume under a sloping ceiling is the volume under the slope. Home Assistant makes the sensors from the published version (docs/ha-connection.md). They are outputs of the house, so the editor never offers one as a link. See agent-guide, K8 and K10. |
@@ -565,7 +566,7 @@ dormers:
 
 **Roof windows** (`windows:` on a roof; gable, hip, shed, gambrel and half-hipped roofs) are rectangles lying in a slope: the slope is cut through, and so is a sloping ceiling under it (lined up to the roof where the ceiling runs flat), with a metal flashing collar, a frame and glass. `{side, at, up, width, height, frame, entity}`: `side` is the slope by the way it faces, `at` the middle along the ridge (the eave), `up` metres up the slope from the wall line to the lower edge, `height` along the slope (defaults: width 0.78, height 1.18, up 1; on a gambrel `up` runs up the steep slope to the break and on up the flatter one, a window lies wholly on one of them, and `roof_window.add` centres it on the upper slope where it fits), `frame` the sash's material (default `frame`), `entity` a contact sensor (or cover): the twin lists the window as a device of kind `window`. Commands `roof_window.add/set/remove` (older names `roofwin.add/set/delete`), e.g. `{"op":"roof_window.add","roof":"Main","side":"s","at":3,"up":1.2,"entity":"binary_sensor.attic_roof_window"}`. The Openings tool's **Roof window** choice places one on the roof under the pointer; Properties edits it. A window past the ridge, the walls or (hip roof) the hips is an error naming it. A file with no roof windows builds exactly as before.
 
-**Solar panels** (`solar:` on a roof, #878; gable, hip, shed and gambrel roofs) lie in rows and columns on a slope, 8 cm above its covering on rails, a group an entry: `{side, at, up, rows, columns, lay, panel, entity}`.
+**Solar panels** (`solar:` on a roof, #878; gable, hip, shed and gambrel roofs) lie in rows and columns on a slope, 8 cm above its covering on rails, a group an entry: `{side, at, up, rows, columns, lay, panel, peak_w, entity}`.
 
 ```yaml
 solar:
@@ -580,7 +581,8 @@ solar:
 | `rows`, `columns` | How many up the slope (default 2) and along the ridge (default 4), 1 to 30. |
 | `lay` | `portrait` (the default: the long side up the slope) or `landscape`. |
 | `panel` | One panel's `[short side, long side]`. Default `[1.134, 1.722]`, the common size for house roofs. There are 2 cm between panels. |
-| `entity` | What they produce now (a power sensor): the twin lists the group as a device of kind `meter`. |
+| `peak_w` | One panel's rated power in watts, 5 to 1500. Default: 200 W a square metre of panel. Used by the study *Solar panels: shade and yield* and `home-studio solar` (docs/agent-guide.md). |
+| `entity` | What they produce now (a power sensor; Live compares it with a clear sky): the twin lists the group as a device of kind `meter`. |
 
 They keep 0.2 m from the slope's edges (eaves, gable, ridge, hip, break) and 0.15 m from roof windows, dormers and chimneys, and do not lie under or in another roof; anything else is an error that names the group and says why, also when it is the roof, a chimney or a dormer that changes. A flat roof takes none (panels on stands are not modelled), nor does a roof along curved walls. They keep `side`, `at` and `up` when the roof's pitch or size changes and go along when the roof or its building is moved, turned or copied (a copy without `entity`). Commands `solar.add/set/remove`: `solar.add` works out what is left out (the slope nearest south, its middle, as many of 2 × 4 as fit), and `solar.set` with other `rows`, `columns`, `lay` or `panel` moves them as little as it takes to fit, unless `at` and `up` are given too. The roof plan, the façade drawings, the GLB and the IFC file (as `IfcSolarDevice`) have them; sections do not, as they do not have roof windows. In the editor: **+ Solar panels** in Properties of a roof, or *Add solar panels* in Ctrl/⌘+K. A file without them builds exactly as before.
 
@@ -1010,6 +1012,8 @@ floors:
 ### Radio coverage
 
 `home-studio coverage <house> --tech wifi|wifi24|wifi5|wifi6e|zigbee|thread|radio` estimates Wi-Fi, Zigbee and Thread signal through walls (#589); in the editor it is Studies ▸ Wi-Fi, Zigbee and Thread reach. Everything is optional: without it each wall gets a default by inner/outer, marked assumed.
+
+The links as the devices report them, from a saved Zigbee map, are never in this file: `home-studio mesh` keeps them beside it, in `<house>.mesh.json` (#968, docs/agent-guide.md).
 
 ```yaml
 radio:
@@ -1520,6 +1524,18 @@ The types are:
 
 **Kitchen cabinets one by one (#937).** `kitchen` draws a whole run at once; `kitchen_unit` is one cabinet of it, to pick and put side by side as in a flat-pack kitchen. `unit` says which: `base_door` (default), `base_drawers`, `base_oven`, `base_dishwasher` (a front for a built-in one), `base_pullout`, `base_corner`, `base_open`; `wall_door`, `wall_glass`, `wall_open`, `wall_corner`, `wall_hood`; `tall_larder`, `tall_fridge`, `tall_oven`; and the loose parts `worktop`, `plinth` and `panel` (a cover panel for an end). `front_style` is `flat` (default) or `framed`; `handle` `bar`, `knob` or `none`; `hinge` the side a single door hangs on seen from the front (`left`; a front wider than 0.6 m has two doors); `drawers` 1 to 6 (3); `sink: true` or `hob: true` on a base cabinet; `plinth` the toe kick's height (0.08). `material` paints the fronts, `frame` the body (as the fronts unless given), `worktop` its piece of worktop (`none` leaves it off, for one long `worktop` over several), `metal` the handles. Any width works, usual ones are 0.2, 0.3, 0.4, 0.6 and 0.8 m, and the frames, handles and gaps keep their size. Cabinets of one height and depth meet exactly when their centres are half their widths apart: base and tall ones are 0.62 m deep with one front plane, the worktop is at 0.91 m as a run's is, wall ones are 0.39 m deep and hang at `z: 1.48` (the hood at 1.68), and their tops meet a tall cabinet's: 2.08, 2.28 or 2.48 m for wall cabinets 0.6, 0.8 or 1.0 m high. A corner cabinet (0.88 × 0.88 m, on the wall 0.65 × 0.65 m) has its corner at the back on the left of its own axes (−x, −y) and takes a run on both sides. In the editor a new cabinet let go near the end of another goes against it.
 
+**Kitchen builder (#939).** Cabinets that carry the same `run: <name>` on one floor are a kitchen run: a row along a wall, put together and changed with commands that keep them side by side, so that their worktop and plinth follow (each base cabinet has its own piece of both; packed together they make one). A run has a floor row (base and tall cabinets and cover panels) and a wall row (wall cabinets); each is packed from the run's start, the back corner at its left end as seen from the front, towards the right (the cabinets' −x), backs in line, and a wall cabinet that would hang in front of a tall one goes past it. The loose `worktop` and `plinth` are not part of a run. Standard widths are 0.2, 0.3, 0.4, 0.5, 0.6 and 0.8 m (a corner cabinet and a panel have their own); any other width works and is noted in the parts list.
+
+```yaml
+furniture:
+  - {id: kitchen-1, type: kitchen_unit, unit: tall_fridge, run: kitchen, at: [3.3, 0.31], size: [0.6, 0.62, 2.28]}
+  - {id: kitchen-2, type: kitchen_unit, unit: base_drawers, run: kitchen, at: [2.8, 0.31], size: [0.4, 0.62, 0.91]}
+  - {id: kitchen-3, type: kitchen_unit, unit: base_door, run: kitchen, at: [2.2, 0.31], size: [0.8, 0.62, 0.91], sink: true}
+  - {id: kitchen-4, type: kitchen_unit, unit: wall_door, run: kitchen, at: [2.7, 0.195], z: 1.48, size: [0.6, 0.39, 0.8]}
+```
+
+Commands: `kitchen.add {run, unit, w?, index?, floor?, start?, rot?, id?, …options}` adds a cabinet (`index` its place in its row, 1 = the left end; default the right end; a new run needs `floor`, `start` [x, y] and `rot`; a start inside a wall or up to 0.3 m in front of one goes onto the wall's inner face, so the cabinets never sink into it (`snap: false` keeps it as given); it takes the run's `material`, `frame`, `handle`, `front_style`, `worktop` and `metal`; without `id` it is `<run>-<n>`); `kitchen.set {id, unit?, w?, …options}` swaps its kind (taking that kind's depth, height and height above the floor) or width, or changes `drawers`, `sink`, `hob`, `hinge`, `name` and the look (null removes); `kitchen.move {id, to | by}` moves it along its row; `kitchen.remove {id}` takes it out and the rest close up; `kitchen.style {run, material?, frame?, handle?, front_style?, worktop?, metal?, plinth?}` sets the look of all its cabinets; `kitchen.layout {run, start?}` lines a run up again in the order its cabinets stand (after a hand move, or after `item.set {run}` on loose cabinets); with `start` it moves the run there, onto a wall's inner face as above. In the editor (#945), a cabinet placed from the Furniture tab right beside another joins that one's run (two loose ones start a new run, named `kitchen`, `kitchen-2`, …, against the wall behind them), and Properties has a Kitchen run section for a cabinet in a run: its kind, a standard or typed width, move left or right, add a cabinet beside it, remove it, and the parts list; a loose cabinet can start a run there. `home-studio kitchen <house.yaml> [--run R] [--json]` is the parts list: the cabinets left to right, the same ones counted, the worktop (one piece per stretch of base cabinets between tall ones) and plinth lengths, and notes.
+
 **Boats and water (#852).** A boat whose middle lies in drawn water (a `water` or `pool` feature of the site, or past the plot's edge where a lake goes on) floats: it is drawn at its waterline in that water, whatever the ground's height there, with its motor down, and `z` (usually none) lifts it from that. This is the same for a boat in `site.outdoor` and one in a floor's `furniture`. Anywhere else it stands on its keel at the ground or the floor, with the motor tilted up. `afloat: true` floats it where no water is drawn, at the level of the ground; `afloat: false` stands it on the ground even in drawn water.
 
 `type: import` entries (a whole `.glb` brought in with `model:`, changed object by object with `place:` and `drop:`) still load, for houses converted from hand-built scripts; home-studio's converter turns them into proper entries.
@@ -1533,20 +1549,102 @@ Devices are furniture with an `entity` and a `kind` *(viewer)*. A device may hav
 | `screen` | media_player | the screen glows while playing (use `type: tv`) |
 | `speaker` | media_player | rings of sound while playing. For the audio planner (#325) it also takes `height` (acoustic centre, m; default 1.0), `facing` (degrees ccw from east; else the front given by `rot`, which faces north at 0), `pair` (an id shared by a stereo pair) and `role` (`left`, `right`, `center`, `sub`, `surround`) |
 | `listening` | none | a listening position for the audio planner (`at`, `height` default 1.1 m, `facing`, optional `room`); it needs no `type`. It is never built in 3D and nothing is exported |
-| `running` | binary_sensor / switch | a status light while on; `steam: true` also sends up steam; `remaining: sensor.…` (minutes left) and `status: sensor.…` (its programme's state) |
+| `running` | binary_sensor / switch | a status light while on; `steam: true` also sends up steam; `remaining: sensor.…` (minutes left) and `status: sensor.…` (its programme's state). With `progress: sensor.…` (percent) a tag says how far it has come and the time left while the entity is on, `printing` or `running`, and a model's `Bed` material glows (a 3D printer) |
 | `heat` | climate | a warm glow while heating (`type: radiator`) |
-| `fridge`, `meter` | any | tap for details |
+| `fridge`, `meter` | any | tap for details; a meter with `power` shows it in a tag |
 | `turntable` | media_player | spins while playing from its line or phono input |
 | `water` | switch / valve | sprays while on (a garden tap) |
-| `charger` | sensor (charger mode) | glows while charging |
+| `charger` | sensor (charger mode) | glows while charging; with `power` a tag says the kW and the car's charge (`soc`, else the car's battery) |
+| `battery` | sensor (charge %) | a bar that fills with `soc`, green while charging and amber while giving, grey when unknown; a tag with the charge and the `power`. `power` is positive into the battery and negative out of it; a `status` text saying it is charging, discharging or on battery decides over the sign. A UPS is one too: give it `soc` and `status` (NUT's `OB` marks it on battery) and no `power`, its load goes in `tags` |
+| `inverter` | any | a status light (red when `status` says fault or error) and a tag with the `power` |
 | `car` | sensor (battery %) | shown while `presence` is home; `lock` |
 | `lift` | binary_sensor or cover | a garage door that opens with its sensor, or follows a `cover.*` entity's position; Studio never moves it |
 | `slide` | binary_sensor | a sliding door (a wardrobe's) that slides `slide` metres along its width (negative: the other way) while the sensor is on |
 | `heatpump` | binary_sensor (heating) | pipes glow; `tap`, `boost`, `hot_water`, `supply`, `label` |
 | `mower` | sensor (activity) | drives its zone while mowing; `location` |
+| `vacuum` | vacuum | a status light while it cleans |
 | `access_point`, `router`, `coordinator`, `border_router` | any | nothing yet; radio sources for the coverage estimate (Wi-Fi, Zigbee, Thread; see Radio coverage). Any device may carry `radio:` instead |
 
+A piece of `furniture` drawn as one of the Tech library models (`lib:home-battery`, `lib:printer-3d` ...) and given an `entity` is that model's kind when the file says no `kind`; the editor also writes the kind when you link it, a car charger's too. Properties has a field for each of the entities above that the thing can take, and for its readings.
+
+`soc` (charge, %) and `power` (W or kW) are sensors; an entity that itself is a charge in % or a power needs no key of its own.
+
+Any device may carry `tags: [{entity: sensor.x, label: Load}]`, at most 3: each is shown in a tag over the thing as label (default: the entity's name), value and unit, `?` while it is unavailable or unknown, with `◷` while the connection is stale. A player's song or show is in a tag while it plays (`speaker`, `screen`), and on a screen its `entity_picture` too, where the host can load it (the Home Assistant card; Studio's dev server shows the title only).
+
 A device can stand in the garden: an entry of `site.outdoor` with a `kind` is a device (`device.add` with `floor: site`; `device.set` and `device.delete` find it by its `site:` id). The viewer keys above (`alert`, `remaining`, `status`, `steam`, `tap`, `boost`, ...) are passed on by `device.add` / `device.set`, null removes one. The top-level `grid`, `car` and `twin` are set with `grid.set` (`sensor`, `at`, `floor`, `street`, `entry`), `car.set` (`name`, `charger_mode`, `presence`, `windows`, `doors`, `label`, `cable`, `floor`) and `twin.set` (`path`: a dotted key like `mower.zones`, `value`; null removes it); null removes a key of `grid` and `car`, and an empty one goes.
+
+A mower or a vacuum that says where it is can be followed as it drives (#948): `track` on a device of kind `mower` or `vacuum` (or `running`, for a vacuum placed as a machine that runs), in a floor's `devices` or in `site.outdoor`.
+
+```yaml
+site:
+  geo: {lat: 59.0, lon: 18.0}
+  outdoor:
+    - {type: box, model: "lib:robot-mower", kind: mower, name: Mower, at: [14, 6], entity: lawn_mower.mower,
+       track: {source: gps, entity: device_tracker.mower}}
+floors:
+  - devices:
+      - {type: cylinder, kind: vacuum, name: Vacuum, at: [1.2, 3.4], r: 0.18, h: 0.1, entity: vacuum.robot,
+         track: {source: sensors, position: {x: sensor.robot_x, y: sensor.robot_y}, map: {offset: [2.1, 3.0], rotate: 90, scale: 0.001}}}
+```
+
+- `source`: `gps` (latitude and longitude, placed through `site.geo`) or `sensors` (x and y in the robot's own coordinates, placed through `map`), or `mammotion` (#952, a mower's own map; below). The vacuums' sources are below.
+- `entity`: the entity with the position when it is not the device's own, for `gps` a `device_tracker`. Or `position`: two sensors, `{lat, lon}` or `{x, y}`.
+- `map`: from the robot's own coordinates to the house: `mirror` (its y grows the other way), then `scale` (metres for one of its units), then `rotate` (degrees counter-clockwise), then `offset` ([x, y] in metres). With `gps` it is a small correction in metres.
+- `floors`: the robot's own map names, each with the floor it is of. A map that is not in the list is not shown.
+- `source: mammotion`: for a Mammotion mower with the Mammotion integration in Home Assistant. `entity` is its `lawn_mower` (left out when the device's own `entity` is it), and `position` its `device_tracker`. The house needs `site.geo`. The mower's areas with their names, obstacles, fences, dock and base station are drawn, and while it works also the planned way and the part that is mown. The integration's own map offset is already in what it answers; `map` is a correction on top of it.
+- Setting `map` by hand is seldom needed: **Line up the robot's map** (#953, in Search, the robot's Properties, Show ▸ Robots on a plan, and House settings ▸ Place on map) shows what the robot has told Home Assistant faintly over the plan. Drag and turn it, or pick two or three places on it and where each is in the drawing; it says how far off the points are and asks before it takes a fit more than 1 m off. A mower's map is only moved and turned; a vacuum's may also be made larger or turned over. Done writes `track.map` as one step; `site.geo` never changes.
+
+```yaml
+    - {type: box, model: "lib:robot-mower", kind: mower, name: Mower, at: [14, 6], entity: lawn_mower.mower,
+       track: {source: mammotion, position: device_tracker.mower}}
+```
+
+- What it is doing comes from the device's `entity` (`lawn_mower`, `vacuum`) or its `activity` sensor. Where it stands in the house (`at`) is its dock.
+
+Live and the dashboard's 3D view then show the robot where it is, the line it has driven the last hours and, when known, the way it will take. A mower's `device_tracker` needs `latitude` and `longitude`; the house needs `site.geo` (Check the house and the robot's Properties say so when it is missing, and also when a vacuum's own map is not lined up yet). Without news for two minutes while it works it is drawn grey, with how long ago it was seen. In Live's simulation a followed robot drives a made-up round, so you can see what it looks like.
+
+**A vacuum with a map of its own** (#954): `source` names the integration, `entity` the entity that holds the map, and `map` how it lies on the floor. Without `map` nothing is shown, because the integrations do not say their unit (millimetres are usual, `scale: 0.001`; Viomi differs).
+
+| `source` | Integration | `entity` | Shows |
+|---|---|---|---|
+| `dreame` | [dreame-vacuum](https://github.com/Tasshack/dreame-vacuum) (Dreame, Mova, Xiaomi); its cameras need the cloud connection | its map camera | place, dock, rooms, no-go zones, virtual walls; the driven line from when the view opens |
+| `xiaomi-map` | [Xiaomi Cloud Map Extractor](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor) (Xiaomi, Roborock, Viomi, Roidmi) | its camera, with `vacuum_position`, `charger`, `path`, `goto_predicted_path`, `rooms`, `no_go_areas`, `walls` and `map_name` among its `attributes`, as many as you like | the same, with the whole driven line and the way it will take to a point |
+| `valetudo` | [Valetudo](https://valetudo.cloud) | a sensor with its map, made as below | the same, with the rooms' real shapes, the whole driven line and the way it will take |
+
+```yaml
+      - {type: cylinder, kind: vacuum, name: Vacuum, at: [1.2, 3.4], r: 0.18, h: 0.1, entity: vacuum.robot,
+         track: {source: dreame, entity: camera.robot_map, map: {offset: [2.1, 3.0], rotate: 90, scale: 0.001}}}
+```
+
+With `dreame` and `xiaomi-map` rooms are the boxes round them, square to the robot's map: neither integration gives their shape. Zones where only mopping is off are not drawn. Only the map's numbers reach the page, never the camera's picture or its address, and at most the newest 2000 points of a path.
+
+Valetudo counts in centimetres from the top left corner of its map, so its `map` has `scale: 0.01` and `mirror: true`; `offset` is where that corner lies and `rotate` how the map is turned. Its own camera in Home Assistant holds the map inside a picture, which Studio does not read. A [RESTful sensor](https://www.home-assistant.io/integrations/rest/) in Home Assistant's `configuration.yaml` that asks the robot itself has it as numbers (add `username` and `password` when Valetudo asks for them):
+
+```yaml
+rest:
+  - resource: http://ADDRESS-OF-THE-ROBOT/api/v2/robot/state/map
+    scan_interval: 10
+    sensor:
+      - name: Robot map
+        value_template: "map"
+        json_attributes: [pixelSize, entities, layers]
+```
+
+```yaml
+         track: {source: valetudo, entity: sensor.robot_map, map: {offset: [-20, 31], rotate: 90, scale: 0.01, mirror: true}}
+```
+
+The map is large, so leave `sensor.robot_map` out of Home Assistant's [recorder](https://www.home-assistant.io/integrations/recorder/).
+
+**A vacuum that only tells where it is** (#955), through Home Assistant's own integrations: `source: roborock`, `ecovacs` or `roomba`. `entity` is the vacuum's own, and may be left out when the device has it. There are no rooms or no-go zones, and `map` is needed here too.
+
+| `source` | How | Its own numbers |
+|---|---|---|
+| `roborock` | asked every half minute while it works and someone looks ([services that only answer](ha-connection.md)); Q7 models do not tell | millimetres, the dock near [25500, 25500]: `scale: 0.001` |
+| `ecovacs` | asked in the same way; most models also tell where the dock is | millimetres are likely, not confirmed |
+| `roomba` | the vacuum's `position`, on models that have it | millimetres from the dock, x the way it faces there: `scale: 0.001`, and `offset` is the dock |
+
+The line goes straight from each place to the next, from when the view opens; with half a minute between them it is coarse. In its dock the vacuum is shown at the dock, or where the device stands when the robot does not tell. With several maps Roborock does not say which one it is on: without `floors` it is shown on the device's floor, and with `floors` only when it has a single map.
 
 Any thing can also carry *(viewer)* `alert` (an entity) and `alert_text`, or `alert: {entity: text, ...}` for several: a red tag over it while the entity is on.
 
@@ -1593,7 +1691,7 @@ lamps:
 
 `entity` *(viewer)* is the light it follows. The kinds are `ceiling`, `spots`, `pendant`, `chandelier`, `crystal`, `floor`, `table`, `mushroom`, `ball`, `window`, `candles`, `wall`, `lantern`, `bollard`, `string` and `spot`. `wall` and `lantern` take `out`, the side they face. `candles` is an electric candle bridge on a sill at height `z` (default 0.9 m): `out` is the side the window faces, `n` the number of candles (default 7) and `w` the width (default 0.44 m). `bollard` puts garden post lights at `points`, standing on the garden level (`h`, default 0.75 m). `string` hangs festoon lights between `points` at height `z`. `string` takes `sag`, how far it hangs between the points (0.18 m). `spot` is a garden spike spotlight at `at` (`z` the ground, `h` its height, 0.22 m); it shines up unless `aim: [x, y, z]` (z up) says otherwise. A `wall` or `lantern` with `entity_down` is one fitting with two lights: `entity` lights its upper half and `entity_down` its lower (an up/down wall light). Every kind also takes `z`, `watts`, `color` (RGB, 0–1) and `name`; `mesh: false` gives only the light, no fitting (no `kind`; `points` are `[x, y, z]`, `light` is `POINT` or `SPOT`, and a SPOT takes `aim`).
 
-Lighting design (G2, #257), all optional, for the `lighting` command and the viewer: `lumens` (each spot's flux), `kelvin` (colour temperature; the light's colour when `color` is not given), `beam` (a spot's full beam angle in degrees, at half intensity; the viewer's cone follows it) and `profile` (a built-in `downlight-36`, `downlight-60`, `wallwasher`, or a table `[[angle°, cd], ...]` ascending from the axis, rescaled to `lumens`). A recessed downlight is `kind: spots` (`spot` is the garden spike). `kind: strip` is an LED strip along `points` ([x, y]) at height `z` (default 0.1 m under the ceiling): `lm_m` lumens per metre, `dir` `down` (default), `up` (cove) or `out` (faces `out`: n, s, e, w). The viewer shows a glowing bar and up to 8 point lights along it. In the lux calculation walls and closed doors block light; windows (sill to head), open passages and doors drawn `open` pass it.
+Lighting design (G2, #257), all optional, for the `lighting` command and the viewer: `lumens` (each spot's flux), `kelvin` (colour temperature; the light's colour when `color` is not given), `beam` (a spot's full beam angle in degrees, at half intensity; the viewer's cone follows it) and `profile` (a built-in `downlight-36`, `downlight-60`, `wallwasher`, or a table `[[angle°, cd], ...]` ascending from the axis, rescaled to `lumens`). A recessed downlight is `kind: spots` (`spot` is the garden spike). `kind: strip` is an LED strip along `points` ([x, y]) at height `z` (default 0.1 m under the ceiling): `lm_m` lumens per metre, `dir` `down` (default), `up` (cove) or `out` (faces `out`: n, s, e, w). The viewer shows a glowing bar and up to 8 point lights along it. A strip whose parts are lights of their own in Home Assistant (WLED segments, Philips Hue gradient strips) takes `segments` *(viewer)*: `[light.a, light.b, light.c]` for equal parts from the first point, or `[{entity: light.a, from: 0, to: 0.4}, ...]` with `from` and `to` as shares (0 to 1) of its length; at most 32, not over each other. Each part of the bar, and the point lights in it, then shows its own light's colour, brightness and effect; `entity` stays the whole strip's light: while it is off all parts are dark, a tap switches it, and it lights what no segment covers. A segment Home Assistant has no state of is grey. What single LEDs show is not known to Home Assistant. In twin.json each part is a lamp of its own with `main`, the strip's light. In the lux calculation walls and closed doors block light; windows (sill to head), open passages and doors drawn `open` pass it.
 
 `lamp.add` and `lamp.set` take all of these: `color`, `sag`, `entity_down`, `aim`, `h`, `light`, `mesh: false` (null removes it again, and then needs a `kind`) and 3-D `points`.
 
@@ -1610,6 +1708,8 @@ power:  [{sensor: sensor.washer_power, label: Washer, kind: appliance, at: [9.6,
 ```
 
 A motion entry may say what it can see, for the sensor coverage planner: `kind: pir|mmwave|presence` (default `pir`), `fov` (degrees, up to 360), `range` (metres, up to 100) and `facing` (degrees counter-clockwise from east; default: the middle of its room). A device of `kind: camera` takes `fov`, `range` and a numeric `facing` the same way (without one, its `rot`, where rot 0 faces north and turns counter-clockwise like every item, so facing = 90 + rot; `facing: n|s|e|w` still only turns a model). None of these go into the Home Assistant export.
+
+A device or garden thing of `kind: camera` (a doorbell too) also takes *(viewer)* `detect` (#969): the entity that is on while it sees something, `detect: binary_sensor.door_motion`, or `detect: {binary_sensor.door_person: person, binary_sensor.door_motion: motion}` for several with a text each. While one is on, the viewer fills what the camera sees on the ground and writes the text over it. With `entity: camera.…`, a tap on it opens a box with its picture ([ha-connection.md](ha-connection.md#camera-pictures)). `twin.json` `cameras` has where each stands, its `entity`, the outline of what it sees (`fan`) and `detect`; a house with no camera has no such key. A shared house has none.
 
 Each `power` item is a consumer in the power-flow overlay, with a line from the fuse box (`grid`) to it. Its `label` is the short text shown beside it in the plan and in the viewer (twin.json `power[].label`; the entity when none). Set it with `sensor.add` / `sensor.set` `label` (null removes). `kind` sets its colour: `heat`, `water`, `car`, `appliance` or `cold`.
 
@@ -1818,7 +1918,7 @@ Each material has a `color` (`#rrggbb`), a `role` (`frame`, `frame_dark`, `fabri
 
 Any part may also have `rot: [x, y, z]` (degrees, about x, then y, then z, round the part's own middle), `repeat: {count, step: [x, y, z]}` and `mirror` (`x`, `y` or `xy`: also on the other side of x = 0, of y = 0, or both). At most 80 parts (400 after repeat and mirror), 12 materials, 64 points in an outline, 12 m a side.
 
-The thing is stretched from the model's `size` to its own `size`. The model's colours are kept unless the thing paints a role (`material` for the main part, or `frame`, `fabric`, `soft`, `metal`, `legs`, `lamp` ...); `keep_materials: false` paints every role as for library models. `lamp: light.x` makes the `lamp` parts glow. Ids are lowercase letters, digits and `-`. A model that is missing or not valid is drawn as a magenta box, `check` warns and `check --strict` fails.
+The thing is stretched from the model's `size` to its own `size`. The model's colours are kept unless the thing paints a role (`material` for the main part, or `frame`, `fabric`, `soft`, `metal`, `legs`, `lamp` ...); `keep_materials: false` paints every role as for library models. `lamp: light.x` makes the `lamp` parts glow. A house model cannot yet say where its light is, as a library lamp can (its `light` points, `docs/library-house-models.md`): a light in it shines from the place written in the lamp. Ids are lowercase letters, digits and `-`. A model that is missing or not valid is drawn as a magenta box, `check` warns and `check --strict` fails.
 
 Commands: `model.add {id, spec}`, `model.set {id, spec}`, `model.rename {id, name}` (the display name) and `model.remove {id}` (refused while something uses it). `item.add`, `item.set` and `item.replace` take `model: house:<id>` and use its size when none is given.
 

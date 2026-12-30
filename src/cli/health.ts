@@ -64,7 +64,7 @@ export async function reportOf(loaded: Loaded, dir: string, revision: string, sn
   const off = (id: RuleId) => ownLevel(loaded.house, id) === 'off';      // a rule the house turned off (#827)
   const sw = off('stairs') ? [] : every(stairwellProblems);
   if (sw.length) input.stairwells = sw;
-  input.checks = every((h) => houseChecks(h)).filter(c => !off(c.code)).map(c => c.code === 'far-off' ? { code: c.code, message: c.message, ids: [c.id], floor: c.floor } : { code: c.code, message: c.message, ids: [c.lower, c.upper] });
+  input.checks = every((h) => houseChecks(h)).filter(c => !off(c.code)).map(c => c.code !== 'floor-overlap' ? { code: c.code, message: c.message, ids: [c.id], floor: c.floor } : { code: c.code, message: c.message, ids: [c.lower, c.upper] });
   const df = off('door-form') ? [] : every(houseDoorFormIssues);
   if (df.length) input.doorForms = df;
   const oo = off('opening-overlap') ? [] : every((h) => openingOverlaps(h));

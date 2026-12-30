@@ -14,6 +14,7 @@
 // - `writes` lists the registered device actions (CONTROL_SERVICES): sent only through the explicit opt-in
 //   control session (src/ha/control.ts), never by reading the snapshot.
 
+import { sourcesFromPrefs, type EnergySources } from '../core/energy-model.ts';
 import { isOwnEntity } from '../core/own-entities.ts';
 import { CONTROL_SERVICES } from './client.ts';
 import { compactState, type LiveState } from './live.ts';
@@ -22,7 +23,7 @@ export const SNAPSHOT_SCHEMA = 'home-studio/ha-snapshot';
 export const SNAPSHOT_VERSION = 1;
 
 export const CAPABILITIES = ['states', 'live', 'areas', 'floors', 'labels', 'devices', 'entities', 'integrations', 'services',
-  'history', 'statistics', 'automations', 'cameras'] as const;
+  'history', 'statistics', 'automations', 'cameras', 'energy'] as const;
 export type CapabilityName = typeof CAPABILITIES[number];
 
 /** available: read. denied: the token's user may not read it. unsupported: this HA does not offer it (version or
@@ -97,12 +98,16 @@ export interface HaSnapshotV1 {
   services: SnapService[];
   automations: SnapAutomation[];
   cameras: SnapCamera[];
+  /** What the Energy settings say is the grid, the panels, the batteries and the consumers (#959); absent: not read, see
+   *  `capabilities.energy`. Snapshots from before it have neither. */
+  energy?: EnergySources;
   writes: { path: 'opt-in-session'; actions: SnapAction[] };
 }
 
 /** HA's raw answers. A part left out (undefined) was not read; see the capability report. */
 export interface RawHaData {
   config?: any; states?: any[]; areas?: any[]; floors?: any[]; labels?: any[]; devices?: any[]; entities?: any[]; services?: any;
+  /** energy/get_prefs */ energy?: any;
 }
 
 export interface SnapshotMeta {
@@ -199,6 +204,7 @@ export function buildSnapshot(raw: RawHaData, meta: SnapshotMeta): HaSnapshotV1 
     devices, entities,
     states: states.map(snapState).sort(byKey('entity_id')),
     services, automations, cameras,
+    ...(raw.energy ? { energy: sourcesFromPrefs(raw.energy) } : {}),
     writes: { path: 'opt-in-session', actions: snapshotActions() },
   };
 }
@@ -216,6 +222,7 @@ export function validateSnapshot(x: unknown): string[] {
   if (!s.connection || !['connected', 'stale', 'disconnected', 'auth-failed'].includes(s.connection.status)) p.push('connection.status is invalid');
   for (const c of CAPABILITIES) {
     const v = s.capabilities?.[c];
+    if (c === 'energy' && !v) continue;                    // a snapshot from before #959
     if (!v || !['available', 'denied', 'unsupported', 'unavailable', 'not-read'].includes(v.status)) p.push(`capabilities.${c} is invalid`);
     else if (v.status !== 'available' && !v.reason) p.push(`capabilities.${c} needs a reason`);
   }

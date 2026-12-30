@@ -6,12 +6,13 @@
 
 import { ENTRY_COVERS } from '../core/capabilities.ts';
 import { CONTROL_SERVICES } from './client.ts';
+import { checkedData, LIGHT_DATA, lightRefusal, type ServiceData } from './light-control.ts';
 import { isEntityId, usedEntities } from './match.ts';
 
 export type Outcome = 'done' | 'denied' | 'timeout';
-export interface ActionRequest { kind: string; entity_id: string; brightness?: number }
+export interface ActionRequest extends ServiceData { kind: string }
 export interface Answer { outcome: Outcome; reason?: string; id?: string }
-export interface ControlSpec { domain: string; service: string; entities: string[] }
+export interface ControlSpec { domain: string; service: string; entities: string[]; /** what it may carry besides entity_id, when anything */ data?: string[] }
 
 export const GRANT_IDLE_MS = 30 * 60_000;
 const MAX_IDS = 200;
@@ -29,8 +30,8 @@ export function controllableEntities(raw: unknown): string[] {
   const out = new Set<string>();
   for (const [id, paths] of usedEntities(raw)) {
     const domain = id.slice(0, id.indexOf('.'));
-    if (!CONTROL_SERVICES[domain]) continue;
-    const bound = (p: (string | number)[]) => p.length >= 3 && p[p.length - 1] === 'entity'
+    if (!CONTROL_SERVICES[domain] || domain === 'scene') continue;       // a scene goes by its area (scenes.ts), whatever names it
+    const bound = (p: (string | number)[]) => p.length >= 3 && (p[p.length - 1] === 'entity' || (domain === 'light' && p[p.length - 2] === 'segments'))     // a strip's parts (#966)
       && (domain === 'cover' ? p[p.length - 2] === 'covering' && p.includes('openings') : p.includes('lamps') || p.includes('devices'));
     if (domain !== 'cover' && domain !== 'light' && paths.some((p) => p.includes('openings'))) continue;
     if (paths.some(bound)) out.add(id);
@@ -42,7 +43,7 @@ export function specsFor(entities: string[]): ControlSpec[] {
   const specs: ControlSpec[] = [];
   for (const [domain, services] of Object.entries(CONTROL_SERVICES)) {
     const own = entities.filter((e) => e.startsWith(domain + '.'));
-    if (own.length) for (const service of Object.keys(services)) specs.push({ domain, service, entities: own });
+    if (own.length) for (const [service, data] of Object.entries(services)) specs.push({ domain, service, entities: own, ...(data.length ? { data: [...data] } : {}) });
   }
   return specs;
 }
@@ -56,7 +57,11 @@ export interface ControlOptions {
   instance?(): string | null;
   /** The device class Home Assistant gives an entity ('' without one); undefined when it has no state now. */
   deviceClass(entity: string): string | undefined;
-  send(domain: string, service: string, data: { entity_id: string; brightness?: number }, timeoutMs: number): Promise<void>;
+  /** A lamp's state now; undefined without one. A colour, warmth or effect is checked against it (#965). */
+  lamp?(entity: string): { state?: unknown; attributes?: Record<string, unknown> } | undefined;
+  /** The scenes of the rooms of a house, read now (scenes.ts). Absent: no scene is run. */
+  scenes?(house: string): Promise<string[]>;
+  send(domain: string, service: string, data: ServiceData, timeoutMs: number): Promise<void>;
   now?: () => number;
   idleMs?: number;
   timeoutMs?: number;
@@ -80,21 +85,29 @@ export function createControl(o: ControlOptions) {
   }
   const denied = (reason: string, id?: string): Answer => ({ outcome: 'denied', reason, ...(id ? { id } : {}) });
 
-  function parse(a: any): { kind: string; domain: string; service: string; data: { entity_id: string; brightness?: number } } | string {
+  function parse(a: any): { kind: string; domain: string; service: string; data: ServiceData } | string {
     if (!a || typeof a !== 'object' || Array.isArray(a)) return 'the action must be an object';
-    const { kind, entity_id, brightness, ...rest } = a as Record<string, unknown>;
-    if (Object.keys(rest).length) return `unknown action field '${Object.keys(rest)[0].slice(0, 40)}'`;
+    const { kind, entity_id, ...rest } = a as Record<string, unknown>, odd = Object.keys(rest).find((k) => !LIGHT_DATA.includes(k));
+    if (odd !== undefined) return `unknown action field '${odd.slice(0, 40)}'`;
     if (typeof kind !== 'string' || !actionKinds().includes(kind)) return 'this action is not registered';
     if (!isEntityId(entity_id)) return 'not an entity id';
     const [domain, service] = kind.split('.');
     if (!entity_id.startsWith(domain + '.')) return `${kind} does not apply to ${entity_id.slice(0, entity_id.indexOf('.'))} entities`;
-    const data: { entity_id: string; brightness?: number } = { entity_id };
-    if (brightness !== undefined) {
-      if (!CONTROL_SERVICES[domain][service].includes('brightness')) return `${kind} takes no brightness`;
-      if (typeof brightness !== 'number' || !Number.isInteger(brightness) || brightness < 0 || brightness > 255) return 'brightness must be a whole number from 0 to 255';
-      data.brightness = brightness;
-    }
-    return { kind, domain, service, data };
+    const data = checkedData(kind, CONTROL_SERVICES[domain][service], rest);
+    return typeof data === 'string' ? data : { kind, domain, service, data: { entity_id, ...data } };
+  }
+
+  /** Why this scene is not run, asked just before it would be; null: it is one of the house's rooms'. */
+  async function sceneRefusal(token: string, g: Grant, entity: string): Promise<string | null> {
+    if (!o.scenes) return 'scenes are not run from here';
+    let list: string[], timer: ReturnType<typeof setTimeout> | undefined;
+    // not longer than half the time to answer: the page must never have given up on something that is then sent
+    try { list = await Promise.race([o.scenes(g.house), new Promise<never>((_, no) => { timer = setTimeout(() => no(new Error('timeout')), timeoutMs / 2); })]); }
+    catch { return 'the scenes could not be read from Home Assistant, so nothing is sent'; }
+    finally { clearTimeout(timer); }
+    if (!list.includes(entity)) return 'this scene is not in the area of a room in this house';
+    if (lookup(token, false) !== g) return 'controls are not enabled any more, so nothing is sent';      // turned off meanwhile
+    return o.live(g.house) ? null : 'not connected to Home Assistant: live state is down, so nothing is sent';
   }
 
   return {
@@ -123,7 +136,7 @@ export function createControl(o: ControlOptions) {
       if (typeof p === 'string') return denied(p, id);
       const entities = o.houseEntities(g.house);
       if (!entities) return denied('the house is not open on the server', id);
-      if (!entities.includes(p.data.entity_id)) return denied(`${p.data.entity_id} is not bound in house '${g.house.slice(0, 40)}'`, id);
+      if (p.domain !== 'scene' && !entities.includes(p.data.entity_id)) return denied(`${p.data.entity_id} is not bound in house '${g.house.slice(0, 40)}'`, id);
       const dup = g.ids.get(id);
       if (dup) return { ...(await dup), id };                                    // a double send: answered, not sent again
       if (!o.live(g.house)) return denied('not connected to Home Assistant: live state is down, so nothing is sent', id);
@@ -133,7 +146,9 @@ export function createControl(o: ControlOptions) {
         if (cls === undefined) return denied('Home Assistant has no state for this cover, so nothing is sent', id);
         if (ENTRY_COVERS.includes(cls)) return denied(`this cover is a ${cls}: it is not moved from here`, id);
       }
+      if (p.domain === 'light') { const why = lightRefusal(p.data, o.lamp?.(p.data.entity_id)); if (why) return denied(why, id); }
       const run = (async (): Promise<Answer> => {
+        if (p.domain === 'scene') { const why = await sceneRefusal(token as string, g, p.data.entity_id); if (why) return denied(why, id); }
         try { await o.send(p.domain, p.service, p.data, timeoutMs); return { outcome: 'done', id }; }
         catch (e) { return (e as any)?.code === 'timeout' ? { outcome: 'timeout', reason: 'Home Assistant did not answer in time', id } : denied('Home Assistant refused or could not run the command', id); }
       })();

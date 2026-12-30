@@ -5,7 +5,7 @@ This page describes the current connection. See the [runtime plan](plan.md#share
 The development editor (`bun run dev`) can read a Home Assistant instance, so that the house's entity fields
 (a lamp's light, a door's contact, a room's area and sensors, a device's entity) are chosen from a list of the
 real entities with fuzzy search, instead of typed by hand. **It only reads, until you switch controls on for a session (see
-[Controlling bound lights and window coverings](#controlling-bound-lights-and-window-coverings)): it never calls a service otherwise, except the read `todo.get_items` for the to-do list you pick for the house's wishes. The house itself is sent or published only by the buttons of [Keep a house in step](#keep-a-house-in-step).** Without a connection every field stays a plain text field that checks the
+[Controlling bound lights and window coverings](#controlling-bound-lights-and-window-coverings)): it never calls a service otherwise, except the read `todo.get_items` for the to-do list you pick for the house's wishes, and the [services that only answer](#services-that-only-answer) for a robot or a price sensor the house names. The house itself is sent or published only by the buttons of [Keep a house in step](#keep-a-house-in-step).** Without a connection every field stays a plain text field that checks the
 entity id's format.
 
 ## Setup
@@ -115,11 +115,84 @@ The dev server connects to `<url>/api/websocket`, authenticates, and sends only 
 
 The full snapshot (`GET /api/ha/snapshot`, task #278) also reads, with stock commands only (no App, no custom integration):
 `get_config`, `get_services`, `config/floor_registry/list`, `config/label_registry/list`, a one-minute
-`history/history_during_period` probe, `recorder/list_statistic_ids`, and subscribes to `state_changed` plus
+`history/history_during_period` probe, `recorder/list_statistic_ids`, `energy/get_prefs` (which sensors the Energy dashboard is made of, below), and subscribes to `state_changed` plus
 the `area`, `device`, `entity`, `floor` and `label` `_registry_updated` events. History and statistics are read on
 demand (`history/history_during_period`, `recorder/statistics_during_period`). Each part that HA refuses or does
 not offer is reported in the snapshot's capability report with the reason (`denied`: the token's user may not
 read it; `unsupported`: this HA does not offer it; `unavailable`: it failed this time).
+
+### The home's energy
+
+`energy/get_prefs` says what the owner chose in Home Assistant's Energy settings (#959). The snapshot carries it as `energy`:
+`{grid, solar, battery, consumers}`, each a list of sources with the sensors their power is read from. The capability `energy` is
+`not-read` with the reason when nobody has set the dashboard up. `src/core/energy-model.ts` (pure, also for the card) does the rest:
+
+- `energySources(prefs, raw)`: which entities are what. The house file's [`energy`](format.md) goes first; the settings fill what it
+  leaves out. It reads the newest answer (`sources`, `devices`), the older (`energy_sources`, `device_consumption`) and the oldest
+  (a grid with `flow_from` and `flow_to`).
+- `energyNow(sources, states)`: watts now. **The grid is plus in and minus out, panels plus, a battery plus while charging** (Home
+  Assistant's own battery sign is the other way round), `home` what the home uses, and `unaccounted` what the consumers do not explain.
+  A consumer inside another (`included_in_stat`) counts once.
+- **A missing value is `null`, unknown, never 0**, and so is every sum it is part of. A home with only kWh meters has no power now.
+  With a consumer unknown, `unaccounted.atMost` is what is left to share and `missing` names it. Each value has a `freshness`: `ok`,
+  `stale` (the connection is down, or a sensor that does not say 0 has been silent for 15 minutes) or `unknown`.
+
+**In Live** (#960) the Energy button under the view shows it in the house: from the panels, which glow with what they make, to the
+inverter and the fuse box, into and out of the battery, in from and out to the street, and to the consumers (`power:` on the
+floors). Arrows and words say the direction. A value that is not known is a `?` without a line; an old one stands still with
+a `◷`. The list has what is made, stored, bought or sold and used, and what no consumer explains. The button is there in Live
+and for a house with `grid:` or `energy:`; without `energy:` and without Energy settings it is the plain flow of `grid:` and
+`power:`. The settings are read once when the layer is switched on, and sensors the house does not bind come on a stream of the
+layer's own (`src/app/render-energy.ts`), so the house's stream and any control are not touched. Inside Home Assistant's
+panel only what the house file names is shown. Simulated has a made-up day that follows the simulated sun (`sim-energy.ts`).
+
+**The price** (#963) stands under the list: now, with "cheap now" or "dear now", and the coming 24 hours as bars, the cheapest three
+hours in a row marked; the line from the street is green or red-orange with it. The bands are the quarters of today's prices.
+The hours ahead come from Nord Pool or Tibber (below), one day at a time and tomorrow's from 13:15 the market's time, and **only
+for a sensor the house file names** as `energy.grid.price`: with the price only in the Energy settings there is the price now
+and no hours ahead. The currency and unit are the sensor's. A fixed price has nothing to choose by and is not shown.
+`src/core/price-strip.ts` is pure, also for the card.
+
+### Services that only answer
+
+Some things are no entity's state: a mower's map and planned route, where a vacuum is, the prices of a day (#951). Home
+Assistant gives them as the answer of a service (`call_service` with `return_response: true`). Home Studio may ask these and
+no others. The list is `RESPONSE_SERVICES` in `src/core/response-services.ts`, apart from the list of what may be read and
+the list of what may be controlled:
+
+| Service | Sent with | Gives | At most | What it costs |
+|---|---|---|---|---|
+| `mammotion.get_geojson` | `entity_id` | areas, obstacles, dock, base station | every 4.5 min; docked: once when a page opens, then not for 12 hours | a mower that is online reports its place for the next 5 minutes: battery and cloud traffic |
+| `mammotion.get_mow_path_geojson` | `entity_id` | the planned route | every 5 min | nothing: the integration holds it already |
+| `mammotion.get_mow_progress_geojson` | `entity_id` | what is left of the route (some models: the way driven) | every minute | asks the mower for newer numbers |
+| `roborock.get_maps` | `entity_id` | names of maps and rooms | every 30 min | nothing: held already |
+| `roborock.get_vacuum_current_position` | `entity_id` | `{x, y}` | every 30 s | fetches the map anew |
+| `ecovacs.raw_get_positions` | `entity_id` | the robot's own raw answer | every 30 s | a question to the robot |
+| `nordpool.get_prices_for_date` | `config_entry`, `date` | the prices of one day | once an hour | a request to Nord Pool for a day not yet read |
+| `tibber.get_prices` | `start`, `end` (one day) | the prices of one day | once an hour | sometimes a request to Tibber |
+
+None of them starts, moves, plans or changes anything, and nothing that does may be added (`plan_route`, `fetch_mow_path`,
+`start_*`, `set_*`). What is checked, on the server, before each call:
+
+- The service is on the list, and it is sent with exactly the fields above. An entity is one id of the right kind: not a list,
+  `all`, a template, a device or an area. The message is built anew from the checked text, so nothing else of a request reaches
+  Home Assistant.
+- **The open house names it.** A robot by a device's `track: {source, entity?}`, where `source` is the same integration
+  (`mammotion`, `roborock`, `ecovacs`); a price by `energy.grid.price`. A price sensor must belong to the integration by Home
+  Assistant's registry, which is also where `config_entry` comes from. A house without these asks nothing.
+- **It can be shown.** Live asks only a robot whose place in the house is known: a mower in a house placed on the map, a vacuum
+  whose map is lined up. **Line up the robot's map** asks the one that is being lined up.
+- **Someone looks.** A page asks with `reads=` on its live stream, and only while it shows the thing; when it closes, the asking
+  stops. The connection is up, and a robot is `mowing`, `cleaning` or `returning`. Docked, paused or unknown: nothing is asked,
+  with one exception: a docked mower's map (`dockedMs`) is asked once when a page that shows it opens, and not again within 12
+  hours of the last time it was asked, whatever page or reload asks and also when that failed. The server remembers this in
+  memory, so a restart of Home Studio forgets it.
+- One call at a time, at most as often as in the table however many pages are open. A page opened again gets the last answer,
+  kept in memory only, with `at` saying how old it is. After an error: 60 s, then 5 minutes between tries.
+
+A refusal sends nothing. In code: `robotReads(raw)` lists what a house may ask, `createHaLive().setScope(house, entities, reads)`
+asks and `onData` hears. The card builds the same message with `responseMessage` and sends it with `hass.callWS`; a user who is
+not an administrator needs the right to the entity. The editor inside Home Assistant's panel cannot ask yet.
 
 ## The dev server's API
 
@@ -137,14 +210,16 @@ task list's API.
 | `POST /api/ha/settings` `{url, token}` | saves; no token keeps the saved one |
 
 | `GET /api/ha/live?house=<id>&entities=a.b,c.d,weather.*` | a Server-Sent Events stream of live states, see below |
+| `...&reads=<service>@<entity>,...` on the same stream | also asks [services that only answer](#services-that-only-answer): event `data` with `{key, at, response}` or `{key, at, error}` |
 | `GET /api/ha/wishes?house=` | the to-do lists (from `get_states`) and the open items of the one chosen for this house (`todo.get_items` over REST for that entity; no other service), for the editor's Wishes list (#396). Always 200 with `{problem: "not-configured"\|"auth"\|"unreachable"}` when Home Assistant cannot be read |
 | `POST /api/ha/wishes {house, list}` | remembers which list holds the house's wishes (`""`: none) in `<config>/wish-lists/`, never in the house |
 | `GET /api/ha/snapshot[?refresh=1]` | the versioned snapshot `HaSnapshotV1` (src/ha/snapshot.ts): instance, revision, connection, capabilities, floors, areas, labels, devices, entities, states, services, automations, cameras and the registered actions. Kept current by state and registry events; when the link drops the last data is served with `stale: true` and the server reconnects. `refresh=1` re-reads everything and retries a refused token. A `media_player`'s title, artist, app and picture are left out |
 | `GET /api/place-guide/state?house=<name>`, `POST /api/place-guide/skip?house=<name> {ids, skip}` | the devices skipped in the editor's **Place devices** (#420), with the chat's access checks (loopback, same origin); not under `/api/ha/` and never reaches Home Assistant |
 | `GET /api/ha/capabilities` | `{instance, revision, connection, stale, capabilities}` |
-| `GET /api/ha/history?entities=a.b,c.d&start=&end=` | `{start, end, history: {entity_id: [{state, at}]}}`; at most 24 entities and 7 days |
+| `GET /api/ha/history?entities=a.b,c.d&start=&end=` | `{start, end, history: {entity_id: [{state, at}]}}`; at most 24 entities and 7 days. `&places=1` adds `attributes` with a device tracker's `latitude`, `longitude` and `gps_accuracy` (where a robot has driven, #950) |
 | `GET /api/ha/statistics?ids=sensor.a&start=&end=&period=hour` | `{start, end, period, statistics: {id: [{start, mean, min, max, sum, state}]}}`; at most 31 days |
 
+| `GET /api/ha/camera?house=<id>&entity=camera.a` | one still of a camera that the open house binds, never kept ([Camera pictures](#camera-pictures)) |
 | `GET /api/ha/why?house=<id>&entity=a.b&at=<ISO>` | why an entity's last five changes up to a moment came about (#284, below) |
 
 Errors are `{error, code}`: `not-configured` (503), `auth` (401, the token was refused), `connect` or `timeout`
@@ -350,6 +425,36 @@ adapter clears the old states first. The browser adapter `src/app/ha-live.ts` im
 `src/viewer/contract.ts` (`live`, `stale` or `disconnected`; never simulated) and reads the stream with fetch.
 Limits: a page switch briefly reopens the HA socket; weather forecasts and entity registry rows are not streamed.
 
+## Camera pictures
+
+A tap on a camera or doorbell with `entity: camera.…` in Live opens a box beside it with a still (#969). These are pictures
+of people's homes, so this is all that happens:
+
+| Who asks | Whom | When |
+|---|---|---|
+| Studio's page (local server) | `GET /api/ha/camera?house=&entity=camera.a` on the same server | when the box opens, then every 10 s while it is open, one at a time |
+| the dev server | `GET <Home Assistant>/api/camera_proxy/camera.a`, with the token | once for each of those |
+| a page inside Home Assistant (Studio's panel, and the card once it passes `pictures`) | the entity's own `entity_picture`, only on Home Assistant's own origin | the same: at once, then every 10 s while the box is open |
+
+- **It stops** when the box closes: its button, Escape, a tap elsewhere, another floor, view or source, a new model, a hidden
+  page, or the camera leaving the view. A request under way is ended, to Home Assistant too. Turning the model a little
+  keeps the box beside its camera.
+- **Nothing is kept.** The still is in the page's memory until the next one or until the box closes. It is not written to disk,
+  logged or cached (`Cache-Control: no-store`), and is not in playback, saved views, links, shared houses, exports, renders or
+  the AI chat. It lies over the 3D view and is not part of it, so a picture or film of the view does not have it. A
+  screenshot that you take of the whole screen does.
+- **The dev server refuses** everything but a `camera.` entity that stands as a thing's `entity` in the saved house on disk
+  (400 `invalid`, 404 `no-house`, 403 `not-bound`). The page names a camera, never an address. A redirect is not followed, and the
+  answer must be a JPEG, PNG, GIF or WebP by its first bytes, at most 8 MB (502 `redirect`, `not-picture`, `too-large`,
+  `no-picture`). No error says the token or the address. A camera's `entity_picture`, which holds its own access token, is
+  taken out of the live stream to the page.
+- **No picture and no request**: Simulated (a placeholder says so), a playback of the past, states that are not current, a guest's
+  view and a shared house. The viewer never asks for a
+  stream. **Details** shows the camera's state in Studio; in the card it opens Home Assistant's own dialog, which plays the camera.
+
+Code: `src/app/ha-camera-api.ts`, `src/ha/camera-still.ts`, `src/core/still.ts`, `src/viewer/camera-{layer,picture}.ts`. Checked by
+`bun test test/camera-pictures.test.ts` and `bun run test:cameras`.
+
 ## Why did this change?
 
 Task #284. In Live with the Home Assistant source, and in its playback of the last 24 hours, a chosen thing has **Why did this change?**: its last five changes up to
@@ -382,18 +487,31 @@ which sends only the registered services of `CONTROL_SERVICES` (today `light.tog
 Since #836 also `toggle`, `turn_on` and `turn_off` for `switch`, `fan`, `media_player` and `input_boolean`, with no data but
 `entity_id`. A switch can run a heater or a pump, and the confirmation says so.
 
+**Colour, warmth, effect and scenes (#965).** `light.turn_on` may also carry one of `rgb_color` (three whole numbers 0–255),
+`color_temp_kelvin` and `effect`, and `transition` (0–10 s; no control in the page uses it). `src/ha/light-control.ts` checks the
+shape and builds the data anew, both in `control.ts` and again in `HaConnection.callService`. `control.ts` also asks what the lamp
+says at that moment: a colour needs a colour mode in `supported_color_modes`, a warmth `color_temp` there and the lamp's own
+`min_color_temp_kelvin` to `max_color_temp_kelvin`, an effect must be in its `effect_list`, and a lamp without a state takes none of them.
+`scene.turn_on` takes no data and only a scene whose area in Home Assistant is the `area` of a room in the house file
+(`src/ha/scenes.ts`; hidden and disabled ones are left out). The areas are read when the scene is run; when they cannot be read in time,
+or control ended meanwhile, nothing is sent. `GET /api/ha/scenes?house=` gives the page the same list. What a scene holds is not known
+to Home Studio and can be locks, garage doors or alarms: the page says so and asks once for each scene in a page.
+In the box a tap opens, a lamp has a colour ring, a warm-to-cold slider and its effects, each only when it has them, and a room its
+scenes. A slider or the ring sends once, when it is let go; an effect whose name says it flashes asks first; a dry run shows what would be sent.
+The lights of a strip's `segments` are bound lamps too.
+
 | Route | |
 |---|---|
 | `POST /api/ha/control/enable {house, confirm}` | `confirm` must equal the instance address (the one `/api/ha/status` shows). Answers `{grant, house, instance, expiresInMs, allowed: [{domain, service, entities}]}` |
 | `POST /api/ha/control/disable {grant}` | ends the session |
 | `GET /api/ha/control?house=<id>` (header `x-control-grant`) | `{available, instance, enabled, expiresAt, connected, kinds, allowed}`; `allowed` is empty without a valid grant |
-| `POST /api/ha/control/perform {grant, action: {kind, entity_id, brightness?}, id}` | `{outcome: 'done'\|'denied'\|'timeout', reason?, id}`; HTTP 200 for every answered request |
+| `POST /api/ha/control/perform {grant, action: {kind, entity_id, …data}, id}` | `{outcome: 'done'\|'denied'\|'timeout', reason?, id}`; HTTP 200 for every answered request |
 
 **Checks, in this order.** The grant exists (a grant ends when the configured address changes, and the live socket must be to that address), is for this house, and was used in the last 30 minutes (use extends it). It
 lives in the server's memory only, so a restart ends it. `id` is 1–64 characters. `kind` is registered and the entity
 belongs to its domain. The entity is bound by a **lamp or device `entity`** (a cover: only by a window's
 `covering.entity`, so never a garage door bound as a device; a switch, fan, player or helper that is also bound under a door or window opening is refused) in the house file as it is on disk now
-(`controllableEntities`, over `usedEntities`); for an element with an installation history, only its current confirmed install, never a past device or a replacement waiting for confirmation ([format](format.md#installation-history-installs), #319). The action has no other fields, and brightness only on `turn_on`. The live
+(`controllableEntities`, over `usedEntities`); for an element with an installation history, only its current confirmed install, never a past device or a replacement waiting for confirmation ([format](format.md#installation-history-installs), #319). The action has no other fields, and data only on `light.turn_on`. The live
 stream for that house is connected, not stale. Only then is the command sent, once. Refused requests send nothing to
 Home Assistant. The grant is random and unrelated to the HA token; no response carries the token.
 
@@ -424,6 +542,12 @@ server it opens simulated. One status element on the view always names the state
 in the picture, and the panel's boxes follow. Lamps, TVs and speakers with no entity can be switched too: the preview is
 built with made-up entities (`light.home_studio_sim_…`, `src/app/sim-things.ts`) that are never written to the house
 file, never followed or controlled in Home Assistant. `bun run test:live-tap` checks it.
+
+**The lamps' light** (#964): under Lamps in the simulated panel, choose one lamp or all, then its own light, a white
+(2200 to 6500 K) or a colour, and an effect (colour loop, candle, slow pulse). With Home Assistant's states a lamp shows
+what its `color_mode` says, its white channels included. Strobe and other flashing effects are drawn as a slow pulse, a lamp
+that is switched on and off very fast is held steady, and with reduced motion set in the system every lamp is steady. An effect
+Home Studio does not know the look of has its name on a tag at the lamp.
 
 It also shows the instance's name and how fresh the data is ("updated 5 s ago", "stale", "reconnecting").
 Entering Live starts in Observing. "Enable control…" shows the instance and the bound lamps and asks for the
@@ -495,10 +619,10 @@ page. Tests: `test/ha-panel-files.test.ts`, `bun run test:ha-panel-files`.
 
 ### Unsupported dashboard actions
 
-Only the light and window covering actions above are supported (no `set_cover_position`). The HA dashboard card can do more through `hass.callService`; Studio does
-not: switches, other covers (garage doors, gates), climate (set point, mode), media players (play, volume, source), locks, fans, scenes, scripts and
-automations, `more-info` dialogs (a host request that Studio answers with its own panels), colour and colour
-temperature, transitions, and groups or areas as targets. Any of these answers `denied` ("not registered"). Further
+Only the actions above are supported (no `set_cover_position`). The HA dashboard card can do more through `hass.callService`; Studio does
+not: switches, other covers (garage doors, gates), climate (set point, mode), media players (play, volume, source), locks, fans, scripts and
+automations, scenes of areas no room is linked to, `more-info` dialogs (a host request that Studio answers with its own panels),
+and groups, areas or devices as targets. Any of these answers `denied` ("not registered"). Further
 actions are added to `CONTROL_SERVICES` with a test, one domain at a time.
 
 Limits: the dev server, or Home Assistant's panel (above); one session per house; sessions are not shared between server processes; `done` is HA's
@@ -539,7 +663,7 @@ Task #367. Which Home Assistant devices are not in the house yet, one at a time,
 (`buildGuide(raw, snapshot, {skipped, only})`, pure) groups a K1 snapshot's entities by device and leaves out what is no
 thing in the house: disabled, hidden, config and diagnostic entities, helpers (`input_*`, `template`, `group`, ...),
 automations, scripts, weather and the like, devices of `entry_type: service`, and devices with only class-less sensors.
-A device is placed once the house binds any of its entities. Each waiting device has a suggested room (the room with its
+A device is placed once the house binds any of its entities (one named on a roof's panels or under `energy` places the panels, not the device behind them). Each waiting device has a suggested room (the room with its
 HA area, else a room named like the area, else a room its name mentions), a kind and the entity it binds; the queue runs
 in the house's room order, then by name. Progress is "placed of total".
 
@@ -554,6 +678,8 @@ Placing (`src/core/ops/place-guide.ts`, `placeCommands`) is one batch of ordinar
 | motion, moisture, power sensor | `sensor.add` motion (in the room under the point), leak, power |
 | door contact | `opening.set` on the door clicked near (within 1.2 m); a window's contact: `opening.set {entity}` or Walk round and link |
 | temperature/humidity sensor | `room.set` temperature and humidity of the room under the point |
+| the home's battery and the inverter, by the Energy settings (#959) | `device.add`, bound to the charge and to what the panels make |
+| a group of solar panels in the Energy settings | `solar.set` on panels drawn on the roof there without an entity, else `solar.add` on that roof |
 | anything else | `device.add` meter (tap for details) |
 
 The looks and the suggestion are `src/core/device-looks.ts` (#459). `item.add` and `item.set` take `kind`, so furniture

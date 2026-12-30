@@ -140,13 +140,10 @@ try {
   assert.deepEqual(await heard(), [], 'a nudge does not change the selection: nothing said');
   await key('Control+z'); await key('Control+z');
   assert.equal(await yaml(), before);
-  // undoing the first move of a wall lets go of it (the editor's own rule): said, and Tab finds it again
-  assert.deepEqual(await selected(), []);
-  assert.deepEqual(await heard(), ['Selection cleared']);
-  assert.ok(await onCanvas());
-  for (let i = 0; i < 5; i++) await key('Tab');
+  // the wall stays selected through the undo (#943), and nothing is said
   assert.deepEqual(await selected(), ['ground.walls[4]']);
-  await heard();
+  assert.deepEqual(await heard(), []);
+  assert.ok(await onCanvas());
   await page.screenshot({ path: join(shots, 'wall.png') });
   await key('Enter');
   assert.ok(await ev(() => !!document.activeElement?.closest('#properties')), 'Enter goes to the properties');

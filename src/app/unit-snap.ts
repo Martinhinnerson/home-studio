@@ -24,3 +24,19 @@ export function besideUnit(items: readonly any[], at: P2, size: readonly number[
   }
   return best;
 }
+
+/** The kitchen cabinet (its index in `items`) that cabinet `k` stands right beside, facing the same way with the backs
+ *  in line, as besideUnit puts it (#945); one in a kitchen run first. -1 when none. */
+export function besideIndex(items: readonly any[], k: number): number {
+  const me = items[k];
+  if (me?.type !== 'kitchen_unit' || !Array.isArray(me.at)) return -1;
+  const [w, d, h] = UNIT_SIZES[unitOf(me)].map((v, i) => Number(me.size?.[i] ?? v)) as [number, number, number];
+  const rot = Number(me.rot ?? 0), z = Number(me.z ?? 0);
+  let found = -1;
+  items.forEach((it, j) => {
+    if (j === k || it?.type !== 'kitchen_unit' || /^(worktop|plinth)$/.test(String(it.unit))) return;
+    const p = besideUnit([it], [me.at[0], me.at[1]], [w, d, h], rot, z, 0.003);
+    if (p && (found < 0 || (typeof it.run === 'string' && typeof items[found].run !== 'string'))) found = j;
+  });
+  return found;
+}

@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { diffHouse, matchEntries, type Altered } from '../src/app/history-diff.ts';
+import { cpuNow } from './cpu-time.ts';
 
 const house = () => ({
   house: 'Diff',
@@ -80,10 +81,10 @@ describe('what a step of history changed', () => {
     const a = big(), b = big();
     b.floors[0]!.furniture.splice(10, 1);
     b.floors[0]!.walls[500]!.to = [501, 1];
-    const t = performance.now(), out = diffHouse(a, b);
-    console.log(`4000 entries: ${(performance.now() - t).toFixed(1)} ms`);
+    const t = cpuNow(), out = diffHouse(a, b);                // processor time: a loaded machine does not count
+    console.log(`4000 entries: ${(cpuNow() - t).toFixed(1)} ms`);
     expect(out.map((c) => c.kind)).toEqual(['removed', 'altered']);
-    expect(performance.now() - t).toBeLessThan(2000);
+    expect(cpuNow() - t).toBeLessThan(2000);
   });
 });
 

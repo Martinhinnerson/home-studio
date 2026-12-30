@@ -4,6 +4,7 @@
 
 import { h } from './panel.ts';
 import { WEATHERS, type SimulatedStates, type Weather } from './render-sim.ts';
+import { lightRow } from './render-sim-light.ts';
 import { t } from './i18n.ts';
 
 const WEATHER_LABEL: Record<Weather, string> = { clear: t('Clear'), cloudy: t('Cloudy'), rain: t('Rain'), snow: t('Snow') };
@@ -74,7 +75,7 @@ export function simPanel(src: SimulatedStates, sun: HTMLElement, season: HTMLEle
       boxes.push(row.querySelector('input')!);
       list.append(row);
     }
-    root.append(section(t('Lamps ({length})', { length: e.lamps.length }), h('div', { class: 'row' }, allOn, allOff), list));
+    root.append(section(t('Lamps ({length})', { length: e.lamps.length }), h('div', { class: 'row' }, allOn, allOff), list, lightRow(src, () => boxes.forEach((b, i) => { b.checked = isOn(e.lamps[i]!.entity); }))));
   }
 
   // doors and windows
@@ -123,6 +124,17 @@ export function simPanel(src: SimulatedStates, sun: HTMLElement, season: HTMLEle
       list.append(row);
     }
     root.append(section(t('TVs and other devices'), list));
+  }
+
+  // what the cameras see (#969)
+  if (e.sees.length) {
+    const list = h('div', { class: 'render-list' });
+    for (const c of e.sees) {
+      const row = check(`${c.label}: ${c.text || t('Motion')}`, `sees:${c.entity}`, isOn(c.entity), (on) => src.toggle(c.entity, on));
+      row.title = c.entity;
+      list.append(row);
+    }
+    root.append(section(t('Cameras see'), list));
   }
 
   // rooms: occupancy and sensors

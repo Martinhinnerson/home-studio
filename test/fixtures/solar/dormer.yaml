@@ -1,0 +1,45 @@
+# Panels beside dormers and chimneys, on a floor under the roof whose knee walls end below its ceiling (#962). Made up.
+format: 1
+house: Solar dormer
+site:
+  ground: lawn
+  latitude: 59
+  longitude: 18
+  plot: [-12, -14, 24, 18]
+floors:
+  - id: ground
+    z: 0
+    height: 2.5
+    walls: &walls
+      - {from: [0, 0], to: [12, 0], outer: true}
+      - {from: [12, 0], to: [12, 8], outer: true}
+      - {from: [12, 8], to: [0, 8], outer: true}
+      - {from: [0, 8], to: [0, 0], outer: true}
+      - {from: [6, 0.1], to: [6, 7.9]}
+    rooms:
+      - {key: hall, name: Hall, rects: [[0, 0, 12, 8]]}
+  - id: upper
+    z: 2.8
+    height: 2.4
+    ceiling: {knee: 0.9}
+    walls: *walls
+    rooms:
+      - {key: loft, name: Loft, rects: [[0, 0, 12, 8]]}
+  - id: roof
+    kind: roof
+    roofs:
+      - name: Main
+        rect: [0, 0, 12, 8]
+        type: gable
+        ridge: x
+        pitch: 42
+        overhang: 0.4
+        chimney: {at: [8.6, 2.6], size: [0.8, 0.6]}
+        dormers:
+          - {type: gable, side: s, at: 6, width: 2, setback: 0.6}
+          - {type: shed, side: n, at: 6, width: 3, setback: 0.5, pitch: 12}
+        solar:
+          - {side: s, at: 2.6, up: 1, rows: 2, columns: 3}
+          - {side: s, at: 10.6, up: 0.6, rows: 2, columns: 1}
+          - {side: n, at: 2.4, up: 0.8, rows: 2, columns: 2}
+          - {side: n, at: 10, up: 0.8, rows: 2, columns: 2, peak_w: 440}

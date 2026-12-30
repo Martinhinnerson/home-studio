@@ -19,6 +19,7 @@ import { buildThingKept, type ThingContext } from './geom/furniture.ts';
 import { HAS_FLUE } from './geom/heating.ts';
 import type { BuildKeep } from './geom/keep.ts';
 import { buildFloorKept, buildLampKept, buildRoofsKept } from './geom/kept-parts.ts';
+import { lampInModel } from './geom/model-lights.ts';
 import { buildElectrical } from './geom/electrical.ts';
 import { buildId, floorRoots, makeBuilding, makeTwin } from './export/twin.ts';
 import { writeGlb } from './export/glb.ts';
@@ -157,7 +158,7 @@ async function buildNow(house: House, opts: BuildOptions, ghosts?: ReadonlyMap<s
       if (r.exterior) fb.exterior.push(...r.exterior);
     }
     for (const lp of fs.lamps) {
-      const r = buildLampKept(lp, ctx, opts.keep);
+      const r = buildLampKept(lampInModel(fs, lp), ctx, opts.keep);   // a lamp drawn as a model shines from its shade (#947)
       fb.objects.push(...r.nodes);
       if (r.exterior) fb.exterior.push(...r.exterior);
       fb.twin.lamps.push(...r.twinLamps);

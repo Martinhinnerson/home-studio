@@ -4,6 +4,7 @@
 // forgets it, and nothing here stores, queues or retries a command. The server has the last word.
 
 import type { Action, ActionAdapter, ActionResult, ActionSpec } from '../viewer/contract.ts';
+import { actionOf } from '../ha/light-control.ts';
 import { t } from './i18n.ts';
 
 export interface HaActionsOptions { base?: string; fetch?: typeof fetch; waitMs?: number }
@@ -77,9 +78,7 @@ export function createHaActions(o: HaActionsOptions = {}): HaActions {
     onChange(cb) { listeners.add(cb); return () => { listeners.delete(cb); }; },
     async perform(a: Action): Promise<ActionResult> {
       if (!grant) return 'denied';
-      const g = a?.data?.entity_id;
-      const action: Record<string, unknown> = { kind: `${a.domain}.${a.service}`, entity_id: g };
-      if (a.data.brightness !== undefined) action.brightness = a.data.brightness;
+      const action = actionOf(a);
       const id = globalThis.crypto.randomUUID();
       try {
         const res = await post('perform', { grant, action, id }, o.waitMs ?? TIMEOUT_GRACE_MS);

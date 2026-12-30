@@ -22,7 +22,7 @@
 import type { Floor, House, P2, SiteFeature } from './spec.ts';
 import type { ContextBuilding } from './geo.ts';
 import { sunPosition, sunVector } from './solar.ts';
-import { compass, inPoly, roomAt, shadowTest, wallFrame as facadeFrame } from './sun-study.ts';
+import { compass, inPoly, prismHits, roomAt, shadowTest, terrainHits, wallFrame as facadeFrame } from './sun-study.ts';
 import { dirToSite, toSite } from './frame.ts';
 import { gridAt, terrainOf, type TerrainGrid } from '../geom/terrain-mesh.ts';
 import { wallFrame as axisFrame } from '../geom/openings.ts';
@@ -98,37 +98,6 @@ export function unrle(code: string): string {
   let out = '';
   for (const m of code.matchAll(/(\d*)(\D)/g)) out += m[2].repeat(m[1] ? Number(m[1]) : 1);
   return out;
-}
-
-/** The ray from `o` along `d` against a neighbour: a prism of its footprint from the ground (`base`) to `base + h`. */
-function prismHits(o: V3, d: V3, b: ContextBuilding, base: number): boolean {
-  const top = base + b.h;
-  if (o[2] >= top && d[2] >= 0) return false;
-  const p = b.p;
-  for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
-    const ax = p[j][0], ay = p[j][1], ex = p[i][0] - ax, ey = p[i][1] - ay;
-    const den = d[0] * ey - d[1] * ex;
-    if (Math.abs(den) < 1e-12) continue;
-    const qx = ax - o[0], qy = ay - o[1];
-    const t = (qx * ey - qy * ex) / den, s = (qx * d[1] - qy * d[0]) / den;
-    if (t <= 0.01 || s < 0 || s > 1) continue;
-    const z = o[2] + d[2] * t;
-    if (z <= top && z >= base) return true;
-  }
-  return false;
-}
-
-/** Does the ray dip under the ground before it leaves the terrain's grid? */
-function terrainHits(o: V3, d: V3, g: TerrainGrid): boolean {
-  const flat = Math.hypot(d[0], d[1]);
-  if (flat < 1e-6) return false;
-  const x1 = g.x0 + (g.nx - 1) * g.step, y1 = g.y0 + (g.ny - 1) * g.step;
-  const dt = g.step / flat;
-  for (let t = Math.max(dt, 0.3); ; t += dt) {
-    const x = o[0] + d[0] * t, y = o[1] + d[1] * t;
-    if (x < g.x0 || x > x1 || y < g.y0 || y > y1) return false;
-    if (o[2] + d[2] * t < gridAt(g, x, y) - 0.05) return true;
-  }
 }
 
 function polyCentroid(p: P2[]): P2 {

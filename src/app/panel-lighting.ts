@@ -4,6 +4,7 @@ import { numberField } from './controls.ts';
 import { BUILTIN_PROFILES, STRIP_DIRS } from '../geom/photometry.ts';
 import { lightingView } from './lighting-overlay.ts';
 import type { Editor } from './editor.ts';
+import { segmentsOf } from '../core/strip-segments.ts';
 import { t } from './i18n.ts';
 
 const DIR_WORDS: Record<string, string> = { down: t('Down'), up: t('Up (cove)'), out: t('Out to one side') };
@@ -53,6 +54,19 @@ export function lampLightSection(ed: Editor, v: any, update: (fields: Record<str
   if (strip) {
     select('lamp-dir', t('Shines'), STRIP_DIRS.map((d) => [d, DIR_WORDS[d]!]), v.dir ?? 'down', (dir) => update({ dir: dir === 'down' ? null : dir, ...(dir === 'out' ? {} : { out: null }) }));
     if (v.dir === 'out') select('lamp-out', t('Faces'), [['n', t('North')], ['e', t('East')], ['s', t('South')], ['w', t('West')]], v.out ?? 's', (out) => update({ out }));
+    // the lights of its parts (#966), in order; the shares written in the file stay while their number does
+    const now = segmentsOf(v.segments), own = Array.isArray(v.segments) && typeof v.segments[0] === 'object';
+    const input = document.createElement('input');
+    input.id = 'lamp-segments';
+    input.type = 'text'; input.spellcheck = false;
+    input.placeholder = 'light.strip_segment_1, light.strip_segment_2';
+    input.title = t('For a strip in segments (WLED, Hue gradient): the light of each part, from its first point, with commas between. The strip\'s own light above turns all of them off.');
+    input.value = now.map((s) => s.entity).join(', ');
+    input.onchange = () => {
+      const ids = input.value.split(/[\s,;]+/).filter(Boolean);
+      update({ segments: !ids.length ? null : own && ids.length === now.length ? now.map((s, i) => ({ entity: ids[i]!, from: s.from, to: s.to })) : ids, drop_refs: true });
+    };
+    row(t('Lights of its parts'), input.id, [input]);
   } else {
     number('beam', t('Beam angle'), '°', v.kind === 'spots' && v.profile === undefined ? '60' : t('all round'), 1, 180);
     const table = Array.isArray(v.profile);

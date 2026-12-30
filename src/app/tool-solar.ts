@@ -2,7 +2,7 @@
 // would lie, a click puts it there, Enter puts one where there is most sun, Escape stops. And the group's fields in
 // Properties. The commands are solar.add, solar.set and solar.remove.
 import { areaText, pairText } from '../core/display-units.ts';
-import { SOLAR_PANEL, solarSize, solarSum } from '../core/solar-panels.ts';
+import { PEAK_W, SOLAR_PANEL, solarSize, solarSum } from '../core/solar-panels.ts';
 import { roofIndexOfSrc, roofRef } from '../core/roof-level.ts';
 import type { House, Roof } from '../core/spec.ts';
 import type { EditCommand } from './commands.ts';
@@ -112,6 +112,8 @@ export function solarSection(ed: Editor, h: House, i: number, k: number, ui: Sol
   };
   const entity = el('input', { type: 'text', 'aria-label': t('Entity'), placeholder: 'sensor.…', value: p.entity ?? '' }) as HTMLInputElement;
   entity.onchange = () => set({ entity: entity.value.trim() || null });
+  const watts = el('input', { type: 'number', min: String(PEAK_W[0]), max: String(PEAK_W[1]), step: '5', 'data-solar': 'peak', 'aria-label': t('Watts a panel'), placeholder: t('from its size'), value: p.peak_w ? String(p.peak_w) : '' }) as HTMLInputElement;
+  watts.onchange = () => set({ peak_w: watts.value.trim() ? Number(watts.value) : null });
   return [el('div', { class: 'sec' }, el('h4', {}, t('Solar panels · {name}', { name: roof.name })),
     count(t('Rows'), 'rows'),
     count(t('Columns'), 'columns'),
@@ -123,6 +125,7 @@ export function solarSection(ed: Editor, h: House, i: number, k: number, ui: Sol
     ui.metres(t('Up the slope'), p.up, (v) => v !== null && set({ up: v })),
     ui.metres(t('Panel width'), short, (v) => set({ panel: v === null ? null : [v, long] })),
     ui.metres(t('Panel length'), long, (v) => set({ panel: v === null ? null : [short, v] })),
+    ui.row(t('Watts a panel'), watts),
     ui.entity(ui.row(t('Entity'), entity)))];
 }
 

@@ -1,0 +1,20 @@
+# A made-up house for camera pictures (test/browser/cameras.ts, #969): a doorbell at the front door that says what it
+# sees, a camera indoors with one sensor, one in the garden, and a camera that has no entity.
+house: Camera test
+site:
+  outdoor:
+    - {id: garden-cam, type: box, kind: camera, name: Garden camera, entity: camera.garden, at: [9, 6], z: 2, size: [0.14, 0.14, 0.14], facing: 45, detect: binary_sensor.garden_motion}
+floors:
+  - id: ground
+    z: 0
+    walls:
+      - {from: [0, 0], to: [8, 0], openings: [{type: door, offset: 3.5, width: 0.9, door: {name: Front door}}]}
+      - {from: [8, 0], to: [8, 5]}
+      - {from: [8, 5], to: [0, 5]}
+      - {from: [0, 5], to: [0, 0]}
+    rooms:
+      - {key: living, name: Living room, rects: [[0, 0, 8, 5]], floor: wood_floor}
+    devices:
+      - {id: doorbell, type: box, kind: camera, name: Doorbell, entity: camera.front, at: [5, -0.2], z: 1.3, size: [0.12, 0.08, 0.2], facing: 270, fov: 110, range: 5, detect: {binary_sensor.front_person: person, binary_sensor.front_motion: ""}}
+      - {id: indoor-cam, type: box, kind: camera, name: Living room camera, entity: camera.living, at: [0.4, 0.4], z: 2, size: [0.14, 0.14, 0.14], detect: binary_sensor.living_motion}
+      - {id: dummy-cam, type: box, kind: camera, name: Dummy, at: [7.6, 0.4], z: 2, size: [0.14, 0.14, 0.14]}

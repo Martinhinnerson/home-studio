@@ -15,6 +15,7 @@ import { t, tn } from './i18n.ts';
 import { polyline } from './overlay.ts';
 import { StudyView } from './study-view.ts';
 import { h } from './panel.ts';
+import { startAlignRobot } from './align-robot-open.ts';
 import { byRef } from './selection-actions.ts';
 import { bringBack } from './part-states-ui.ts';
 import { refOf } from './selection-set.ts';
@@ -137,6 +138,7 @@ function checkResults(ed: Editor): HTMLElement {
       const off = h('button', { type: 'button', class: 'check-off', title: t('Leave this out from now on'), 'aria-label': t('Leave this out from now on') }, '×') as HTMLButtonElement;
       off.onclick = () => leaveOut(ed, x.v.key, true);
       part.append(h('div', { class: 'check-row' }, b, off));
+      if (x.v.about.kind === 'house' && x.v.about.check.code === 'robot-place' && x.v.about.check.why === 'map') part.append(button(t('Line up the robot\'s map…'), 'align-robot', () => startAlignRobot(ed, x.v.ref)));   // #953
     }
     if (rows.length > MOST && !more.has(rule)) part.append(button(t('Show {n} more', { n: rows.length - MOST }), 'check-more', () => { more.add(rule); changed(); }));
     sec.append(part);

@@ -6,15 +6,19 @@
 //   POST /api/ha/refresh              re-reads and answers as /entities
 //   POST /api/ha/test     {url, token?} tries a connection without saving (no token: the saved one)
 //   GET  /api/ha/live?house=<id>&entities=a.b,c.d,weather.*   Server-Sent Events: status, snapshot, state (src/ha/live.ts)
+//                                     &reads=<service>@<entity>,...  also asks the listed services that only answer, seldom
+//                                     (src/ha/response-poll.ts, #951): event `data` {key, at, response | error}
 //   GET  /api/ha/control?house=<id>   control status: instance, enabled?, the allowed actions (grant in x-control-grant)
 //   POST /api/ha/control/enable {house, confirm: "<instance url>"}   starts a session, answers {grant, ...}
 //   POST /api/ha/control/disable {grant}                             ends it
-//   POST /api/ha/control/perform {grant, action: {kind, entity_id, brightness?}, id}   {outcome: done|denied|timeout}
+//   POST /api/ha/control/perform {grant, action: {kind, entity_id, ...data}, id}   {outcome: done|denied|timeout}
+//   GET  /api/ha/scenes?house=<id>   {scenes}: the scenes in the areas of the house's rooms (src/ha/scenes.ts, #965)
 //   GET  /api/ha/snapshot[?refresh=1] the versioned full snapshot with its capability report (src/ha/snapshot.ts, task #278)
 //   GET  /api/ha/capabilities         what this instance and token can read, and why not
-//   GET  /api/ha/history?entities=a.b,c.d&start=&end=          on-demand state history (bounded)
+//   GET  /api/ha/history?entities=a.b,c.d&start=&end=          on-demand state history (bounded); &places=1: with a tracker's latitude and longitude (#950)
 //   GET  /api/ha/statistics?ids=a.b&start=&end=&period=hour    on-demand long-term statistics (bounded)
 //   GET  /api/ha/why?house=&entity=a.b&at=   why an entity's last few changes came about (src/ha/why.ts, #284): reads only, nothing kept
+//   GET  /api/ha/camera?house=&entity=camera.a   one still of a camera the house binds (#969, ha-camera-api.ts); nothing kept
 //   GET  /api/ha/wishes?house=        the to-do lists and the open items of the one chosen for this house (#396): get_states
 //                                     and todo.get_items of that list, nothing else. POST {house, list} remembers the choice.
 //   GET  /api/ha/links?house=         {snapshot, known}: the snapshot and who the house's linked entities were when last seen (src/ha/house-links.ts, #289)
@@ -22,16 +26,19 @@
 // Same-origin requests from localhost only. Read only towards Home Assistant (see src/ha/client.ts), except the
 // registered light commands of the control session (src/ha/control.ts, docs/ha-connection.md).
 
+import { houseScenes, type RoomScene } from '../ha/scenes.ts';
 import { configDir, HaConfigError, loadConfig, saveConfig, normalizeUrl, type HaConfig, type HaConfigOptions } from '../ha/config.ts';
 import { HaConnection, HaError } from '../ha/client.ts';
 import type { HaSnapshot } from '../ha/match.ts';
 import { actionKinds, controllableEntities, createControl, specsFor } from '../ha/control.ts';
 import { createLiveHub, parseScope, type LiveEvent, type LiveOptions } from '../ha/live.ts';
 import { isEntityId, usedEntities } from '../ha/match.ts';
+import { createResponsePoller, parseReads } from '../ha/response-poll.ts';
 import {
-  MAX_HISTORY_DAYS, MAX_HISTORY_ENTITIES, MAX_STATISTICS_DAYS, SnapshotError, createSnapshotSource, parseRange, readHistory, readStatistics,
+  MAX_HISTORY_DAYS, MAX_HISTORY_ENTITIES, MAX_STATISTICS_DAYS, SnapshotError, createSnapshotSource, parseRange, readHistory, readPlaces, readStatistics,
   type SnapshotSourceOptions,
 } from '../ha/snapshot-source.ts';
+import { cameraRoute, withoutCameraAddress } from './ha-camera-api.ts';
 import { readWhy } from '../ha/why.ts';
 import { remember, type Known } from '../ha/house-links.ts';
 import { readKnown, writeKnown } from '../io/known-entities.ts';
@@ -80,6 +87,8 @@ export interface HaApiOptions extends HaConfigOptions {
   houseRaw?: (house: string) => unknown | null;
   /** The folder of a served house, which names what is remembered about its links. */
   houseDir?: (house: string) => string | undefined;
+  /** The clock of the reads from services that answer (tests set it). */
+  reads?: { now?: () => number };
   /** Control session: idle expiry and the wait for HA's answer (tests shorten them). */
   control?: { idleMs?: number; timeoutMs?: number; now?: () => number };
   /** The full snapshot source's timings (tests shorten them). */
@@ -104,7 +113,14 @@ export function createHaApi(opts: HaApiOptions = {}) {
   let snapshot: HaSnapshot | null = null, lastError: { error: string; code: string } | null = null;
   let inflight: Promise<HaSnapshot> | null = null;
 
-  const hub = createLiveHub({ config: () => loadConfig(opts), timeoutMs: opts.timeoutMs, ...opts.live });
+  const hub = createLiveHub({ config: () => loadConfig(opts), timeoutMs: opts.timeoutMs, ...opts.live, onChange: (id) => reads.poke(id) });
+  /** The open house as it is now, or null (also when it cannot be read). */
+  const houseNow = (house: string): unknown | null => { try { return opts.houseRaw?.(house) ?? null; } catch { return null; } };
+  const liveHere = (house: string) => hub.liveFor(house) && hub.instance === loadConfig(opts)?.url;
+  const reads = createResponsePoller({
+    house: houseNow, live: liveHere, state: (id) => hub.stateOf(id), entry: (id) => hub.registryEntry(id),
+    send: (domain, service, data) => hub.readService(domain, service, data), ...opts.reads,
+  });
   const source = createSnapshotSource({ config: () => loadConfig(opts), timeoutMs: opts.timeoutMs, ...opts.snapshot });
 
   /** GET /api/ha/snapshot, /capabilities, /history, /statistics: reads only, never a service call. */
@@ -130,7 +146,7 @@ export function createHaApi(opts: HaApiOptions = {}) {
       const cap = source.capabilities()[rest as 'history' | 'statistics'];
       if (cap.status !== 'available') return fail(501, `${rest} is not available: ${cap.reason}`, cap.status);
       const c = await source.socket();
-      const data = rest === 'history' ? await readHistory(c, ids, range.start, range.end, opts.timeoutMs)
+      const data = rest === 'history' ? await (q.get('places') === '1' ? readPlaces : readHistory)(c, ids, range.start, range.end, opts.timeoutMs)
         : await readStatistics(c, ids, range.start, range.end, period, opts.timeoutMs);
       return json({ ...range, ...(rest === 'statistics' ? { period } : {}), [rest]: data });
     } catch (e) {
@@ -180,6 +196,8 @@ export function createHaApi(opts: HaApiOptions = {}) {
     try { scope = parseScope(url.searchParams.get('entities')); } catch (e) { return fail(400, (e as Error).message, 'invalid'); }
     if (hub.clients >= MAX_LIVE_PAGES) return fail(429, 'too many open live streams', 'busy');
     const house = (url.searchParams.get('house') ?? '').slice(0, 80);
+    let asked: ReturnType<typeof parseReads> = [];
+    if (url.searchParams.get('reads')) try { asked = parseReads(url.searchParams.get('reads'), houseNow(house)); } catch (e) { return fail(400, (e as Error).message, 'invalid'); }
     server?.timeout(req, 0);                                // an idle-looking stream must not be cut by the server
     const enc = new TextEncoder();
     let remove: (() => void) | null = null, beat: ReturnType<typeof setInterval> | null = null;
@@ -188,8 +206,10 @@ export function createHaApi(opts: HaApiOptions = {}) {
       start(ctl) {
         const write = (text: string) => { try { ctl.enqueue(enc.encode(text)); } catch { end(); } };
         write('retry: 3000\n\n');
-        const send = (e: LiveEvent) => write(`event: ${e.event}\ndata: ${JSON.stringify(e.data)}\n\n`);
-        remove = hub.add(scope, house, send);
+        const send = (ev: LiveEvent) => { const e = withoutCameraAddress(ev); write(`event: ${e.event}\ndata: ${JSON.stringify(e.data)}\n\n`); };
+        const leave = hub.add(scope, house, send);
+        const stop = asked.length ? reads.add(house, asked, (r) => send({ event: 'data', data: r.error ? { ...r, error: safe(r.error, loadConfig(opts)?.token) } : r })) : null;
+        remove = () => { stop?.(); leave(); };
         beat = setInterval(() => write(': keep-alive\n\n'), 15_000);
         req.signal.addEventListener('abort', () => { end(); try { ctl.close(); } catch { /* closed */ } });
       },
@@ -201,12 +221,23 @@ export function createHaApi(opts: HaApiOptions = {}) {
   const control = createControl({
     houseEntities: (house) => { let raw: unknown; try { raw = opts.houseRaw?.(house) ?? null; } catch { return null; } return raw ? controllableEntities(raw) : null; },
     // the socket must be the one to the address the person confirmed, not one still open to an earlier one
-    live: (house) => hub.liveFor(house) && hub.instance === loadConfig(opts)?.url,
+    live: liveHere,
     instance: () => { try { return loadConfig(opts)?.url ?? null; } catch { return null; } },
     deviceClass: (entity) => hub.deviceClass(entity),
+    lamp: (entity) => hub.lamp(entity),
+    scenes: async (house) => (await scenesOf(house)).map((s) => s.entity),
     send: (domain, service, data, ms) => hub.callService(domain, service, data, ms),
     ...opts.control,
   });
+
+  /** The scenes in the areas of a house's rooms, from registries that are up to date (#965). */
+  async function scenesOf(house: string): Promise<RoomScene[]> {
+    const raw = opts.houseRaw?.(house);
+    if (!raw) return [];
+    const s = await source.get();
+    if (s.stale) throw new SnapshotError('Home Assistant is not connected', 'connect');
+    return houseScenes(raw, s.entities);
+  }
 
   /** GET /api/ha/control and the three POSTs. */
   async function controlRoute(req: Request, url: URL, sub: string): Promise<Response> {
@@ -366,6 +397,11 @@ export function createHaApi(opts: HaApiOptions = {}) {
       if (rest === 'live' && req.method === 'GET') return live(req, url, server);
       if (['snapshot', 'links', 'capabilities', 'history', 'statistics'].includes(rest) && req.method === 'GET') return await snapshotRoute(rest, url);
       if (rest === 'why' && req.method === 'GET') return await whyRoute(url);
+      if (rest === 'scenes' && req.method === 'GET') {
+        try { return json({ scenes: await scenesOf((url.searchParams.get('house') ?? '').slice(0, 80)) }); }
+        catch { return fail(502, 'the scenes could not be read from Home Assistant'); }
+      }
+      if (rest === 'camera') return await cameraRoute(req, url, { houseRaw: opts.houseRaw, config: () => loadConfig(opts), notConfigured: NOT_CONFIGURED, timeoutMs: opts.timeoutMs });
       if (rest === 'entities' && req.method === 'GET') return json(await read(url.searchParams.get('refresh') === '1'));
       if (rest === 'refresh' && req.method === 'POST') return json(await read(true));
       if (rest === 'test' && req.method === 'POST') {
@@ -384,6 +420,7 @@ export function createHaApi(opts: HaApiOptions = {}) {
         const b = await readJson(req);
         saveConfig({ url: b.url, token: b.token }, opts);
         drop();
+        reads.reset();
         hub.reset();
         source.reset();
         lastError = null;
@@ -397,5 +434,5 @@ export function createHaApi(opts: HaApiOptions = {}) {
     }
   }
 
-  return { handle, status, close: () => { hub.close(); source.close(); drop(); }, hub, source };
+  return { handle, status, close: () => { reads.close(); hub.close(); source.close(); drop(); }, hub, source };
 }

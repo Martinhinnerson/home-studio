@@ -12,6 +12,7 @@
 // spot (a garden spike spotlight at `at`: `h` its height, 0.22; `aim` the way it shines, default up).
 // `entity_down` (wall, lantern): a second light in the same fitting, the lower half's: `entity` is then the
 // upper half's (up and down lights). `sag` (string) is how far it hangs between points (0.18 m).
+// `segments` (strip): parts of it that are lights of their own (#966, strip-parts.ts).
 // `mesh: false`: only the light (the fixture is part of an imported model), at `points` [x, y(, z)].
 
 import { Mesh, type V3 } from './mesh.ts';
@@ -19,6 +20,7 @@ import type { SceneNode } from './scene.ts';
 import type { Item } from '../core/spec.ts';
 import type { ThingContext } from './furniture.ts';
 import { kelvinToRgb } from './photometry.ts';
+import { cutLine, stripLamps, stripParts, type StripPart } from './strip-parts.ts';
 
 export const WARM: V3 = [1.0, 0.78, 0.52];
 const OUT: Record<string, [number, number]> = { n: [0, 1], s: [0, -1], e: [1, 0], w: [-1, 0] };
@@ -79,6 +81,7 @@ export function buildLamp(spec: Item, ctx: ThingContext): { nodes: SceneNode[]; 
   const e2 = String(spec.entity_down ?? '');       // the lower light of a two-light fitting
   let split = 0;                                   // its distance from the upper one's
   const g2 = e2 ? M.glow(e2) : g;
+  let parts: StripPart[] = [], middle: (share: number) => number[] = () => [];   // a strip's segments
   if (kind === 'spots') {
     for (const [x, y] of (spec.points ?? []) as number[][]) {
       b.cyl(x, y, 0.065, ceil - 0.07, ceil, g, 32);
@@ -91,16 +94,20 @@ export function buildLamp(spec: Item, ctx: ThingContext): { nodes: SceneNode[]; 
     const pts = ((spec.points ?? []) as number[][]).map((p) => [Number(p[0]), Number(p[1])]);
     if (pts.length < 2) throw new Error(`lamp ${e}: a strip needs at least 2 points`);
     let total = 0;
-    for (let k = 0; k + 1 < pts.length; k++) {
-      const [xa, ya] = pts[k], [xb, yb] = pts[k + 1];
+    parts = stripParts(spec.segments);
+    middle = (share) => [...cutLine(pts, share, 1)[0]!, z0 + (spec.dir === 'up' ? 0.08 : -0.08)];
+    const bar = (line: number[][], glow: typeof g) => { for (let k = 0; k + 1 < line.length; k++) {
+      const [xa, ya] = line[k], [xb, yb] = line[k + 1];
       const L = Math.hypot(xb - xa, yb - ya);
       if (L < 1e-6) continue;
       total += L;
       const ux = -(yb - ya) / L * w / 2, uy = (xb - xa) / L * w / 2;
       const vs: V3[] = [];
       for (const dz of [0, 0.01]) for (const [qx, qy, sx] of [[xa, ya, -1], [xb, yb, -1], [xb, yb, 1], [xa, ya, 1]]) vs.push([qx + sx * ux, qy + sx * uy, z0 + dz]);
-      b.poly(vs, [[3, 2, 1, 0], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]], g);
-    }
+      b.poly(vs, [[3, 2, 1, 0], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]], glow);
+    } };
+    if (parts.length) for (const p of parts) bar(cutLine(pts, p.from, p.to), p.entity ? M.glow(p.entity) : g);
+    else bar(pts, g);
     const n = Math.min(8, Math.max(1, Math.round(total / 0.8)));   // preview: n point lights evenly along the run
     for (let i = 0; i < n; i++) {
       let d = ((i + 0.5) / n) * total;
@@ -297,6 +304,7 @@ export function buildLamp(spec: Item, ctx: ThingContext): { nodes: SceneNode[]; 
     const shift = (dz: number) => (twin.points as number[][]).map(([px, py, pz]) => [px, py, r3(pz + dz)]);
     twinLamps = [...(e ? [{ ...twin, points: shift(split) }] : []), { ...twin, entity: e2, points: shift(-split) }];
   }
+  if (parts.length) twinLamps = stripLamps(twin, parts, (s) => { const [px, py, pz] = middle(s); return [r3(px), r3(py), r3(pz + Z)]; });
   return exterior ? { nodes: [], exterior: [node], twinLamps } : { nodes: [node], twinLamps };
 }
 

@@ -271,5 +271,5 @@ describe('CLI', () => {
     writeFileSync(file, text);
     expect(run('run', file, 'kitchen-run', '--wall', 'west', '--length', '5').status).toBe(6);
     rmSync(dir, { recursive: true, force: true });
-  }, 30000);
+  }, 120_000);   // a limit for a loaded machine, not for the work (#760, #943)
 });

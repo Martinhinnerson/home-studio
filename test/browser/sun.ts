@@ -66,6 +66,9 @@ try {
   const house = loadHouse(HOUSE).house;
   const expected = (day: string) => studyDay(house, day, { latitude: 59.3, longitude: 18.1, north: 0, tz: ZONE });
 
+  // the list is of the floor on show, which at first is the lowest (#982)
+  assert.ok((await rows()).every((r) => !r[0]!.startsWith('upper')), 'only the floor on show');
+  await page.locator('.render-floors [data-floor=all]').click();
   // --- a date: its sunrise and sunset, and every window's hours
   for (const day of ['2026-06-21', '2026-12-21']) {
     await date.fill(day);

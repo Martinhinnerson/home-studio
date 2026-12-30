@@ -175,7 +175,7 @@ describe('Claude Code, against a stand-in', () => {
     expect(a.cwd).toStartWith(realpathSync(base));
     expect(b.stdin).toStartWith('That answer cannot be used');
     expect(folders()).toEqual([]);
-  }, 20_000);
+  }, 120_000);   // a limit for a loaded machine, not for the work (#760, #943)
   test('a tool offered ends the question; errors; Stop kills the process', async () => {
     process.env.FAKE_CLAUDE_LOG = log;
     expect((await claude().run({ text: 'offers-a-tool' })).at(-1)).toMatchObject({ type: 'error', message: expect.stringContaining('offered a tool') });
@@ -189,7 +189,7 @@ describe('Claude Code, against a stand-in', () => {
     stop.abort();
     expect((await run).at(-1)).toEqual({ type: 'error', code: 'provider_failed', message: 'stopped' });
     expect(alive(pid)).toBe(false);
-  }, 20_000);
+  }, 120_000);   // a limit for a loaded machine, not for the work (#760, #943)
 });
 
 describe('POST /api/agent/task', () => {
@@ -230,5 +230,5 @@ describe('POST /api/agent/task', () => {
     await Promise.allSettled(running.map((r) => r.text()));
     for (let i = 0; i < 100; i++) { if ((await post()).status === 200) return; await Bun.sleep(50); }
     throw new Error('still busy after Stop');
-  }, 10_000);
+  }, 120_000);   // a limit for a loaded machine, not for the work (#760, #943)
 });

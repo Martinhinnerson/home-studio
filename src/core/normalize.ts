@@ -5,6 +5,7 @@
 
 import { addChimneys } from './chimneys.ts';
 import { solarPanels } from './solar-panels.ts';
+import { energySettingsOf } from './energy-model.ts';
 import { placeCornerBoards } from './corner-boards.ts';
 import { cutVolumes } from '../geom/block-solid.ts';
 import { lenRaw, lenText } from './display-units.ts';
@@ -15,6 +16,7 @@ import { cropProblem, sourceProblem, underlayPathProblem, UNDERLAY_OPACITY, type
 import { dimsSettings } from './dims-settings.ts';
 import { resolveLinked } from './linked-dims.ts';
 import { lightingProblem } from '../geom/photometry.ts';
+import { segmentsProblem } from './strip-segments.ts';
 import { addWells, outlineRects } from '../geom/stairwell.ts';
 import { soilWarnings } from '../geom/settle.ts';
 import { arcOf, arcPoint, arcPolyline, edgeAlongArc, wallEnds } from '../geom/arc.ts';
@@ -55,6 +57,7 @@ import { parseRules } from './rules.ts';
 import { PartError, partsOf, resolveParts } from './house-parts.ts';
 import { buildupOf, buildupWarnings, zonesOf } from './buildup.ts';
 import { heatSettingsOf, thermalOf } from './heat-spec.ts';
+import { trackProblem } from './robot-track.ts';
 import { deviceRadioProblem, radioMaterialOf, radioSettingsOf } from './radio-spec.ts';
 import { continueRoofs } from './lean-to.ts';
 import { freeLevelId, isRoofLevel, ROOF_LEVEL_KEYS } from './roof-level.ts';
@@ -1157,8 +1160,9 @@ function items(list: unknown, sec: string, lst: string, ids: Map<string, string>
       if (!Array.isArray(d) || !d.every((k) => Number.isInteger(k) && k >= 1)) throw new HouseError(`${where}[${i}]: sensor_doors is a list of door numbers counted from the left, 1 or more (e.g. [2, 3])`);
     }
     if (e.source !== undefined && e.source !== null && (typeof e.source !== 'string' || !e.source.trim())) throw new HouseError(`${where}[${i}]: source is a word for where it came from, such as chm or osm`);   // #726
-    if (lst === 'lamps') { const lp = lightingProblem(e); if (lp) throw new HouseError(`${where}[${i}]: ${lp}`); }
+    if (lst === 'lamps') { const lp = lightingProblem(e) ?? segmentsProblem(e.segments); if (lp) throw new HouseError(`${where}[${i}]: ${lp}`); }
     if (e.radio !== undefined) { const rp = deviceRadioProblem(e.radio); if (rp) throw new HouseError(`${where}[${i}]: ${rp}`); }   // #589
+    if (e.track !== undefined && lst !== 'lamps') { const tp = trackProblem(e.track, e.kind ?? null); if (tp) throw new HouseError(`${where}[${i}]: ${tp}`); }   // #948
     if (type === 'kitchen' || type === 'island' || type === 'kitchen_unit') {     // a kitchen run's own keys, its component's included (#222), or one cabinet's (#937)
       const kp = type === 'kitchen_unit' ? kitchenUnitProblem(e) : kitchenProblem(e);
       if (kp) throw new HouseError(`${where}[${i}]: ${kp}${typeof e.component === 'string' ? ` (with component '${e.component}')` : ''}`);
@@ -1918,6 +1922,7 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
     ...(Object.keys(rules).length ? { rules } : {}),
     ...(parts.length ? { parts } : {}),
     grid: house.grid ?? null,
+    ...(has(house, 'energy') && house.energy !== null ? { energy: energySettingsOf(house.energy, heatFail) } : {}),   // (#959)
     ...(Array.isArray(house.circuits) && house.circuits.length ? { circuits: circuitsOf(house.circuits) } : {}),
     car: house.car ?? null,
     extra: house.extra ?? house.twin ?? null,

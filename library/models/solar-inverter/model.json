@@ -1,0 +1,52 @@
+{
+  "id": "solar-inverter",
+  "name": "Solar inverter",
+  "category": "Tech",
+  "size": [
+    0.45,
+    0.18,
+    0.55
+  ],
+  "facing": "n",
+  "roles": {
+    "frame": "frame",
+    "dark": "dark",
+    "Gauge": "gauge"
+  },
+  "default_materials": {
+    "frame": "#c9ccd1",
+    "dark": "#2b2e33",
+    "gauge": "#3ddc84"
+  },
+  "materials": {
+    "frame": {
+      "color": "#c9ccd1",
+      "rough": 0.7,
+      "role": "frame"
+    },
+    "dark": {
+      "color": "#2b2e33",
+      "rough": 0.7,
+      "role": "dark"
+    },
+    "Gauge": {
+      "color": "#3ddc84",
+      "rough": 0.7,
+      "role": "gauge"
+    }
+  },
+  "copy_of": "",
+  "measured": false,
+  "source": "drawn for home-studio from usual sizes; no particular product",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {},
+  "words": "inverter solar panels pv energy växelriktare solceller solel",
+  "type": "box",
+  "z": 1.1,
+  "plan": "inverter",
+  "main": "frame",
+  "keep_materials": true
+}

@@ -46,6 +46,7 @@ export const RULES = [
   { id: 'building-limits', group: 'plot', level: 'error', what: 'the limits on what may be built are met' },
   { id: 'path-slope', group: 'plot', level: 'warning', what: 'no path or driveway is steeper than the most set on it' },
   { id: 'far-off', group: 'plot', level: 'warning', what: 'nothing lies far off the plot or the house' },
+  { id: 'robot-place', group: 'plot', level: 'warning', what: 'a followed robot can be shown: with GPS the house has a place on the map (site.geo), a vacuum\'s own map is lined up (track.map)' },
 ] as const satisfies readonly RuleDef[];
 export type RuleId = (typeof RULES)[number]['id'];
 const BY_ID = new Map<string, RuleDef>(RULES.map((r) => [r.id, r]));

@@ -30,6 +30,8 @@ export interface SelectionAnchor {
   explicit: boolean;
   durable: string | null;   // a wall's, opening's or room's own id (D5): followed wherever it moves
   lists: { index: number; values: string[] }[];
+  /** `lists` also when it has an id of its own: an edit of a thing gives it its id, and undo takes it away again (#943) */
+  place: { index: number; values: string[] }[];
 }
 
 export function anchor(doc: HouseDocument, s: Selection): SelectionAnchor {
@@ -38,14 +40,24 @@ export function anchor(doc: HouseDocument, s: Selection): SelectionAnchor {
   const own = s.kind === 'wall' || s.kind === 'opening' || s.kind === 'room' || isPointPath(s.path) ? doc.get([...s.path, 'id']) : null;
   const planted = isPlantingPath(s.path) ? doc.get([...s.path, 'id']) : null;
   const durable = typeof own === 'string' && own ? own : typeof planted === 'string' ? planted : null;
-  const lists: SelectionAnchor['lists'] = [];
-  if (!explicit && !durable) s.path.forEach((index, i) => {
+  const place: SelectionAnchor['lists'] = [];
+  if (!explicit) s.path.forEach((index, i) => {
     if (typeof index !== 'number' || (i === 1 && s.path[0] === 'floors')) return;
     const path = s.path.slice(0, i);
     const list = doc.get(path);
-    if (Array.isArray(list)) lists.push({ index, values: list.map(v => JSON.stringify(v)) });
+    if (Array.isArray(list)) place.push({ index, values: list.map(v => JSON.stringify(v)) });
   });
-  return { floor, explicit, durable, lists };
+  return { floor, explicit, durable, lists: durable ? [] : place, place };
+}
+
+/** The thing at the same place in lists of the same length, changed where it stands: not moved to or from another slot. */
+function samePlace(before: SelectionAnchor['lists'], after: SelectionAnchor['lists']): boolean {
+  return before.length === after.length && before.every(({ index, values }, i) => {
+    const next = after[i]!;
+    if (index !== next.index || values.length !== next.values.length) return false;
+    const old = values[index], current = next.values[index];
+    return old === current || (!next.values.includes(old!) && !values.includes(current!));
+  });
 }
 
 function samePosition(before: SelectionAnchor, after: SelectionAnchor): boolean {
@@ -69,6 +81,29 @@ function pointWith(raw: any, id: string): { path: (string | number)[]; src: stri
   return null;
 }
 
+/** Where a wall, an opening or a room without an id is now, when its list became longer or shorter: the one entry that
+ *  reads exactly as it did. Changed itself, or two that read alike: null, so that it is never a neighbour (#943). */
+function sameEntry(doc: HouseDocument, s: Selection, previous: SelectionAnchor): (string | number)[] | null {
+  if (previous.durable || previous.explicit || s.uid || !['wall', 'opening', 'room'].includes(s.kind)) return null;
+  if (previous.floor !== doc.get(['floors', s.path[1]!, 'id'])) return null;
+  const path = [...s.path];
+  let k = 0, moved = false;
+  for (let i = 2; i < path.length; i++) {
+    if (typeof path[i] !== 'number') continue;
+    const list = doc.get(path.slice(0, i)), was = previous.lists[k++];
+    if (!was || !Array.isArray(list)) return null;
+    const value = was.values[was.index]!, now = list.map((v) => JSON.stringify(v)), at = now.indexOf(value);
+    if (now.length === was.values.length) {              // changed where it stands, as a wall whose windows are other; not swapped
+      if (now[was.index] !== value && (at >= 0 || was.values.includes(now[was.index]!))) return null;
+      continue;
+    }
+    if (at < 0 || now.lastIndexOf(value) !== at || was.values.indexOf(value) !== was.values.lastIndexOf(value)) return null;
+    path[i] = at;
+    moved = true;
+  }
+  return moved ? path : null;
+}
+
 /** Points `s` at the same thing in the document as it is now; false when that can't be told. */
 export function follow(doc: HouseDocument, s: Selection, previous: SelectionAnchor): boolean {
   try {
@@ -90,11 +125,24 @@ export function follow(doc: HouseDocument, s: Selection, previous: SelectionAnch
     if (previous.durable) {
       // its own id, wherever it is now; gone or on two entries (ambiguous): no selection, never a neighbour
       const hit = findStable(doc.raw(), previous.durable, s.kind as StableKind);
-      if (!hit) return false;
+      if (!hit) {
+        // the id itself is gone and the thing has none: an undo of the edit that gave it one. Where it stood, in lists
+        // of the same length, it is the same thing; anything else is no selection
+        const now = doc.get(s.path) as any;
+        return !!now && typeof now === 'object' && now.id === undefined && previous.floor === (s.path[0] === 'floors' ? doc.get(['floors', s.path[1], 'id']) : null) && samePlace(previous.place, anchor(doc, s).place);
+      }
       s.path = hit.path;
       const pos = srcOf(doc.raw())(hit);
       if (s.kind === 'opening') { s.wall = pos.replace(/\.openings\[\d+\]$/, ''); s.index = hit.j; s.label = s.label.replace(/ in [^ ]+$/, ` in ${s.wall}`); }
       else s.src = pos;
+    }
+    const entry = sameEntry(doc, s, previous);
+    if (entry) {
+      s.path = entry;
+      const src = `${previous.floor ?? `floor${entry[1]}`}.${String(entry[2])}[${entry[3]}]`;
+      if (s.kind === 'opening') { s.wall = src; s.index = entry[5] as number; s.label = s.label.replace(/ in [^ ]+$/, ` in ${src}`); }
+      else s.src = src;
+      return true;
     }
     if (s.uid) {
       const hit = doc.findItem(s.uid);
@@ -102,7 +150,10 @@ export function follow(doc: HouseDocument, s: Selection, previous: SelectionAnch
       s.path = hit.path;
     }
     const value = doc.get(s.path) as any;
-    if (value === undefined || !samePosition(previous, anchor(doc, s))) return false;
+    const now = value === undefined ? null : anchor(doc, s);
+    // it had no id and has one now: the edit of it gave it one. The same thing if it stands where it stood
+    const named = !!now && !previous.durable && !!now.durable && !previous.explicit && !now.explicit && previous.floor === now.floor && samePlace(previous.lists, now.place);
+    if (!now || !(named || samePosition(previous, now))) return false;
     if (s.kind === 'room') s.label = t('Room {name}', { name: value?.name ?? value?.key ?? '' });
     if (s.kind === 'item') s.label = String(value?.name ?? value?.type ?? value?.entity ?? t('Item'));
     return true;

@@ -85,7 +85,7 @@ export function typeOptions(v: { type?: unknown; unit?: unknown; size?: unknown 
   const u = String(v.unit ?? 'base_door'), base = u.startsWith('base_'), wide = Array.isArray(v.size) && Number(v.size[0]) > 0.601;
   const door = /_(door|glass|hood|larder|fridge|oven)$/.test(u) && u !== 'base_oven';
   const has: Record<string, boolean> = {
-    size: !/corner|worktop|plinth|panel/.test(u), front_style: !/open|worktop|plinth|panel/.test(u), handle: !/open|worktop|plinth|panel/.test(u),
+    size: !/corner|worktop|plinth|panel/.test(u) && typeof (v as { run?: unknown }).run !== 'string' /* in a run: its Kitchen run section (#945) */, front_style: !/open|worktop|plinth|panel/.test(u), handle: !/open|worktop|plinth|panel/.test(u),
     hinge: door && !wide, drawers: u === 'base_drawers', sink: base && u !== 'base_corner' && u !== 'base_oven', hob: base && u !== 'base_corner', worktop: base || u === 'worktop', plinth: base || u.startsWith('tall_'),
   };
   return all!.filter(([key]) => has[key]);

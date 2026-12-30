@@ -39,7 +39,7 @@ A script of your own that writes `house.yaml` directly has no such net: use `edi
 
 ## Project folders (`project`, #398)
 A project folder `Name.hstudio/` holds `project.yaml`, `house.yaml`, `alts/`, `assets/` (models, textures, palettes,
-references, views), `private/` (records, measuring log and photos, links, annotations) and `history/`; any command
+references, views), `private/` (records, measuring log and photos, links, annotations, the radio map) and `history/`; any command
 that takes `<house.yaml>` takes the folder. `hs project new Name.hstudio` makes an empty lot; `hs project info <path>
 [--json]` shows kind, paths, private files and warnings. `hs project migrate v.yaml [--dry-run]` copies a loose house
 and its sidecars into one (references become `assets/...`, alternatives included; `--move` removes the loose files
@@ -295,6 +295,14 @@ Things standing on it (cushions, books) don't follow; move them in the same batc
 `house:<id>`, a kit name, a `.glb`), with `size`, `material` and the type's options if wanted. The id, place, `rot`, `z`, name,
 `entity` and notes stay (`name` gives a new one; give it when the old name only said what the piece was); the old size, colours, options and component go. `warnings` says when it goes into a wall or
 another thing or blocks a door. A confirmed size is refused without `unlock`.
+
+**Put a kitchen together (#939):** build a run of standard cabinets with `kitchen.add {run, unit, w?, index?}`; the first
+one also needs `floor`, `start` (the back corner at the run's left end seen from the front, a start in the wall or up to 0.3 m in front of it goes onto the wall's inner face) and `rot`
+(0: fronts to +y, the run goes to -x). Base and tall cabinets make the floor row, wall cabinets the wall row; both stay side
+by side from `start`, so the worktop and plinth follow. Change it with `kitchen.set {id, unit?, w?, …options}` (swap or
+resize), `kitchen.move {id, to|by}`, `kitchen.remove {id}` and `kitchen.style {run, material?, handle?, worktop?, …}`;
+the new cabinets' ids are `<run>-1`, `<run>-2` … Check with `home-studio kitchen <house.yaml>` (the parts list: cabinets,
+counted, worktop and plinth lengths, notes on odd widths or cabinets out of line; `kitchen.layout {run}` lines them up).
 
 **A piece nothing in the library has:** describe it as parts with `model.add {id, spec}` (docs/format.md, Models), then
 `{"op":"item.add","floor":"ground","model":"house:<id>","at":[x,y]}` in the same batch. Read `hints` in the change (wrong
@@ -637,6 +645,9 @@ $ hs preview v.yaml --states evening.yaml --shot floor:ground --shot cook=room:k
   `camera:FLOOR:x,y,z,tx,ty,tz[,FOV]`. With a lens FOV it stands exactly there, and in a room shows the ceiling, as `--camera`
   does; without one it is the card's own camera, which keeps to the plot and shows a floor cut open. Several need `--out FOLDER`; for one, `--out x.png` with `--shot`, `--floor` or `--focus`.
   A `camera:` inside a wall, a plant, a neighbour's building or the ground is refused, with what it stands in; `--anyway` draws it.
+- A lamp's light is as Home Assistant says it: `{state: on, attributes: {color_mode: rgb, rgb_color: [255, 0, 0]}}`,
+  `{color_mode: color_temp, color_temp_kelvin: 2200}`, `{color_mode: rgbww, rgbww_color: [0, 0, 0, 0, 255]}` (red, green, blue,
+  cold white, warm white). In a picture an effect stands still; one whose look is not known has its name on a tag.
 - A blind half down is `cover.x: {state: open, attributes: {current_position: 50}}` (0 is closed).
 - What the file leaves out: lamps off, doors shut, blinds up, rooms 21 °C. Other sensors have no state, and the
   `availability` and `problems` layers say so.
@@ -717,6 +728,21 @@ Not modelled yet: gable triangles, balconies, dormers' own roofs, terrain, neigh
 The editor's Live view has the same study under "Sun and time": date, time slider with sunrise and sunset, and hours per window of the viewed floor, in the browser's time zone (+y north).
 Code: `src/core/solar.ts` (NOAA position, sunrise/sunset, time zones), `src/core/sun-study.ts`, `src/cli/sun.ts`, `src/app/render-sun.ts`.
 
+## Solar panels: shade and yield (`solar`, #962)
+
+`bun src/cli/main.ts solar <house.yaml> [--date YYYY-MM-DD[,..]] [--lat N --lon E] [--north DEG] [--tz ZONE|H] [--json]` prints for each group of panels (`solar:` on a roof) what shades it hour by hour and what it would make under a clear sky, on the dates (default: solstices and equinoxes) and over the year of the first date: the share in the sun by month and hour, kWh a month, what takes the most and which panels lose most. The options are those of `sun`.
+
+**Modelled, for a clear sky all the time.** Left out: clouds, dirt, snow, heat, and what one shaded panel does to the others in its string. Numbers have two digits because the model deserves no more.
+
+- **Sky**: the simplified Solis model (P. Ineichen, *A broadband simplified version of the Solis clear sky model*, Solar Energy 82, 758-762, 2008) with pvlib-python's usual air (aerosol 0.1, 1 cm of water, sea level). On the slope: the direct sun by its angle, an even sky and 0.2 back from the ground.
+- **Panels**: `peak_w` a panel, else 200 W/m² (20 %), less 14 % for the inverter and cables (PVGIS's starting value). Nine points on each panel; a shaded point loses the direct sun only.
+- **In the way**: walls, roofs, parapets, the building round a home, chimneys, dormers, `site.context` neighbours, the ground, and trees and bushes by height and crown (solid, also in winter). Not hedges, fences, balconies or other garden things.
+- **How near it is**: the sky model gives pvlib's published test values to six digits. On level ground at 59 N 17 E it is within 8 % of NASA POWER's clear-sky climatology (2001-2025) in every month and 2 % over in the year; its direct sun alone is up to 20 % off in a month. A south roof at 40° gets about 1700 kWh a kW and year with no cloud at all; with the clouds NASA has there (0.70) about 1190, a little over the 800 to 1100 the Swedish Energy Agency gives for Sweden. So a real year is roughly two thirds of what is shown.
+- **Time**: a year takes about 0.1 s with 600 things in the way (16 panels); the editor works it out beside the page.
+- **Editor**: **Studies ▸ Solar panels: shade and yield** shows the same, with a time slider shared with the Realistic view; in 3D shaded panels are darker. In Live a line compares the groups' `entity` with a clear sky now.
+
+Code: `src/core/solar-yield.ts`, `src/cli/solar.ts`, `src/app/solar-{study,live,words}.ts`.
+
 ## Cut and fill: `cutfill`
 `hs cutfill before.yaml after.yaml [--boundary B] [--step 0.25] [--depth 4] [--zones] [--swell F] [--shrink F] [--json]` compares the two houses' solved ground inside a boundary and reports excavation (cut) and fill separately in m³, with net, area, grid resolution and an error estimate. Read-only. Pure core: `src/geom/cut-fill.ts`.
 
@@ -769,6 +795,21 @@ Set radios with `device.add`/`device.set` (`kind: access_point|router|coordinato
 Not modelled: reflections, furniture, people, interference, antenna patterns, oblique crossings. Code: `src/core/radio.ts`, `src/core/radio-spec.ts`,
 `src/export/radio-plan.ts`, `src/cli/coverage.ts`.
 **Editor**: **Studies ▸ Wi-Fi, Zigbee and Thread reach** draws the floor shown and gives a room table: the numbers of `coverage --tech radio --floor F` (`src/app/study-estimates.ts`).
+
+### Radio map (`mesh`, #968)
+
+`bun src/cli/main.ts mesh <house.yaml> [--from map.json] [--snapshot ha.json] [--place ADDRESS=ID] [--remove] [--json]`
+
+The real Zigbee links, beside the estimate above. **Home Studio never starts a scan and never talks to Zigbee2MQTT or ZHA**: the person saves a file and gives it.
+
+- **Zigbee2MQTT**: its network map of the type `raw`. Send `{"type": "raw"}` to `zigbee2mqtt/bridge/request/networkmap` over MQTT and save the answer on `zigbee2mqtt/bridge/response/networkmap` (whole, or its `value` alone). The network is slow while it is made. Its Network page draws the map but has no button that saves this data; graphviz and plantuml are drawings and are refused.
+- **ZHA**: the answer to the websocket command `zha/devices` (whole, or its list alone). It has neighbours and routes from ZHA's latest look at the network.
+
+A link is a row of one device's neighbour table: how well *it* hears the other, 0 to 255. Two routers may each report the pair; both numbers are kept (`at_a`, `at_b`) and the **weaker** is shown. 40 or less is weak, over 100 good. A battery device talks only through its parent. The way between routers is the devices' own when the map has it (`told`), else the cheapest over the links. `weak: own` is a device whose own link is weak, `further` one with a weak link later on its way. `cuts` lists routers others hang on: routers cut off, and battery devices that must find another.
+
+**Places** go by address: the entity whose unique id has the device's IEEE address (from `--snapshot`, a saved answer of `/api/ha/snapshot`; ZHA's file has the entities itself), then the thing in the house bound to one of that device's entities. Everything else is under `unplaced`, with offers (the same name, the coordinator) that are never taken by themselves; `--place 0x…=id` says it. The age is when a device in the map was last heard, else the file's date, else when it came in; over 30 days is old.
+
+Kept in `<house>.mesh.json` (a project folder: `private/mesh.json`), readable by you only: it has device addresses and names. Never in the house file, twin.json, a published or shared page or Home Assistant; an archive has it only with `--for myself`. **Editor**: **Studies ▸ Zigbee links, as reported** (import, table, lines on the plan) and the layer **Zigbee links** in Live. Pure logic: `src/core/mesh.ts`.
 
 ## Slope and rain runoff: `runoff` (F6, #251, #382)
 `hs runoff house.yaml [--step 0.5] [--json]` samples the solved ground over the plot and reports max/mean slope (% and degrees), basins and which outer doors are at risk.
@@ -953,7 +994,7 @@ Not yet: a card-rendered preview, editor UI (the panel's own Publish and Version
 Not yet: photo/image registration (underlay calibration #224 is the starting point), Polycam and E57/PLY point clouds, finish and material suggestions, curved walls (RoomPlan curves are taken as straight, with a warning). The editor has a review of its own (above, #389). Code: `src/io/capture-import.ts`, `src/io/roomplan.ts`, `src/core/capture-suggest.ts`, `src/core/capture-rooms.ts`, `src/cli/capture.ts`; fixtures `test/fixtures/capture/` (`roomplan.json`, `roomplan-moved.json` are fictional).
 
 ## Saved views and walkthrough paths (`views`, G3 #258, first slice)
-Project scope, in the house file: `views: [{id, name, camera: {position: [x,y,z], target: [x,y,z], fov?, ortho?}, floor?, cutaway?, layers?: [lighting|temperature|availability|problems], building?: whole|through|cut|off, travel?, hold?}]` (house coordinates, metres; `travel`/`hold` time the editor's tour, format.md; `cutaway: true` = walls near the camera cut away; `layers` = exactly these on; `building` = how the building round the home, `site.within`, is shown) and `paths: [{id, name, duration?: seconds, views: [view id ...]}]` or `keyframes: [{at: seconds, camera, floor?, cutaway?, layers?, building?}]` (one of the two). Views are evenly spaced over `duration` (default 3 s a leg); keyframes keep their `at`, stretched to `duration`. Schema and normalize check them (unknown layer, duplicate id, a path naming a missing view, `at` not increasing).
+Project scope, in the house file: `views: [{id, name, camera: {position: [x,y,z], target: [x,y,z], fov?, ortho?}, floor?, cutaway?, layers?: [lighting|temperature|availability|problems|energy|robots|network], building?: whole|through|cut|off, travel?, hold?}]` (house coordinates, metres; `travel`/`hold` time the editor's tour, format.md; `cutaway: true` = walls near the camera cut away; `layers` = exactly these on; `building` = how the building round the home, `site.within`, is shown) and `paths: [{id, name, duration?: seconds, views: [view id ...]}]` or `keyframes: [{at: seconds, camera, floor?, cutaway?, layers?, building?}]` (one of the two). Views are evenly spaced over `duration` (default 3 s a leg); keyframes keep their `at`, stretched to `duration`. Schema and normalize check them (unknown layer, duplicate id, a path naming a missing view, `at` not increasing).
 Change views with edit commands (`hs edit`, one batch, comments and ids kept): `view.add {name, camera, id?, floor?, cutaway?, layers?, building?, travel?, hold?}`, `view.set {view, name?, camera?, floor?, cutaway?, layers?, building?, travel?, hold?}` (null removes all but the camera), `view.move {view, to}` (0 is first) and `view.delete {view, drop_refs?}` (refused while a walkthrough uses the view; `drop_refs` takes it out, and removes a path left empty). `floor` is a floor id or `all` (the whole house and garden). `hs views house.yaml list [--json]` shows them. `hs views house.yaml export-path <id> [--fps 30]` prints JSON `{path, fps, duration, frames, keyframes:[{frame, t, camera:{position,target,fov?}, floor?, cutaway?, layers?, building?, view}]}` sampled for a renderer: each leg eases in and out (smoothstep), the target moves straight, the camera turns about it by the shortest arc, floor/cutaway/layers/building switch at a leg's halfway point. Exit 4 for an unknown path.
 Viewer 1.5 (`getView()`, `setView(view, {transition: ms})`, `playPath(waypoints)`, `stopPath()`; maths in `src/viewer/view-tween.ts`, shape in `src/core/views.ts`): a transition of 0 or `prefers-reduced-motion: reduce` jumps; `fov`/`ortho` are stored and interpolated but not applied by the viewer yet. Device scope (this browser, `localStorage` key `home-studio-views:<project>`, same shape; `src/viewer/view-store.ts`): on an id or name clash the project's view wins unless the device view has `override: true`.
 The editor (#387) has a Views button in the display column: save the camera, show, rename, update, reorder and delete, one undo step each. It applies `fov`, shows an `ortho` view in the Plan (`ortho` = metres shown top to bottom) and remembers each house's last camera in the browser (`localStorage` `home-studio:camera:<house>`, never in the file). It neither sets nor changes `layers`.

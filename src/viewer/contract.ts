@@ -3,6 +3,9 @@
 // whether a house.glb and a twin.json belong together. No three.js and no DOM types here: hosts and
 // tests import this file anywhere. See docs/viewer-contract.md for the rules.
 
+import type { EnergyPicture } from '../core/energy-picture.ts';
+import type { RobotTrack } from '../core/robot-track.ts';
+
 /** The contract's major version. A host refuses a viewer whose apiVersion differs. */
 export const VIEWER_API = 1 as const;
 
@@ -72,6 +75,13 @@ export interface StateSource {
   /** cb runs on every change and every status change; the returned function unsubscribes. */
   subscribe(cb: (e: StateEvent) => void): () => void;
   registry?(): Registry;
+  /** What was recorded of these entities, oldest first, with the attributes that say a place (1.20, #950). The viewer asks
+   *  at most once for each source: for the robots of the house, to draw where they have driven the last hours. Absent, or
+   *  a refusal: their lines start when the view opens. */
+  /** The newest answers of the services that only answer (1.20, #952: a mower's own map and way), by `<service>@<entity>`.
+   *  A new one is told as a change through subscribe. Which to ask, and how seldom: core/response-services.ts. */
+  answers?(): Readonly<Record<string, { at: string; response?: unknown } | undefined>>;
+  history?(entities: string[], start: Date, end: Date): Promise<Record<string, { state: string; at: string; attributes?: Record<string, unknown> }[]>>;
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -80,7 +90,11 @@ export interface StateSource {
 /** One kind of call the host allows: a service in a domain, for these entities (absent: any entity
  *  the house binds). The viewer offers only what is listed: a tap on a lamp toggles it only if
  *  {domain: 'light', service: 'toggle'} is allowed for it. */
-export interface ActionSpec { domain: string; service: string; entities?: string[] }
+export interface ActionSpec {
+  domain: string; service: string; entities?: string[];
+  /** what its data may hold besides entity_id (1.20, #965: brightness, rgb_color, color_temp_kelvin, effect, transition); absent: not said */
+  data?: string[];
+}
 
 export interface Action { domain: string; service: string; data: { entity_id: string; [k: string]: unknown } }
 
@@ -96,7 +110,8 @@ export interface ActionAdapter {
 
 /** Does `allowed` admit this action? (A host's perform() still has the last word.) */
 export function actionAllowed(allowed: readonly ActionSpec[], a: Pick<Action, 'domain' | 'service' | 'data'>): boolean {
-  return allowed.some((s) => s.domain === a.domain && s.service === a.service && (!s.entities || s.entities.includes(a.data.entity_id)));
+  return allowed.some((s) => s.domain === a.domain && s.service === a.service && (!s.entities || s.entities.includes(a.data.entity_id))
+    && (!s.data || Object.keys(a.data).every((k) => k === 'entity_id' || s.data!.includes(k))));
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -183,7 +198,9 @@ export interface ViewerEvents {
   ready: { buildId: string | null; floors: string[] };
   /** `problem`: a mark of the problems layer was tapped (1.13); the viewer itself says what is wrong, so a host that
    *  would open something of its own over the view can leave it. */
-  select: { entityId: string | null; elementId: string | null; floor: string | null; problem?: boolean };
+  select: { entityId: string | null; elementId: string | null; floor: string | null; problem?: boolean;
+    /** A camera was tapped whose box the viewer itself opens (1.20): a host opens none of its own. */
+    camera?: boolean };
   camera: CameraState;
   request: HostRequest;
   /** `detail` (1.14) for 'load' and 'pair': why. A failed reload() emits it too, while the house shown stays. */
@@ -230,8 +247,17 @@ export interface ViewerFeatures {
 /** A switchable digital twin layer (1.4, #242): lighting (lamps glow as they are), temperature (each room's own
  *  sensor, with unit and time; rooms without one show nothing), availability (unavailable, unknown and stale
  *  devices marked) and problems (1.13, #395: a mark at each device that is unavailable, silent or low on battery,
- *  those with one shared cause grouped). Several can be on at once. */
-export type TwinLayer = 'lighting' | 'temperature' | 'availability' | 'problems';
+ *  those with one shared cause grouped), energy (1.20, #960: the power flow; see setEnergy), robots (1.20, #949: where
+ *  mowers and vacuums are, have been and will go; listed only for a house that has one) and network (1.20, #968:
+ *  which device talks through which, from the map the host gave with setNetwork; not listed without one). Several can be on at once, but
+ *  not temperature and energy: the one asked for last is on. */
+export type TwinLayer = 'lighting' | 'temperature' | 'availability' | 'problems' | 'energy' | 'robots' | 'network';
+/** A radio device where it stands (1.20, #968). `at`: x, y in the floor's own metres, z as the floors' levels are. */
+export interface NetworkNode { id: string; name: string; role: 'coordinator' | 'router' | 'end_device'; floor: string; at: readonly [number, number, number]; /** its way in is poor */ weak?: boolean }
+/** `from` talks through `to`. */
+export interface NetworkLink { from: string; to: string; quality: 'good' | 'fair' | 'poor' }
+/** What the network layer draws. Only the host has it: it is in no published file. How old it is, is the host's to say. */
+export interface NetworkMap { nodes: readonly NetworkNode[]; links: readonly NetworkLink[] }
 /** How the house is drawn (#259, G4). 'material' is as built. (1.6) */
 export type ViewerStyle = 'material' | 'white' | 'clay' | 'xray' | 'exploded';
 
@@ -263,8 +289,14 @@ export interface LensChoice {
   walk?: number | null;
 }
 
+/** Where a camera's still comes from (1.20, #969). The viewer asks only while that camera's box is open, on live states:
+ *  at once, then every 10 s. The host makes the one request, checks that it may, and keeps nothing. null: no picture. */
+export interface CameraPictures { still(entityId: string, signal: AbortSignal): Promise<Blob | null> }
+
 export interface MountOptions {
   model: ModelSource;
+  /** Stills for the box a tap on a camera opens (1.20). Absent: no pictures, no box, and a tap asks the host for `more-info`. */
+  pictures?: CameraPictures;
   /** The walls at start (1.16); absent: whole, lowered in front of the camera, with the gables. */
   walls?: WallChoice;
   /** The lens at start (1.16); absent: the normal one. */
@@ -272,6 +304,10 @@ export interface MountOptions {
   /** An element of the host's own for the problems layer's box (1.13), for a host whose view has no free corner (Studio's
    *  Render puts it in its panel). Absent: the box lies over the view, bottom left. The marks stay on the view. */
   problemsBox?: HTMLElementLike;
+  /** What the `energy` layer shows at start (1.20, #960); see setEnergy(). */
+  energy?: EnergyPicture;
+  /** An element of the host's own for the energy layer's list (1.20). Absent: the card's own, or none. */
+  energyBox?: HTMLElementLike;
   /** Metres from the plot's edge at which the neighbours have faded out (1.15, #691; default 150, 20..1000). */
   neighbourFade?: number;
   /** Metres from the plot's edge to which the land, the streets, the map and the neighbours all reach (1.17, #894;
@@ -334,8 +370,17 @@ export interface HouseViewer {
   /** Switch the twin layers: exactly these are on afterwards (unknown ids ignored). Temperature turns the power
    *  overlay off, as the card's menu does. Optional so older viewers and stand-ins still fit. (1.4) */
   setLayers?(layers: readonly TwinLayer[]): void;
+  /** What the home makes, stores, buys, sells and uses now, and the price of electricity (1.20, #960, #963): plain
+   *  numbers, made by energyPicture() of core/energy-picture.ts. Give it again when something changes. null, or never
+   *  called: the energy layer is the plain power flow of twin.json's `grid` and `power`. */
+  setEnergy?(energy: EnergyPicture | null): void;
   /** The layers on now, in menu order. (1.4) */
   getLayers?(): TwinLayer[];
+  /** Where the host says the robots are (1.20, #949): shown in place of what the viewer finds in the states for the same
+   *  id; null: only those. The list is read at once and may be made anew each time: only what changed is drawn again. */
+  setRobotTracks?(tracks: readonly RobotTrack[] | null): void;
+  /** The radio map the network layer draws; null: none, and the layer is not listed. Kept over reload(). (1.20, #968) */
+  setNetwork?(map: NetworkMap | null): void;
   /** Show or hide the neighbours' houses (twin.json site.context) at once, without a new scene. (1.15, #691) */
   setNeighbours?(on: boolean): void;
   /** Whether the neighbours are switched on, and whether the twin has any to show. (1.15) */

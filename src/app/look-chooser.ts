@@ -39,6 +39,8 @@ const NAMES: Record<string, string> = {
   'device:coffee': msg('Coffee machine'), 'device:microwave': msg('Microwave'), 'device:kettle': msg('Kettle'), 'device:fridge': msg('Fridge'),
   'device:ceiling-fan': msg('Ceiling fan'), 'device:fan': msg('Standing fan'), 'device:dehumidifier': msg('Dehumidifier'), 'device:vacuum': msg('Robot vacuum'),
   'device:small-box': msg('Small box on the wall'), 'device:siren': msg('Siren'), 'device:panel': msg('Electrical panel'), 'device:ev-charger': msg('Car charger'),
+  'device:home-battery': msg('Home battery'), 'device:inverter': msg('Solar inverter'), 'device:power-meter': msg('Electricity meter'),
+  'device:3d-printer': msg('3D printer'), 'device:server-rack': msg('Server rack'), 'device:nas': msg('Network storage (NAS)'), 'device:network-switch': msg('Network switch'), 'device:ups': msg('UPS (backup power)'),
   'device:car': msg('Car'), 'device:mower': msg('Robot mower'), 'device:mower-dock': msg('Mower dock'), 'device:garden-tap': msg('Garden tap'), 'device:valve': msg('Valve'),
 };
 
@@ -140,7 +142,7 @@ export interface ChooserOptions {
 
 const GUIDE_KIND: Record<string, GuideKind | null> = {
   screen: 'screen', speaker: 'speaker', turntable: 'speaker', camera: 'camera', heat: 'heat', heatpump: 'heat', running: 'running', fridge: 'running',
-  mower: 'mower', water: 'water', meter: 'meter', charger: 'meter', car: 'meter', lift: null, listening: null, slide: null,
+  mower: 'mower', water: 'water', meter: 'meter', charger: 'meter', car: 'meter', battery: 'meter', inverter: 'meter', lift: null, listening: null, slide: null,
 };
 /** Network equipment (#860): any look may draw it, but it stays what it is to the radio coverage. */
 const KEEPS_KIND = new Set(['access_point', 'router', 'coordinator', 'border_router']);

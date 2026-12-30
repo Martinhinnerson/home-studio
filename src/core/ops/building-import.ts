@@ -257,7 +257,7 @@ export function bring(raw: any, src: Source, ch: Chosen, o: { name: string; f: F
   const defaults = isObj(sraw.defaults) ? sraw.defaults : {}, ours = isObj(raw.defaults) ? raw.defaults : {};
   const differ = Object.keys(defaults).filter((k) => k !== 'height' && JSON.stringify(defaults[k]) !== JSON.stringify(ours[k]));
   if (differ.length) dropped.defaults = differ;
-  const besides = ['constraints', 'circuits', 'collections', 'views', 'paths', 'sheets', 'sections', 'ha_sensors', 'ha_entities', 'grid'].filter((k) => (Array.isArray(sraw[k]) ? sraw[k].length : isObj(sraw[k])));
+  const besides = ['constraints', 'circuits', 'collections', 'views', 'paths', 'sheets', 'sections', 'ha_sensors', 'ha_entities', 'grid', 'energy'].filter((k) => (Array.isArray(sraw[k]) ? sraw[k].length : isObj(sraw[k])));
   if (besides.length) dropped.other = besides;
 
   // model files and pictures it names by a path, as written

@@ -3,10 +3,10 @@
 // Live disabled without a connection; Live with fake states; a state change without a rebuild; inspect;
 // blocked actions while observing; enabling control (a wrong address refused); toggle, brightness, timeout;
 // stale and disconnected with control off; reconnect resync; switching to Simulated, a house switch,
-// leaving Render and a reload send nothing; no token in the page.
+// leaving Render and a reload send nothing; no token in the page; what solar panels make against a clear sky (#962).
 
 import { strict as assert } from 'node:assert';
-import { mkdirSync, mkdtempSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { chromium, type Page } from './guard.ts';
@@ -24,11 +24,20 @@ mkdirSync(shots, { recursive: true });
 
 const { serveEditor, track } = await import('./guard.ts');
 const fixture = join(import.meta.dir, '../fixtures/live');
-const fake = track(startFakeHa(FAKE_TOKEN, { live: true }));
+const fake = track(startFakeHa(FAKE_TOKEN, { live: true, ...{
+  registry: [{ entity_id: 'scene.evening', area_id: 'living_room' }, { entity_id: 'scene.elsewhere', area_id: 'hall' }],
+  states: [{ entity_id: 'scene.evening', state: 'unknown', attributes: { friendly_name: 'Evening' } }, { entity_id: 'scene.elsewhere', state: 'unknown', attributes: { friendly_name: 'Elsewhere' } }],
+} }));
 fake.push('sensor.house_power', '1840', { friendly_name: 'House power', unit_of_measurement: 'W', device_class: 'power' });
-const server = serveEditor(() => new Map([['live', fixture], ['live-copy', fixture]]), 0, true, undefined, false);
+// solar panels (#962) where the sun is high at this moment, whatever the time is: on the equator, at the meridian of noon
+const sunny = mkdtempSync(join(tmpdir(), 'live-browser-solar-')), nowUtc = new Date(), noon = 180 - (nowUtc.getUTCHours() + nowUtc.getUTCMinutes() / 60) * 15;
+writeFileSync(join(sunny, 'house.yaml'), readFileSync(join(fixture, '../solar/house.yaml'), 'utf8').replace('latitude: 59', 'latitude: 0').replace('longitude: 18', `longitude: ${noon.toFixed(1)}`));
+fake.push('sensor.solar_power', '1.9', { friendly_name: 'Solar power', unit_of_measurement: 'kW', device_class: 'power' });
+const server = serveEditor(() => new Map([['live', fixture], ['live-copy', fixture], ['solar', sunny]]), 0, true, undefined, false);
 const url = server.url.toString();
 
+/** What stays open when the live stream closes: the connection of the list of entities (states and five registries, src/ha/snapshot-source.ts), which the scenes of a room ask for (#965) and which closes by itself later. */
+const LIST = 6;
 const R = (page: Page, f: string) => page.evaluate(`(() => { const r = window.studio.render; return ${f}; })()`) as Promise<any>;
 const frames = (page: Page, n: number) => page.evaluate((n) => new Promise<void>((res) => {
   let i = 0; const f = () => (++i >= n ? res() : requestAnimationFrame(f)); requestAnimationFrame(f);
@@ -210,6 +219,59 @@ try {
   await page.waitForSelector('[data-live=outcome][data-outcome=done]');
   await shot(page, 'live-7-brightness');
 
+  // 7a. colour, warmth and effect (#965): offered by what the lamp can, sent once when let go, a warning before one that flashes
+  assert.equal(await page.locator('[data-live=lamp-look]').count(), 0, 'a lamp with only brightness has no colour');
+  const can = { friendly_name: 'Ceiling', brightness: 128, supported_color_modes: ['color_temp', 'rgb'], color_mode: 'rgb', rgb_color: [0, 0, 255], min_color_temp_kelvin: 2200, max_color_temp_kelvin: 6500, effect_list: ['colorloop', 'strobe'] };
+  fake.push('light.living_room_ceiling', 'on', can);
+  await page.waitForSelector('[data-live=hue]');
+  await page.locator('[data-live=hue]').scrollIntoViewIfNeeded();
+  const ring = (await page.locator('[data-live=hue]').boundingBox())!, sent7 = fake.calls.length, R0 = ring.width / 2 - 6;
+  const onRing = (deg: number) => [ring.x + ring.width / 2 + R0 * Math.sin(deg * Math.PI / 180), ring.y + ring.height / 2 - R0 * Math.cos(deg * Math.PI / 180)] as const;
+  await page.mouse.move(...onRing(90));
+  await page.mouse.down();
+  await page.mouse.move(...onRing(45), { steps: 4 });
+  fake.push('light.living_room_ceiling', 'on', { ...can, brightness: 130 });      // a state that comes meanwhile takes nothing from the hand
+  await page.waitForFunction(() => (window as any).studio.render.live.states.snapshot()['light.living_room_ceiling'].attributes.brightness === 130);
+  await page.mouse.move(...onRing(0), { steps: 4 });
+  assert.equal(fake.calls.length, sent7, 'nothing is sent while the ring is dragged');
+  await page.mouse.up();
+  await page.waitForFunction(() => (window as any).studio.render.viewer.core._hass.states['light.living_room_ceiling']?.attributes?.rgb_color?.[2] !== 255);
+  assert.equal(fake.calls.length, sent7 + 1);
+  const red = fake.calls.at(-1)!.data.rgb_color;
+  assert(red[0] === 255 && red[1] < 30 && red[2] < 30, `red at the top of the ring: ${red}`);
+  await shot(page, 'live-7a-colour');
+  await page.selectOption('[data-live=effect]', 'strobe');
+  await page.click('[data-live=effect-start]');
+  await page.waitForSelector('[data-live=effect-warning]:not([hidden])');
+  assert.equal(fake.calls.length, sent7 + 1, 'a strobe waits for a yes');
+  await shot(page, 'live-7a-strobe');
+  await page.click('[data-live=effect-anyway]');
+  await page.waitForFunction(() => (window as any).studio.render.live.log.at(-1).detail === 'effect strobe' && (window as any).studio.render.live.log.at(-1).outcome === 'done');
+  assert.deepEqual(fake.calls.at(-1)!.data, { entity_id: 'light.living_room_ceiling', effect: 'strobe' });
+  fake.push('light.living_room_ceiling', 'on', { friendly_name: 'Ceiling', brightness: 128, supported_color_modes: ['brightness'], color_mode: 'brightness', effect_list: [], effect: null });   // (a push keeps what it does not name)
+  await page.waitForSelector('[data-live=lamp-look]', { state: 'detached' });
+
+  // 7a2. the scenes of a room (#965): only its own area's, by name, asked once before the first run
+  await page.evaluate(() => (window as any).studio.render.live.inspect(null, 'floor:ground:living'));
+  await page.waitForSelector('[data-live=scene]');
+  assert.deepEqual(await page.locator('[data-live=scene]').allTextContents(), ['Evening']);
+  const before7 = fake.calls.length;
+  await page.click('[data-live=scene]');
+  await page.waitForSelector('[data-live=scene-ask]:has-text("Evening")');
+  await shot(page, 'live-7a-scene');
+  await page.click('[data-live=scene-cancel]');
+  await page.waitForSelector('[data-live=scene-ask]', { state: 'detached' });
+  assert.equal(fake.calls.length, before7);
+  await page.click('[data-live=scene]');
+  await page.click('[data-live=scene-run]');
+  await page.waitForSelector('[data-live=inspect-outcome].o-done');
+  assert.deepEqual(fake.calls.at(-1), { domain: 'scene', service: 'turn_on', data: { entity_id: 'scene.evening' } });
+  await page.click('[data-live=scene]');
+  await page.waitForFunction(() => (window as any).studio.render.live.log.filter((x: any) => x.service === 'turn_on' && x.entity === 'scene.evening' && x.outcome === 'done').length === 2);
+  assert.equal(fake.calls.length, before7 + 2);
+  await page.evaluate(() => (window as any).studio.render.live.inspect('light.living_room_ceiling', null));
+  await page.waitForSelector('[data-live=brightness]');
+
   // 7b. dry run (#407): neither a tap nor the inspector's own button and slider sends anything
   const callsDry = fake.calls.length, performDry = perform.length;
   await page.click('[data-live=dry-run]');
@@ -281,8 +343,8 @@ try {
   await page.waitForTimeout(800);
   assert.equal(perform.length, perform11, 'Simulated sends nothing');
   assert.equal(fake.calls.length, calls11);
-  for (let i = 0; i < 40 && fake.subscriptions; i++) await Bun.sleep(100);
-  assert.equal(fake.subscriptions, 0, 'the live stream is closed in Simulated');
+  for (let i = 0; i < 40 && fake.subscriptions > LIST; i++) await Bun.sleep(100);
+  assert.equal(fake.subscriptions, LIST, 'the live stream is closed in Simulated');
   await shot(page, 'live-13-simulated');
 
   // 13. leaving Render: control off, the stream closed, the editing session as it was
@@ -295,8 +357,8 @@ try {
   const perform13 = perform.length;
   await page.click('.render-back');
   assert.equal(await page.locator('#render-stage').count(), 0);
-  for (let i = 0; i < 40 && fake.subscriptions; i++) await Bun.sleep(100);
-  assert.equal(fake.subscriptions, 0, 'leaving Render closes the stream');
+  for (let i = 0; i < 40 && fake.subscriptions > LIST; i++) await Bun.sleep(100);
+  assert.equal(fake.subscriptions, LIST, 'leaving Render closes the stream');
   assert(controlReqs.at(-1) === '/api/ha/control/disable', `control disabled on leaving: ${controlReqs.slice(-3)}`);
   assert.equal(perform.length, perform13);
   const left = await page.evaluate(() => {
@@ -359,6 +421,22 @@ try {
   assert.match(stream, /snapshot/);
   for (const [what, text] of [['page', html], ['storage', stored], ['stream', stream]]) assert(!text.includes(FAKE_TOKEN), `no token in the ${what}`);
   assert.deepEqual(leaks, [], 'no token in any API answer');
+
+  // 16. solar panels: what their sensor says, against a clear sky at this moment; nothing while it has no value
+  const roof = await context.newPage();
+  roof.on('pageerror', (e) => errors.push(e.message));
+  await roof.goto(`${url}?example=solar&view=floor`);
+  await roof.waitForFunction(() => (window as any).studio?.ed.ready, null, { timeout: 60_000 });
+  await roof.click('#render-button');
+  await waitShown(roof);
+  await roof.click('[data-source=live]');
+  await waitStatus(roof, 'live');
+  await roof.waitForSelector('[data-live=solar]:not([hidden])');
+  assert.match(await roof.textContent('[data-live=solar]') ?? '', /^Solar panels: making 1\.9 kW\. A clear sky would give about [23]\.\d kW here now \(modelled\)\.$/);
+  await shot(roof, 'live-16-solar');
+  fake.push('sensor.solar_power', 'unavailable', { unit_of_measurement: 'kW' });
+  await roof.waitForSelector('[data-live=solar]', { state: 'hidden' });
+  await roof.close();
 
   assert.deepEqual(errors, []);
   console.log(`live browser check passed; ${fake.calls.length} commands reached the fake; screenshots in ${shots}`);

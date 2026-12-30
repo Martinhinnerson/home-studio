@@ -233,7 +233,7 @@ describe('cli against fake services', () => {
     // the house keeps its zero: the next fetch needs no --datum
     const next = await geo([f, 'fetch-heights', '--endpoint', `${base}/stac`, '--radius', '60', '--replace']);
     expect(JSON.parse(next.out).terrain).toMatchObject({ zero: 20.3, zeroFrom: 'site.datum' });
-  }, 30000);
+  }, 120_000);   // a limit for a loaded machine, not for the work (#760, #943)
 
   test('a refusal or a failure never repeats what was sent', async () => {
     account(true);

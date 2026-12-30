@@ -1,0 +1,58 @@
+{
+  "id": "server-rack",
+  "name": "Server rack",
+  "category": "Tech",
+  "size": [
+    0.6,
+    0.6,
+    1.2
+  ],
+  "facing": "n",
+  "roles": {
+    "frame": "frame",
+    "metal": "metal",
+    "dark": "dark",
+    "soft": "soft"
+  },
+  "default_materials": {
+    "frame": "#26282c",
+    "metal": "#8e9298",
+    "dark": "#0f1012",
+    "soft": "#3ddc84"
+  },
+  "materials": {
+    "frame": {
+      "color": "#26282c",
+      "rough": 0.7,
+      "role": "frame"
+    },
+    "metal": {
+      "color": "#8e9298",
+      "rough": 0.7,
+      "role": "metal"
+    },
+    "dark": {
+      "color": "#0f1012",
+      "rough": 0.7,
+      "role": "dark"
+    },
+    "soft": {
+      "color": "#3ddc84",
+      "rough": 0.7,
+      "role": "soft"
+    }
+  },
+  "copy_of": "",
+  "measured": false,
+  "source": "drawn for home-studio from usual sizes; no particular product",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {},
+  "words": "server rack network cabinet homelab serverrack nätverksskåp nätverk",
+  "type": "box",
+  "z": 0,
+  "plan": "server",
+  "main": "frame"
+}

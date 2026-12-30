@@ -350,7 +350,8 @@ describe('control: the clients', () => {
     expect(() => (c as any).send({ id: 9, type: 'call_service', domain: 'light', service: 'toggle', service_data: { entity_id: 'light.kitchen_spots' } })).toThrow('read-only');
     // the control path takes registered services only
     for (const [d, s, data] of [['light', 'reload', { entity_id: 'light.hall' }], ['lock', 'unlock', { entity_id: 'lock.front' }], ['switch', 'toggle', { entity_id: 'switch.kitchen_fan', brightness: 5 }], ['homeassistant', 'restart', { entity_id: 'light.hall' }],
-      ['light', 'toggle', { entity_id: 'switch.kitchen_fan' }], ['light', 'toggle', { entity_id: 'light.hall', brightness: 5 }], ['light', 'turn_on', { entity_id: 'light.hall', transition: 5 }]] as const) {
+      ['light', 'toggle', { entity_id: 'switch.kitchen_fan' }], ['light', 'toggle', { entity_id: 'light.hall', brightness: 5 }], ['light', 'turn_on', { entity_id: 'light.hall', transition: 50 }], ['light', 'turn_on', { entity_id: 'light.hall', rgb_color: '255,0,0' }],
+      ['light', 'turn_on', { entity_id: 'light.hall, light.kitchen_spots' }], ['light', 'turn_on', { entity_id: 'light.hall', area_id: 'kitchen' }], ['scene', 'turn_on', { entity_id: 'scene.a', transition: 1 }]] as const) {
       await expect(c.callService(d, s, data as any)).rejects.toThrow('not a registered control action');
     }
     expect(ha.received.some((m) => m.type === 'call_service')).toBe(false);

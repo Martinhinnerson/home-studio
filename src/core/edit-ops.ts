@@ -35,6 +35,8 @@ import { roofLevelIndex } from './roof-level.ts';
 import { componentProblem, resolveComponents } from './components.ts';
 import { len, wallRef, wallSpan, openingRef, roomLabel, floorLabel } from './human.ts';
 import { deviceRadioProblem } from './radio-spec.ts';
+import { trackProblem } from './robot-track.ts';
+import { detectProblem } from './camera-view.ts';
 import modelIndex from '../../library/models/index.json';
 import { LEAST_WALL_HEIGHT } from './wall-top.ts';
 
@@ -724,7 +726,9 @@ export function splitWall(doc: HouseDocument, t: WallT, at: number) {
   const pside = pts.map((q) => (isObj(q) && +q.offset > at ? 1 : 0));
   const movedPts = pts.filter((_, j) => pside[j] === 1).map((q) => ({ ...q, offset: Math.max(0, r3(+q.offset - at)) }));
   const moved = (w.openings ?? []).filter((_: unknown, j: number) => side[j] === 1).map((o: any) => ({ ...o, offset: r3(+o.offset - at) }));
-  const second: Record<string, unknown> = { from: p, to: rp(b), ...keys, ...(moved.length ? { openings: moved } : {}), ...(movedPts.length ? { electrical: movedPts } : {}) };
+  // the openings past the cut go over as they are written, with the comments on and above them (#943): a list of one
+  // entry to take its place is written here and removed below
+  const second: Record<string, unknown> = { from: p, to: rp(b), ...keys, ...(moved.length ? { openings: [{ moving: true }] } : {}), ...(movedPts.length ? { electrical: [{ type: 'outlet', offset: 0 }] } : {}) };
   // the new wall's length and place were never measured (#362)
   const sure = marksOf(w, 'wall', wallSrc(raw, t)).confirmed;
   if (sure.has('length') || sure.has('position')) {
@@ -737,13 +741,25 @@ export function splitWall(doc: HouseDocument, t: WallT, at: number) {
   if (arc) second.bulge = sagitta(L - at);
   second.id = newStableId(raw, 'wall', doc.seedText() + '|split|' + path.join('/'));
   doc.insert(['floors', t.fi, 'walls'], ni, second);
-  for (let j = ops0.length - 1; j >= 0; j--) if (side[j] === 1) doc.remove([...path, 'openings', j]);
-  if (side.length && side.every((s) => s === 1)) doc.remove([...path, 'openings']);
+  const there: Path = ['floors', t.fi, 'walls', ni, 'openings'];
+  let gone = 0;
+  side.forEach((sd, j) => {
+    if (sd !== 1) return;
+    const k = doc.transfer([...path, 'openings', j - gone++], there);      // a list left empty goes with its last entry
+    doc.set([...there, k, 'offset'], moved[gone - 1].offset);
+  });
+  if (gone) doc.remove([...there, 0]);
   doc.set([...path, 'to'], p);
   if (arc) doc.set([...path, 'bulge'], sagitta(at));
-  if (movedPts.length) {
-    if (movedPts.length === pts.length) doc.remove([...path, 'electrical']);
-    else for (let j = pts.length - 1; j >= 0; j--) if (pside[j] === 1) doc.remove([...path, 'electrical', j]);
+  if (movedPts.length) {                       // the points past the cut, the same way
+    const to: Path = ['floors', t.fi, 'walls', ni, 'electrical'];
+    let n = 0;
+    pside.forEach((sd, j) => {
+      if (sd !== 1) return;
+      const k = doc.transfer([...path, 'electrical', j - n++], to);
+      doc.set([...to, k, 'offset'], movedPts[n - 1].offset);
+    });
+    doc.remove([...to, 0]);
   }
   if (banded) {
     const first = cutFinish(w.finish, r3(at), 0);
@@ -1297,14 +1313,16 @@ export const LAMP_EXTRA_KEYS = ['color', 'sag', 'mesh', 'light', 'entity_down', 
 /** Does a lamp of this kind face a side? A strip does (`dir: out`). */
 const faces = (kind: string) => FACING_LAMPS.includes(kind) || kind === 'strip';
 export const LIGHT_TYPES = ['POINT', 'SPOT', 'AREA', 'SUN'];
-export const DEVICE_KINDS = ['screen', 'speaker', 'running', 'heat', 'fridge', 'meter', 'turntable', 'water', 'charger', 'car', 'lift', 'heatpump', 'mower', 'slide', 'camera', 'listening', 'access_point', 'router', 'coordinator', 'border_router'] as const;
+export const DEVICE_KINDS = ['screen', 'speaker', 'running', 'heat', 'fridge', 'meter', 'turntable', 'water', 'charger', 'car', 'lift', 'heatpump', 'mower', 'vacuum', 'slide', 'camera', 'listening', 'access_point', 'router', 'coordinator', 'border_router', 'battery', 'inverter'] as const;
 /** The viewer's extra keys of a device (DEVICE_KEYS in geom/furniture.ts) and its paint, which device.add and device.set pass on. */
 export const DEVICE_EXTRA_KEYS = ['presence', 'lock', 'navigate', 'tap', 'boost', 'hot_water', 'supply', 'label', 'activity', 'location', 'tilt',
-  'alert', 'alert_text', 'steam', 'remaining', 'status', 'lift', 'slide', 'dir', 'charging', 'fov', 'range', 'material', 'facing', 'frame', 'soft', 'metal', 'dark', 'glass', 'component', 'radio', 'height', 'pair', 'role'] as const;
+  'alert', 'alert_text', 'steam', 'remaining', 'status', 'lift', 'slide', 'dir', 'charging', 'fov', 'range', 'material', 'facing', 'frame', 'soft', 'metal', 'dark', 'glass', 'component', 'radio', 'height', 'pair', 'role', 'soc', 'power', 'progress', 'tags', 'track', 'detect'] as const;
 /** Extra keys whose value is an HA entity id. */
-const DEVICE_ENTITY_KEYS = ['presence', 'lock', 'tap', 'boost', 'hot_water', 'supply', 'remaining', 'status'];
+const DEVICE_ENTITY_KEYS = ['presence', 'lock', 'tap', 'boost', 'hot_water', 'supply', 'remaining', 'status', 'soc', 'power', 'progress'];
 /** The furniture type a device kind is drawn as, unless it names one. */
 export const DEVICE_TYPE: Record<string, string> = { screen: 'tv', speaker: 'speaker', running: 'washer', heat: 'radiator', fridge: 'fridge', car: 'car' };
+/** The most sensors shown over one device (`tags`). */
+export const MAX_TAGS = 3;
 export const SENSOR_KINDS = { motion: 'motion', leak: 'leaks', power: 'power' } as const;
 export type SensorKind = keyof typeof SENSOR_KINDS;
 export interface SensorT { fi: number; list: 'motion' | 'leaks' | 'power'; k: number }
@@ -1480,8 +1498,14 @@ function deviceChecks(f: DeviceFields) {
       else if (isObj(v)) for (const e of Object.keys(v)) entityOf(e, k);
       else throw new OpError('alert is an entity id or {entity: text, ...}', k);
     }
+    if (k === 'detect') { const p = detectProblem(v); if (p) throw new OpError(p, k); }   // #969
     if (['slide', 'lift'].includes(k) && typeof v !== 'number') throw new OpError(`${k} is how far it moves, in metres`, k);
+    if (k === 'tags') {
+      if (!Array.isArray(v) || v.length > MAX_TAGS || !v.every((x) => isObj(x) && Object.keys(x).every((n) => n === 'entity' || n === 'label') && (x.label === undefined || typeof x.label === 'string'))) throw new OpError(`tags is a list of at most ${MAX_TAGS} {entity, label}`, k);
+      for (const x of v) entityOf((x as { entity?: unknown }).entity, k);
+    }
     if (k === 'radio') { const rp = deviceRadioProblem(v); if (rp) throw new OpError(rp, k); }   // #589
+    if (k === 'track') { const tp = trackProblem(v, f.kind); if (tp) throw new OpError(tp, k); }   // #948
   }
 }
 
@@ -1519,6 +1543,7 @@ export function setDevice(doc: HouseDocument, uid: string, f: DeviceFields & { d
   guardEntity(item.entity, f.entity, uid, f.dropRefs);
   itemComponent(doc, f.extra?.component, f.type ?? item.type ?? 'box');
   const extra = cameraExtra(f.extra, f.kind ?? item.kind);
+  if (extra?.track) { const tp = trackProblem(extra.track, f.kind ?? item.kind ?? null); if (tp) throw new OpError(tp, 'track'); }   // #948
   setKeys(doc, path, item, { type: f.type, model: f.model, kind: f.kind, entity: f.entity, name: f.name, at: f.at ? rp(f.at) : undefined, rot: f.rot, size: f.size, z: f.z === null || f.z === undefined ? f.z : r3(f.z), ...extra });
   if (path[0] === 'site') return { id: uids(doc.raw()).get(uidKey('site', 'outdoor', path[2] as number))!, from: uid };
   return { id: uidAt(doc, path[1] as number, 'devices', path[3] as number), from: uid };
@@ -1580,6 +1605,7 @@ const AUDIO_KEYS: Record<string, (v: unknown) => boolean> = {
 function cameraExtra(extra: Record<string, unknown> | undefined, kind: unknown): Record<string, unknown> | undefined {
   if (!extra) return extra;
   const out = { ...extra };
+  if (out.detect != null && kind !== 'camera') throw new OpError('only a camera takes detect', 'detect');
   for (const [k, ok] of Object.entries(AUDIO_KEYS)) {
     const v = out[k];
     if (v === undefined || v === null) continue;

@@ -88,7 +88,7 @@ export async function land(o: LandOptions): Promise<string> {
     return checkout;
   };
   for (let attempt = 1; attempt <= 2; attempt++) {
-    const base = head(), tmp = mkdtempSync(join(tmpdir(), 'hs-land-')), tree = join(tmp, 'tree');
+    const base = head(), tmp = mkdtempSync(join(tmpdir(), 'hs-land-')), tree = join(tmp, 'tree'), t0 = Date.now();
     const cleanup = () => { git(root, 'worktree', 'remove', '--force', tree); rmSync(tmp, { recursive: true, force: true }); };
     const stop = () => { cleanup(); process.exit(130); };
     process.on('SIGINT', stop).on('SIGTERM', stop);
@@ -97,7 +97,7 @@ export async function land(o: LandOptions): Promise<string> {
       const next = integrate(tree, base, o, shas);
       refuseIfBlocked(base, next);                                 // before the slow part
       const changed = nul(must(tree, 'diff', '--name-only', '--no-renames', '-z', base, next));
-      log(`land: ${o.branches.join(', ')} on main ${base.slice(0, 7)}: ${changed.length} files`);
+      log(`land: ${o.branches.join(', ')} on main ${base.slice(0, 7)}: ${changed.length} files (joined in ${((Date.now() - t0) / 1000).toFixed(1)}s)`);
       if (!await o.check(tree, changed, base)) throw new LandError('a check failed; main is unchanged', 1);
       if (head() === base) {
         const checkout = refuseIfBlocked(base, next);
@@ -105,7 +105,7 @@ export async function land(o: LandOptions): Promise<string> {
           ? git(checkout, 'merge', '--ff-only', '--no-autostash', '--no-overwrite-ignore', '-q', next)
           : git(root, 'fetch', '-q', '--no-write-fetch-head', '.', `${next}:${MAIN}`);   // main is open nowhere: fast-forward the ref alone
         if (r.ok) {
-          log(`land: main ${base.slice(0, 7)} -> ${next.slice(0, 7)} (local only; never push)`);
+          log(`land: main ${base.slice(0, 7)} -> ${next.slice(0, 7)} (local only; never push), ${Math.round((Date.now() - t0) / 1000)}s in all`);
           if (changed.some((f) => f === 'bun.lock' || f === 'package.json')) log('land: dependencies may have changed: run `bun install` in the checkouts that use main');
           return next;
         }

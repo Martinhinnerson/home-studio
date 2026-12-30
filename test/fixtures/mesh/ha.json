@@ -1,0 +1,64 @@
+{
+ "entities": [
+  {
+   "entity_id": "switch.hall_plug",
+   "unique_id": "0x00124b00000000c1_hall_plug_zigbee2mqtt",
+   "device_id": "made-up-1",
+   "platform": "mqtt"
+  },
+  {
+   "entity_id": "sensor.hall_plug_power",
+   "unique_id": null,
+   "device_id": "made-up-1",
+   "platform": "mqtt"
+  },
+  {
+   "entity_id": "light.bed_lamp",
+   "unique_id": "0x00124b00000000c2_bed_lamp_zigbee2mqtt",
+   "device_id": "made-up-2",
+   "platform": "mqtt"
+  },
+  {
+   "entity_id": "binary_sensor.front_door_contact",
+   "unique_id": "0x00124b00000000c3_front_door_contact_zigbee2mqtt",
+   "device_id": "made-up-3",
+   "platform": "mqtt"
+  },
+  {
+   "entity_id": "sensor.front_door_battery",
+   "unique_id": null,
+   "device_id": "made-up-3",
+   "platform": "mqtt"
+  },
+  {
+   "entity_id": "binary_sensor.hall_motion",
+   "unique_id": "0x00124b00000000c4_hall_motion_zigbee2mqtt",
+   "device_id": "made-up-4",
+   "platform": "mqtt"
+  },
+  {
+   "entity_id": "binary_sensor.bath_leak",
+   "unique_id": "0x00124b00000000c5_bath_leak_zigbee2mqtt",
+   "device_id": "made-up-5",
+   "platform": "mqtt"
+  },
+  {
+   "entity_id": "sensor.bed_temperature",
+   "unique_id": "0x00124b00000000c6_bed_temperature_zigbee2mqtt",
+   "device_id": "made-up-6",
+   "platform": "mqtt"
+  },
+  {
+   "entity_id": "sensor.bed_humidity",
+   "unique_id": null,
+   "device_id": "made-up-6",
+   "platform": "mqtt"
+  },
+  {
+   "entity_id": "event.garage_button",
+   "unique_id": "0x00124b00000000c7_garage_button_zigbee2mqtt",
+   "device_id": "made-up-7",
+   "platform": "mqtt"
+  }
+ ]
+}

@@ -72,7 +72,7 @@ describe('actions', () => {
     expect(allowedActions('cover').sort()).toEqual(['cover.close_cover', 'cover.open_cover', 'cover.stop_cover']);
     expect(allowedActions('cover', { cover: { open_cover: [] } })).toEqual(['cover.open_cover']);
     // every registered service has a kind, but on/off of these (#836): the catalogue has no kind for them yet (#241)
-    const noKind = ['switch', 'fan', 'media_player', 'input_boolean'].flatMap((d) => ['toggle', 'turn_on', 'turn_off'].map((s) => `${d}.${s}`));
+    const noKind = ['switch', 'fan', 'media_player', 'input_boolean'].flatMap((d) => ['toggle', 'turn_on', 'turn_off'].map((s) => `${d}.${s}`)).concat('scene.turn_on');      // scenes go by their room (#965)
     expect(unclaimedActions()).toEqual(noKind);
     expect(unclaimedActions({ ...CONTROL_SERVICES, lock: { unlock: [] } })).toEqual([...noKind, 'lock.unlock']);
   });

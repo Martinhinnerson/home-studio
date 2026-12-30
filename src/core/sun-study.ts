@@ -11,6 +11,8 @@ import { dirToOwn, dirToSite, frameKey, toOwn, toSite, type SiteFrame } from './
 import { COMPASS as SIDE_DIRS, outerSide, outwardNormal, type Sided } from '../geom/outer-side.ts';
 import { wallHeight } from './wall-top.ts';
 import { withinShade } from '../geom/within.ts';
+import { gridAt, type TerrainGrid } from '../geom/terrain-mesh.ts';
+import type { ContextBuilding } from './geo.ts';
 
 export interface Place { latitude: number; longitude: number; north: number; tz: Zone }
 export interface WindowSun {
@@ -104,11 +106,12 @@ function standing([a, b, c, d]: P2[]): Wall {
 
 type V3 = [number, number, number];
 /** Does a wall or a roof stand in the way of the ray from `o` along `d` (both on the site)? A turned building is
- *  tested in its own coordinates (#603): the ray is turned, not the walls. */
-export function shadowTest(h: House): (o: V3, d: V3) => boolean {
+ *  tested in its own coordinates (#603): the ray is turned, not the walls. `top`: a wall's top (z absolute) when it is not
+ *  its floor's ceiling, as for what lies on a roof whose slope comes down below that (core/solar-yield.ts). */
+export function shadowTest(h: House, top?: (w: Wall, f: Floor) => number): (o: V3, d: V3) => boolean {
   const groups = new Map<string, { frame?: SiteFrame; walls: { w: Wall; z0: number; z1: number }[]; faces: Face[] }>();
   const of = (frame?: SiteFrame) => { const k = frameKey({ frame }); return groups.get(k) ?? groups.set(k, { frame, walls: [], faces: [] }).get(k)!; };
-  for (const f of h.floors) for (const w of f.walls) of(f.frame).walls.push({ w, z0: f.z, z1: f.z + wallHeight(w, f) });
+  for (const f of h.floors) for (const w of f.walls) of(f.frame).walls.push({ w, z0: f.z, z1: top ? top(w, f) : f.z + wallHeight(w, f) });
   for (const r of roofFaces(h)) of(r.frame).faces.push(r);
   for (const p of houseParapets(h)) for (const s of p.solids) if (s.kind === 'wall') of(s.frame).walls.push({ w: standing(s.poly), z0: s.z0, z1: s.z1 });   // (#881)
   const all = [...groups.values()], building = withinShade(h);      // the apartment house round it (#917)
@@ -164,3 +167,34 @@ export function studyDay(h: House, date: string, place: Place, step = 10): DaySt
 }
 
 export function defaultDates(year: number): string[] { return [`${year}-03-20`, `${year}-06-21`, `${year}-09-22`, `${year}-12-21`]; }
+
+/** The ray from `o` along `d` against a neighbour: a prism of its footprint from the ground (`base`) to `base + h`. */
+export function prismHits(o: V3, d: V3, b: ContextBuilding, base: number): boolean {
+  const top = base + b.h;
+  if (o[2] >= top && d[2] >= 0) return false;
+  const p = b.p;
+  for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
+    const ax = p[j][0], ay = p[j][1], ex = p[i][0] - ax, ey = p[i][1] - ay;
+    const den = d[0] * ey - d[1] * ex;
+    if (Math.abs(den) < 1e-12) continue;
+    const qx = ax - o[0], qy = ay - o[1];
+    const t = (qx * ey - qy * ex) / den, s = (qx * d[1] - qy * d[0]) / den;
+    if (t <= 0.01 || s < 0 || s > 1) continue;
+    const z = o[2] + d[2] * t;
+    if (z <= top && z >= base) return true;
+  }
+  return false;
+}
+
+/** Does the ray dip under the ground before it leaves the terrain's grid? */
+export function terrainHits(o: V3, d: V3, g: TerrainGrid): boolean {
+  const flat = Math.hypot(d[0], d[1]);
+  if (flat < 1e-6) return false;
+  const x1 = g.x0 + (g.nx - 1) * g.step, y1 = g.y0 + (g.ny - 1) * g.step;
+  const dt = g.step / flat;
+  for (let t = Math.max(dt, 0.3); ; t += dt) {
+    const x = o[0] + d[0] * t, y = o[1] + d[1] * t;
+    if (x < g.x0 || x > x1 || y < g.y0 || y > y1) return false;
+    if (o[2] + d[2] * t < gridAt(g, x, y) - 0.05) return true;
+  }
+}

@@ -5,7 +5,7 @@
 // (`[1, 2]`, `{type: sofa, at: [1, 2]}`) stays flow style, a block one block style.
 
 import {
-  Document, isCollection, isMap, isNode, isScalar, isSeq, parseDocument, Scalar, visit,
+  Document, isCollection, isAlias, isMap, isNode, isScalar, isSeq, parseDocument, Scalar, visit,
   type Node, type Pair, type YAMLMap, type YAMLSeq,
 } from 'yaml';
 import type { House } from './spec.ts';
@@ -262,7 +262,7 @@ export class HouseDocument {
   }
 
   get(path: Path): unknown {
-    const loc = this.locate(path);
+    const loc = this.locate(path, true);
     if (!loc) return undefined;
     if (!loc.node) return null;
     return (loc.node as any).toJS ? (loc.node as any).toJS(this.doc) : (loc.node as any).toJSON();
@@ -421,7 +421,7 @@ export class HouseDocument {
   /** Moves the entry at `from` of the list at `path` to `to`, with the comments on and above it. */
   move(path: Path, from: number, to: number): void {
     const seq = this.locate(path)?.node;
-    if (!seq || !isSeq(seq)) throw new HouseError(`${pathText(path)} is not a list`);
+    if (!seq || !isSeq(seq)) throw new HouseError(isAlias(seq) ? sharedText(path, seq) : `${pathText(path)} is not a list`);
     const items = seq.items as Node[];
     if (!items[from] || !items[to]) throw new HouseError(`${pathText(path)}: there is no such entry`);
     if (from === to) return;
@@ -543,10 +543,16 @@ export class HouseDocument {
 
   // ---- finding nodes
 
-  private locate(path: Path): Loc | null {
+  /** `read`: follow a list or mapping that is written once and used again (`walls: *walls`). A change is refused there
+   *  with the reason: it used to be dropped without a word (a delete) or refused as "not a list" (#943). */
+  private locate(path: Path, read = false): Loc | null {
     let node: Node | null = this.doc.contents as Node | null;
     let loc: Loc = { node, parent: null, index: -1 };
-    for (const seg of path) {
+    for (const [i, seg] of path.entries()) {
+      if (isAlias(node)) {
+        if (!read) throw new HouseError(sharedText(path.slice(0, i), node));
+        node = (node.resolve(this.doc) as Node | undefined) ?? null;
+      }
       if (isMap(node)) {
         const index = node.items.findIndex((p) => keyOf(p) === String(seg));
         if (index < 0) return null;
@@ -728,7 +734,7 @@ export class HouseDocument {
       if (typeof key === 'number' && key === parent.items.length) return this.insertAt(parentPath, key, value);
       throw new HouseError(`${pathText(path)}: there is no entry ${key} in that list`);
     }
-    if (!isMap(parent)) throw new HouseError(`${pathText(parentPath)} is not a mapping`);
+    if (!isMap(parent)) throw new HouseError(isAlias(parent) ? sharedText(parentPath, parent) : `${pathText(parentPath)} is not a mapping`);
     const k = flowString(String(key));
     if (parent.flow) {
       if (!parent.items.length) this.splice(parent.range![0], parent.range![1], flowString({ [key]: value }));
@@ -756,7 +762,7 @@ export class HouseDocument {
       return this.replace(loc, [value]);
     }
     const seq = loc.node;
-    if (!isSeq(seq)) throw new HouseError(`${pathText(path)} is not a list`);
+    if (!isSeq(seq)) throw new HouseError(isAlias(seq) ? sharedText(path, seq) : `${pathText(path)} is not a list`);
     const items = seq.items as Node[];
     const n = items.length;
     const i = Math.max(0, Math.min(index, n));
@@ -840,6 +846,10 @@ function keyOf(p: Pair): string {
   return String(isScalar(k) ? k.value : k);
 }
 
+/** Why a list or mapping that is written once and used again (`walls: *walls`) is not changed where it is used. */
+function sharedText(path: Path, alias: { source: string }): string {
+  return `${pathText(path)} is written once in the file and used again here (*${alias.source}), so it cannot be changed on its own: change it where it is written, or give this place its own copy in the file`;
+}
 function pathText(path: Path): string {
   return path.map((p, i) => (typeof p === 'number' ? `[${p}]` : i ? `.${p}` : p)).join('') || '(top)';
 }

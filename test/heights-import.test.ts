@@ -257,4 +257,4 @@ test('terrain import places a file by the survey points, shows first and asks fo
     await writeFile(path, house({ reg: false }));
     expect(run().err).toContain('--origin E,N');
   } finally { await rm(dir, { recursive: true, force: true }); }
-}, 30000);
+}, 120_000);   // a limit for a loaded machine, not for the work (#760, #943)

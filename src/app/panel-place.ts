@@ -8,11 +8,12 @@ import { editRefusal, numberField, readNumber, textField, type Field, type Refus
 import { cancelPick, pickOnPlan } from './geo-pick.ts';
 import { openPlaceMap } from './place-map.ts';
 import { onHaEntities } from './ha-data.ts';
-import { haAvailability } from './render-live.ts';
+import { haAvailability } from './ha-availability.ts';
 import { h } from './panel.ts';
 import { bearing, geoProblem } from '../core/geo.ts';
 import { surveyPlace } from './survey-place.ts';
 import { startLineUp } from './align-map.ts';
+import { followedRobots, startAlignRobot } from './align-robot-open.ts';
 import { placeLinks, roadLines } from '../core/place-links.ts';
 import { leaveHouseSettings } from './house-settings-ways.ts';
 import { t } from './i18n.ts';
@@ -77,6 +78,11 @@ export function placeSection(ed: Editor): HTMLElement {
     h('div', { class: 'place-note' }, t('In the drawing itself: slide and turn the map until the roads meet.')));
   root.querySelector<HTMLButtonElement>('.place-open')!.onclick = () => openPlaceMap(ed);
   root.querySelector<HTMLButtonElement>('.place-line-up')!.onclick = () => { leaveHouseSettings(); startLineUp(ed); };
+  if (followedRobots(ed).some((r) => r.track.source !== 'sensors')) {      // #953
+    const b = h('button', { type: 'button', class: 'place-line-up', 'data-place': 'robot' }, t('Line up the robot\'s map…')) as HTMLButtonElement;
+    b.onclick = () => { leaveHouseSettings(); startAlignRobot(ed); };
+    root.append(b, h('div', { class: 'place-note' }, t('When the mower is shown beside where it really is. Only the robot\'s map moves.')));
+  }
   const row = (label: string, id: string, ...nodes: Node[]) => h('div', { class: 'row' }, h('label', { for: id }, label), h('div', { class: 'vals' }, ...nodes));
   const note = (text: string) => h('div', { class: 'place-note' }, text);
   const button = (text: string, fn: () => void, attrs: Record<string, string> = {}) => {

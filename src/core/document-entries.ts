@@ -1,8 +1,9 @@
 // Adding or removing whole entries without reading the whole house file again (#657): the new lines are parsed on
-// their own and put into the parsed file, and everything behind them moves along. Only three shapes of change:
+// their own and put into the parsed file, and everything behind them moves along. Only four shapes of change:
 //   - whole lines inserted into a block map or list, as entries of it
 //   - one whole entry, on lines of its own, removed from a block map or list
 //   - `, key: v` or `, v` added last in a `{...}` or `[...]`
+//   - one entry removed from a `{...}` or `[...]` on one line that keeps others
 // Each only where no comment, blank line, anchor or other thing the parser shares between neighbours is involved.
 // Anything else answers false, and the caller parses the whole text, as it did before.
 // test/document-entries.test.ts holds the result against a full parse.
@@ -187,11 +188,38 @@ function appendFlow(doc: Document.Parsed, text: string, at: number, insert: stri
   return true;
 }
 
+/** One entry removed from a `{...}` or `[...]` on one line that keeps others: `key: v, ` up to the next entry, or
+ *  `, key: v` when it is the last. A room that follows a moved wall loses its `rects` this way on every step of the drag. */
+function removeFlow(doc: Document.Parsed, text: string, start: number, end: number): boolean {
+  const gone = text.slice(start, end);
+  if (/[\n#]/.test(gone) || SHARED.test(gone)) return false;
+  const first = (c: Coll, k: number): number => (isMap(c) ? (c.items[k] as Pair<any>).key?.range?.[0] : c.items[k]?.range?.[0]) ?? -1;
+  const last = (c: Coll, k: number): Range | undefined => (isMap(c) ? ((c.items[k] as Pair<any>).value ?? (c.items[k] as Pair<any>).key) : c.items[k])?.range;
+  let i = -1;
+  const chain = chainTo(doc.contents, start, 0, (c) => {
+    const n = c.items.length, r = c.range as Range;
+    if (!c.flow || n < 2 || c.anchor || (c as any).tag || /[\n#]/.test(text.slice(r[0], r[1]))) return false;
+    if (isMap(c) && !(c.items as Pair<any>[]).every((p) => isScalar(p.key) && p.value)) return false;
+    for (let k = 0; k < n; k++) {
+      const e = last(c, k);
+      if (!e || e[0] === e[1] || e[1] !== e[2]) continue;                     // an empty value, or space the parser gave it
+      // not the last: from its start to the next one's; the last: from the end of the one before to its own end, at the bracket
+      if (k < n - 1 ? first(c, k) === start && first(c, k + 1) === end && text.slice(e[1], end) === ', '
+        : last(c, k - 1)?.[1] === start && e[1] === end && r[1] === end + 1 && gone.startsWith(', ') && first(c, k) === start + 2) { i = k; return true; }
+    }
+    return false;
+  });
+  if (!chain) return false;
+  chain[chain.length - 1]!.items.splice(i, 1);
+  move(doc, end, start - end, chain, []);
+  return true;
+}
+
 /** Makes `doc`, parsed from `text`, what parsing the text with [start, end) replaced by `insert` would give, when
- *  that change is one of the three above. False: `doc` is untouched and the new text has to be parsed. */
+ *  that change is one of the four above. False: `doc` is untouched and the new text has to be parsed. */
 export function patchEntries(doc: Document.Parsed, text: string, start: number, end: number, insert: string): boolean {
   // a `%YAML 1.1` head would read the new lines on their own otherwise than with the file
   if (!isMap(doc.contents) || text.charCodeAt(0) === 0xfeff || text.startsWith('%') || text.includes('\n%')) return false;
   if (start === end) return insert.startsWith(',') ? appendFlow(doc, text, start, insert) : insertLines(doc, text, start, insert);
-  return !insert && removeLines(doc, text, start, end);
+  return !insert && (removeLines(doc, text, start, end) || removeFlow(doc, text, start, end));
 }

@@ -13,7 +13,8 @@ import { findView, goodSun, LOWEST, realSun, type Camera, type Sun } from '../ph
 import { QUALITIES, type Quality } from '../photo/wish.ts';
 import { stuckText } from '../geom/camera-place.ts';
 import { LIGHTS, litScene, type Lights } from '../photo/lights.ts';
-import { stuckInPhoto } from '../photo/stand.ts';
+import { stuckInPhoto, withContext } from '../photo/stand.ts';
+import { photoContext } from '../photo/context.ts';
 import { exists, modelReader, needModels } from './model-files.ts';
 
 const HELP = `usage: home-studio photo <house.yaml> --out picture.png [--view ID | --camera x,y,z --target x,y,z [--fov DEG]] [--building NAME] [--alt NAME]
@@ -97,7 +98,8 @@ async function run(args: string[], signal?: AbortSignal): Promise<number> {
 
   const file = resolve(positionals[0]!), dir = dirname(file), { house } = loadHouse(v.alt === undefined ? await readFile(file, 'utf8') : await alternative(file, v.alt), { dir, lenient: true });
   await needModels(house.floors, dir);
-  const { nodes } = await build(house, { readFile: modelReader(dir), lenient: true, modelOnly: true }), g = gather(nodes), stuck = stuckInPhoto(house, nodes, g);
+  const { nodes } = await build(house, { readFile: modelReader(dir), lenient: true, modelOnly: true }), ctx = await photoContext(house, modelReader(dir));
+  const g = withContext(house, gather(nodes), ctx), stuck = stuckInPhoto(house, nodes, g, ctx);
   if (!g.pieces.length) throw new Wrong('there is nothing in this house to photograph');
   let camera: Camera;
   if (v.camera) {

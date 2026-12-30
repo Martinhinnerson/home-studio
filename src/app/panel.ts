@@ -27,6 +27,7 @@ import { isDeviceSelection } from './tool-devices.ts';
 import { isPointSelection } from './electrical-view.ts';
 import { circuitsSection, pointSection } from './panel-electrical.ts';
 import { sensorViewSection } from './panel-coverage.ts';
+import { robotSection } from './panel-robot.ts';
 import { audioSection } from './panel-audio.ts';
 import { belongsSection } from './belongs-ui.ts';
 import { arrangeSections, groupOfTitle, inGroup } from './panel-sections.ts';
@@ -35,6 +36,7 @@ import { lookSection } from './look-chooser.ts';
 import { bandSection } from './panel-bands.ts';
 import { unitsRows } from './panel-kitchen.ts';
 import { treeKindRow } from './panel-tree.ts';   // #782
+import { kitchenRunSection } from './panel-kitchen-run.ts';
 import { lampLightSection } from './panel-lighting.ts';
 import { showsHaArea } from './ha-line.ts';
 import { itemWord } from './words.ts';
@@ -84,6 +86,7 @@ import { openFrontView } from './section-view.ts';
 import { openingPresets } from './tool-opening-presets.ts';
 import { keepCentred } from './panel-rules.ts';
 import { linkSection } from './panel-links.ts';
+import { linkPiece, techRows, type TechUi } from './panel-tech.ts';
 import { flipDoor } from './door-flip.ts';
 import { exitRoom, isIsolated, isolateRoom } from './room-view.ts';
 import { featureSections, isFeaturePath, siteOverview } from './panel-site.ts';
@@ -437,6 +440,8 @@ export class Panel {
           isLamp && FACING_LAMPS.includes(current) && choose(t('Faces'), ['n', 'e', 's', 'w'], v.out ?? 's', out => update({ out })), ...pieceButton(ed));
         const look = lookSection(ed, s, v, () => this.render());   // #459: how it looks, with pictures
         if (look) this.el.append(inGroup(look, 'appearance'));
+        const robot = isDevice && robotSection(ed, s);   // #953
+        if (robot) this.el.append(inGroup(robot, 'relationships'));
       }
       if (list === 'motion') add(t('Position'), inGroup(this.row(t('Room'), String(v.room ?? '')), 'relationships'),
         this.row(t('Height'), this.num([...p, 'z'], v.z, 'm')));
@@ -462,7 +467,7 @@ export class Panel {
         }
         update({ entity: value || null, drop_refs: !value });
       };
-      add(t('Home Assistant'), this.row(t('Entity'), entity));
+      add(t('Home Assistant'), this.row(t('Entity'), entity), ...(isDevice ? techRows(this.techUi(p), v) : []));
       if (isDevice) {
         const model = h('input', { type: 'text', value: v.model ?? '', placeholder: t('lib:<id> or a .glb'), 'aria-label': t('Model') }) as HTMLInputElement;
         model.onchange = () => update({ model: model.value.trim() || null });
@@ -578,6 +583,7 @@ export class Panel {
     }
     if (s.kind === 'item') {
       add(t('Item'), this.row(t('Name'), this.text([...p, 'name'], v.name, v.type ? itemWord(String(v.type)) : '')), this.row(t('Type'), h('span', { class: 'ro' }, v.type ? itemWord(String(v.type)) : '—'), ...(replaceable(ed) ? [this.replaceButton()] : []), ...pieceButton(ed)), ...[treeKindRow(ed, [s], (l, ...c) => this.row(l, ...c))].filter((x) => !!x));
+      kitchenRunSection(ed, s, v, add, (l, ...c) => this.row(l, ...c));   // #945
       const look = isDeviceSelection(s) ? null : lookSection(ed, s, v, () => this.render());      // a lamp drawn as a model (#493); a device's is above
       if (look) this.el.append(inGroup(look, 'appearance'));
       const pos = this.el.appendChild(h('div', { class: 'sec' }, h('h4', {}, t('Position'))));
@@ -613,7 +619,13 @@ export class Panel {
         return this.row(label, this.seg(choices, now, k => this.set(path, kind === 'bool' ? k === 'true' : k)));
       }));
       add(t('Look'), this.inheritMat(t('Material'), 'material', this.targets(s, 'material')) ?? this.row(t('Material'), ...this.mat([...p, 'material'], v.material, 'default')));
-      if (!isDeviceSelection(s)) add(t('Home Assistant'), this.row(t('Entity'), this.ha([...p, 'entity'], v.entity, 'entity')));
+      if (!isDeviceSelection(s)) {
+        const linked = this.ha([...p, 'entity'], v.entity, 'entity');
+        linkPiece(ed, p, v, linked, linked.onchange as ((e: Event) => unknown) | null);
+        add(t('Home Assistant'), this.row(t('Entity'), linked), ...(v.entity ? techRows(this.techUi(p), v) : []));
+      }
+      const robot = robotSection(ed, s);   // #953
+      if (robot) this.el.append(inGroup(robot, 'relationships'));
       return true;
     }
     return false;
@@ -882,6 +894,11 @@ export class Panel {
     // Mounted on first focus: the list is fetched from Home Assistant only when someone wants it.
     input.addEventListener('focus', () => { if (mountHaField(input, () => this.ed.raw, path)) input.dispatchEvent(new FocusEvent('focus')); }, { once: true });
     return input;
+  }
+
+  private techUi(path: Path): TechUi {
+    return { ed: this.ed, path, row: (l, ...c) => this.row(l, ...c), ha: (at, value, domain) => this.ha(at, value, 'entity', domain),
+      set: (at, value) => void this.set(at, value), unset: (at) => void this.unset(at) };
   }
 
   private mat(path: Path, value: unknown, placeholder = '', inherited = placeholder): HTMLElement[] {

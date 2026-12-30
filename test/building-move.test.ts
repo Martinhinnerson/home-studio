@@ -222,7 +222,7 @@ describe('building.copy (#601)', () => {
     const r = stage([copy, { op: 'building.turn', building: 'Guest house', deg: 90 }, turn(180)]);
     const scene = await build({ ...r.document.house(), defaults: { ...r.document.house().defaults, furniture: 'simple' } }, { readFile: async () => { throw new Error('no models'); }, now: new Date(0) });
     expect(scene).toBeDefined();
-  }, 30000);
+  }, 120_000);   // a limit for a loaded machine, not for the work (#760, #943)
 
   test('refuses a name in use, a copy on the spot, and the house', () => {
     fails([{ ...copy, name: 'Cottage' }], /already a building/);

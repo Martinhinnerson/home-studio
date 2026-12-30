@@ -14,6 +14,7 @@ import { basename, delimiter, dirname, join, normalize, relative, resolve, sep }
 import { parse as parseYaml } from 'yaml';
 import index from './index.html';
 import { handleTasks } from './tasks-api.ts';
+import { handleMesh } from './mesh-api.ts';
 import { handleAnnotations } from './annotations-api.ts';
 import { createHaApi } from './ha-api.ts';
 import { handleLm } from './map-lm-api.ts';
@@ -184,7 +185,7 @@ export function serveEditor(houses: () => Map<string, string>, port = 0, dev = f
       // Features of this server, so the page can ask without provoking a failed request.
       '/api/project-files': (req: Request) => handleProjectFiles(req, houseDirOf(req)),   // names of palettes/, models/ ... for .hstudio export (#304)
       '/api/share-runtime': async () => new Response(await (await import('../share/bundle.ts')).shareRuntime(), { headers: { 'content-type': 'text/javascript; charset=utf-8' } }),   // the shared page's code (#631)
-      '/api/features': async () => Response.json({ pictures: !!photos && await photos.offered(), tasks: dev, ha: dev, lantmateriet: dev, agent: !!agent?.enabled, library, versions: library, alternatives: library, records: library, automations: library, wishes: library, ...(saves ? { saves: saves.names() } : {}) }),
+      '/api/features': async () => Response.json({ pictures: !!photos && await photos.offered(), tasks: dev, ha: dev, lantmateriet: dev, agent: !!agent?.enabled, library, versions: library, alternatives: library, records: library, mesh: library, automations: library, wishes: library, ...(saves ? { saves: saves.names() } : {}) }),
       // The task list is a development tool: no routes in a production run.
       '/api/tasks': (req: Request) => dev ? handleTasks(req, tasksDir) : new Response('not found', { status: 404 }),
       '/api/tasks/*': (req: Request) => dev ? handleTasks(req, tasksDir) : new Response('not found', { status: 404 }),
@@ -209,6 +210,7 @@ export function serveEditor(houses: () => Map<string, string>, port = 0, dev = f
       '/api/library/houses/*': (req: Request, srv: any) => library ? handleHouses(req, srv) : new Response('not found', { status: 404 }),
       '/api/measure': (req: Request, srv: any) => library ? handleMeasure(req, srv, houseDirOf(req)) : new Response('not found', { status: 404 }),
       '/api/records': (req: Request, srv: any) => library ? handleRecords(req, srv, houseDirOf(req)) : new Response('not found', { status: 404 }),
+      '/api/mesh': (req: Request, srv: any) => library ? handleMesh(req, srv, houseDirOf(req)) : new Response('not found', { status: 404 }),   // the saved radio map (#968)
       '/api/wishes': (req: Request, srv: any) => library ? handleWishes(req, srv, houseDirOf(req)) : new Response('not found', { status: 404 }),   // the register's wishes (#396)
       '/api/automations': (req: Request, srv: any) => library ? handleAutomations(req, srv, houseDirOf(req)) : new Response('not found', { status: 404 }),   // drafts only (#286)
       '/api/photo': (req: Request, srv: any) => photos ? photos.handle(req, srv) : new Response('not found', { status: 404 }),

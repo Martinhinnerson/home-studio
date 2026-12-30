@@ -4,6 +4,7 @@
 import { sunVector, type SunPos } from '../core/solar.ts';
 import type { House } from '../core/spec.ts';
 import { buildLamp } from '../geom/lamps.ts';
+import { lampInModel } from '../geom/model-lights.ts';
 import { roofFaces } from '../geom/roof.ts';
 import { Materials } from '../geom/materials.ts';
 import type { Light } from './look.ts';
@@ -128,7 +129,7 @@ export function houseLamps(house: House): Lamp[] {
   const out: Lamp[] = [];
   for (const floor of house.floors) for (const item of floor.lamps) {
     try {
-      const built = buildLamp(item.entity ? item : { ...item, entity: 'light.unbound' }, { house, floor, z: floor.z, zBase: 0, ground: false, mats, readFile: async () => new Uint8Array() });
+      const lamp = lampInModel(floor, item), built = buildLamp(lamp.entity ? lamp : { ...lamp, entity: 'light.unbound' }, { house, floor, z: floor.z, zBase: 0, ground: false, mats, readFile: async () => new Uint8Array() });
       for (const l of built.twinLamps) out.push({ floor: floor.id, points: l.points as P3[], watts: Number(l.watts), color: l.color as RGB,
         uid: item.uid, key: l.entity === 'light.unbound' ? item.uid : String(l.entity), outdoor: l.outdoor === true });
     } catch { /* a lamp that cannot be built gives no light */ }

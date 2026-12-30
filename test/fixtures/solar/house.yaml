@@ -1,0 +1,33 @@
+# What shades solar panels (#962): a made-up house at latitude 59 with panels on its south slope (30 degrees) and an
+# 8 m tree to the south-west of them.
+format: 1
+house: Solar shade
+site:
+  ground: lawn
+  latitude: 59
+  longitude: 18
+  plot: [-12, -14, 22, 18]
+  outdoor:
+    - {id: oak, type: tree, name: Oak, at: [1.9, -5], r: 3, trunk: 3.2}   # 8 m to its top
+floors:
+  - id: ground
+    z: 0
+    height: 2.5
+    walls:
+      - {from: [0, 0], to: [10, 0], outer: true}
+      - {from: [10, 0], to: [10, 8], outer: true}
+      - {from: [10, 8], to: [0, 8], outer: true}
+      - {from: [0, 8], to: [0, 0], outer: true}
+    rooms:
+      - {key: hall, name: Hall, rects: [[0, 0, 10, 8]]}
+  - id: roof
+    kind: roof
+    roofs:
+      - name: Roof
+        rect: [0, 0, 10, 8]
+        type: gable
+        ridge: x
+        pitch: 30
+        overhang: 0.4
+        solar:
+          - {side: s, at: 5, up: 0.5, rows: 2, columns: 5, entity: sensor.solar_power}

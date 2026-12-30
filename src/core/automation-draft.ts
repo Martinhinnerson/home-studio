@@ -8,6 +8,7 @@
 // Pure and read-only: a normalized house and its raw document go in, plain data comes out. Nothing here reads or
 // writes files or talks to Home Assistant; installing is a separate, reviewed step (cli/automation.ts).
 import { stringify } from 'yaml';
+import { ACTIONS, draftRefs, isObj, kindOf, list, TRIGGERS } from './automation-refs.ts';
 import type { House } from './spec.ts';
 import { modelFromHouse } from './home-graph-model.ts';
 import type { ModelNode } from './home-graph.ts';
@@ -16,6 +17,7 @@ import { neverActs } from './automation-never.ts';
 import { sunHhmm, sunPeriod, sunSite, yearSun, type Period, type SunDay } from './sun-day.ts';
 import type { Zone } from './solar.ts';
 
+export { ACTIONS, draftRefs, TRIGGERS } from './automation-refs.ts';
 export const DRAFT_FORMAT = 'home-studio-automation';
 export const NAME_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
@@ -36,9 +38,7 @@ export interface Problem { severity: Severity; code: ProblemCode; at: string; re
   /** sun-season: the period as read; sun-missing: which sun event. */
   period?: Period; sun?: 'sunrise' | 'sunset' }
 
-export const TRIGGERS = ['motion', 'occupied', 'vacant', 'opened', 'closed', 'pressed', 'sun', 'time'] as const;
 export const CONDITIONS = ['between', 'dark', 'someone_home', 'nobody_home'] as const;
-export const ACTIONS = ['turn_on', 'turn_off', 'toggle'] as const;
 /** Domains whose turn_on/turn_off/toggle a draft may call. */
 export const SWITCHABLE = ['light', 'switch', 'fan', 'input_boolean', 'media_player'];
 
@@ -123,10 +123,6 @@ export function findPlace(ix: ModelIndex, text: string): { id: string } | { erro
 
 // ---- reading a draft ---------------------------------------------------------------------------------
 
-const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === 'object' && !Array.isArray(v);
-const list = (v: unknown): unknown[] => (v === undefined || v === null ? [] : Array.isArray(v) ? v : [v]);
-/** The one key of a spec that names its kind, e.g. `motion` in {motion: ground/hall}. */
-const kindOf = (spec: Record<string, any>, kinds: readonly string[]) => Object.keys(spec).find((k) => kinds.includes(k));
 const ACTION_KEYS = new Set(['only', 'for', 'brightness']);
 const OPTION_KEYS: Record<string, string[]> = { occupied: ['for'], vacant: ['for'], opened: ['for'], closed: ['for'], sun: ['offset'], dark: ['below', 'sensor'] };
 
@@ -200,24 +196,6 @@ export function readDraft(v: unknown, name?: string): { draft: Draft; problems: 
     if (s.brightness !== undefined && k !== 'turn_on') bad(at, 'brightness goes with turn_on');
   });
   return { draft, problems };
-}
-
-/** Every model reference in a draft, with where. */
-export function draftRefs(d: Draft): { at: string; ref: string; set: (id: string) => void }[] {
-  const out: { at: string; ref: string; set: (id: string) => void }[] = [];
-  d.trigger.forEach((s, i) => { const k = isObj(s) && kindOf(s, TRIGGERS); if (k && k !== 'sun' && k !== 'time' && typeof s[k] === 'string') out.push({ at: `trigger[${i}]`, ref: s[k], set: (id) => { s[k] = id; } }); });
-  d.conditions.forEach((s, i) => {
-    if (!isObj(s)) return;
-    if (typeof s.dark === 'string') out.push({ at: `conditions[${i}]`, ref: s.dark, set: (id) => { s.dark = id; } });
-    if (typeof s.sensor === 'string') out.push({ at: `conditions[${i}]`, ref: s.sensor, set: (id) => { s.sensor = id; } });
-  });
-  d.actions.forEach((s, i) => {
-    const k = isObj(s) && kindOf(s, ACTIONS);
-    if (!k) return;
-    const many = Array.isArray(s[k]);
-    list(s[k]).forEach((r, j) => { if (typeof r === 'string') out.push({ at: `actions[${i}]`, ref: r, set: (id) => { if (many) s[k][j] = id; else s[k] = id; } }); });
-  });
-  return out;
 }
 
 /** The draft with each reference turned into its model id (names, keys allowed) and `names` filled in. Changes `d`. */

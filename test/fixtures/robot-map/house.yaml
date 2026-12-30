@@ -1,0 +1,20 @@
+house: Robot map test
+site:
+  grade: -0.1
+  plot: [-6, -10, 24, 14]
+  ground: lawn
+  geo: {lat: 59.0, lon: 18.0}
+  outdoor:
+    - {type: box, model: "lib:robot-mower", kind: mower, name: Mower, at: [11.2, 2], rot: 0, size: [0.61, 0.66, 0.26], entity: lawn_mower.mapped, track: {source: mammotion, position: device_tracker.mapped}}
+floors:
+  - id: ground
+    name: Ground floor
+    z: 0
+    height: 2.5
+    walls:
+      - {from: [0, 0], to: [10, 0]}
+      - {from: [10, 0], to: [10, 8]}
+      - {from: [10, 8], to: [0, 8]}
+      - {from: [0, 8], to: [0, 0]}
+    rooms:
+      - {key: living, name: Living room, rects: [[0, 0, 10, 8]], floor: wood_floor}

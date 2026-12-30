@@ -72,7 +72,7 @@ describe('K1 full snapshot', () => {
     expect(s.automations).toEqual([{ entity_id: 'automation.hall_motion_light', id: '1700000000001', name: 'Hall motion light', state: 'on', mode: 'single', last_triggered: '2026-12-21T09:00:00+00:00', area_id: 'hall', labels: [] }]);
     expect(s.cameras.map((c) => [c.entity_id, c.available, c.area_id])).toEqual([['camera.front', true, 'hall'], ['camera.garden', false, null]]);
     expect(s.services.find((x) => x.domain === 'light')!.services).toEqual(['toggle', 'turn_off', 'turn_on']);
-    expect(s.writes).toEqual({ path: 'opt-in-session', actions: expect.arrayContaining([{ kind: 'light.turn_on', domain: 'light', service: 'turn_on', data: ['brightness'] }]) });
+    expect(s.writes).toEqual({ path: 'opt-in-session', actions: expect.arrayContaining([{ kind: 'light.turn_on', domain: 'light', service: 'turn_on', data: ['brightness', 'rgb_color', 'color_temp_kelvin', 'effect', 'transition'] }]) });
     expect(s.capabilities.integrations.count).toBe(5);       // hue, zha, template, automation, onvif
     expect(s.states.find((x) => x.entity_id === 'sensor.kitchen_temperature')).toMatchObject({ state: '21.5', attributes: { unit_of_measurement: '°C' } });
     const caps = await body(await api.handle(get('/api/ha/capabilities')));

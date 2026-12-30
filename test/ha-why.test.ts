@@ -176,7 +176,7 @@ test('bad questions are refused, a lost connection says so without the token, an
 
 test('the read-only list holds these reads and nothing that acts', async () => {
   expect([...READ_ONLY].sort()).toEqual(['auth', 'config/area_registry/list', 'config/device_registry/list', 'config/entity_registry/list', 'config/floor_registry/list', 'config/label_registry/list',
-    'get_config', 'get_services', 'get_states', 'history/history_during_period', 'logbook/get_events', 'ping', 'recorder/list_statistic_ids', 'recorder/statistics_during_period', 'subscribe_events', 'trace/contexts', 'trace/get']);
+    'energy/get_prefs', 'get_config', 'get_services', 'get_states', 'history/history_during_period', 'logbook/get_events', 'ping', 'recorder/list_statistic_ids', 'recorder/statistics_during_period', 'subscribe_events', 'trace/contexts', 'trace/get']);
   const ha = startFakeHa(), c = new HaConnection(ha.url, FAKE_TOKEN);
   cleanups.push(() => { c.close(); ha.stop(); });
   await c.connect();

@@ -345,6 +345,14 @@ export const MODEL_NAMES: Record<string, string> = {
   'lib:treadmill': msg('Treadmill'),
   'lib:wall-clock': msg('Wall clock'),
   'lib:wheelbarrow': msg('Wheelbarrow'),
+  'lib:electricity-meter': msg('Electricity meter'),
+  'lib:home-battery': msg('Home battery'),
+  'lib:solar-inverter': msg('Solar inverter'),
+  'lib:nas': msg('Network storage (NAS)'),
+  'lib:network-switch': msg('Network switch'),
+  'lib:printer-3d': msg('3D printer'),
+  'lib:server-rack': msg('Server rack'),
+  'lib:ups': msg('UPS (backup power)'),
 };
 
 /** A name made from a file name or id nobody has named: "tableCoffee-2.glb" reads "Table coffee 2". */

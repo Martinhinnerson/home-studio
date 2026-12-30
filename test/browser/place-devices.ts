@@ -2,11 +2,13 @@
 // and a made-up house: the list, placing by click and by room, undo, a refusal, skip and bring back, reload, no
 // Home Assistant, a server without it. Screenshots go to KEEP_PNG (a folder) or a temporary folder.
 import { strict as assert } from 'node:assert';
-import { copyFileSync, mkdirSync, mkdtempSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { chromium, serveEditor, track, type Page } from './guard.ts';
 import { FAKE_TOKEN, startFakeHa } from '../ha-fake.ts';
+import { planHouse } from '../fixtures/energy/house.ts';
+import { FULL } from '../fixtures/energy/prefs.ts';
 
 // never the owner's settings or instance
 delete process.env.HA_URL;
@@ -18,7 +20,13 @@ const dir = mkdtempSync(join(tmpdir(), 'place-house-'));
 copyFileSync(join(import.meta.dir, '../fixtures/place-guide/house.yaml'), join(dir, 'house.yaml'));
 
 const fake = track(startFakeHa(FAKE_TOKEN, { full: true }));
-const server = serveEditor(() => new Map([['place', dir]]), 0, true);
+// a home whose Energy settings name panels and a battery (#959)
+const cabin = mkdtempSync(join(tmpdir(), 'place-energy-'));
+writeFileSync(join(cabin, 'house.yaml'), planHouse);
+const sunny = track(startFakeHa(FAKE_TOKEN, { full: true, energy: FULL, states: [
+  { entity_id: 'sensor.south_power', state: '3000', attributes: { friendly_name: 'Sunbox power', device_class: 'power', unit_of_measurement: 'W' } },
+  { entity_id: 'sensor.battery_level', state: '64', attributes: { friendly_name: 'Cell one', device_class: 'battery', unit_of_measurement: '%' } }] }));
+const server = serveEditor(() => new Map([['place', dir], ['cabin', cabin]]), 0, true);
 const browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' });
 const errors: string[] = [], leaks: string[] = [];
 
@@ -159,6 +167,27 @@ try {
   await phone.screenshot({ path: join(shots, 'phone-sv.png') });
   await phone.close();
 
+  // the battery and the inverter are named, and the panels go on the roof, onto the group drawn there (#959)
+  process.env.HA_URL = sunny.url;
+  const energy = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
+  watch(energy);
+  await energy.goto(`${server.url}?example=cabin&view=plan`);
+  await openGuide(energy);
+  await energy.locator('.guide-progress').waitFor();
+  await energy.getByText('Battery for the home').waitFor();
+  await energy.getByText('Inverter for the solar panels').waitFor();
+  await row(energy, 'South roof').scrollIntoViewIfNeeded();
+  await energy.screenshot({ path: join(shots, 'desktop-energy.png') });
+  await row(energy, 'South roof').click();
+  await clickPlan(energy, 4, 2.5);
+  await energy.waitForFunction(() => (window as any).studio.ed.raw.floors.find((f: any) => f.roofs)?.roofs[0].solar[0].entity === 'sensor.south_power');
+  assert.match(await status(energy), /South roof is on the roof\./);
+  await energy.getByText('Inverter for the solar panels').first().waitFor();       // still to be placed itself
+  await energy.screenshot({ path: join(shots, 'desktop-energy-placed.png') });
+  assert(!sunny.received.some((m) => m.type === 'call_service'), 'nothing was written to Home Assistant');
+  await energy.close();
+  process.env.HA_URL = fake.url;
+
   // a server without Home Assistant (the static page): no entry
   const bare = await (await browser.newContext()).newPage();
   watch(bare);
@@ -176,5 +205,6 @@ try {
   await browser.close();
   server.stop(true);
   fake.stop();
+  sunny.stop();
 }
 process.exit(0);

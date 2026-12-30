@@ -19,7 +19,7 @@ type Obj = Record<string, any>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v);
 
 /** Keys that belong to one thing and never to a shared definition: where it is, who it is, what it is bound to. */
-export const COMPONENT_LOCAL_KEYS = ['id', 'uid', 'src', 'name', 'at', 'rect', 'points', 'rot', 'entity', 'entity_down', 'sensor_doors', 'gates',
+export const COMPONENT_LOCAL_KEYS = ['id', 'uid', 'src', 'name', 'at', 'rect', 'points', 'rot', 'entity', 'entity_down', 'segments', 'sensor_doors', 'gates',
   'component', 'ha', 'area', 'confirmed', 'guessed', 'provenance'] as const;
 const LOCAL = new Set<string>(COMPONENT_LOCAL_KEYS);
 /** The lists whose entries may use a component, as [section path, list key]. */

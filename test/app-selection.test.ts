@@ -36,7 +36,7 @@ test('wall reorder cannot leave selection on a reused slot', () => {
   expect(ed.selection).toBeNull();
 });
 
-test('opening property edits survive but deleting a sibling invalidates selection', () => {
+test('opening property edits survive, and deleting a sibling keeps the same opening selected at its new place (#943)', () => {
   const ed = editor();
   ed.select(ed.openingSel('ground.walls[0]', 1));
   const path = ['floors', 0, 'walls', 0, 'openings'];
@@ -45,6 +45,10 @@ test('opening property edits survive but deleting a sibling invalidates selectio
   ed.redo();
   expect(ed.selection?.index).toBe(1);
   ed.edit(d => d.remove([...path, 0]));
+  expect(ed.selection?.index).toBe(0);
+  expect(ed.selection?.path).toEqual([...path, 0]);
+  expect(ed.doc!.get([...ed.selection!.path, 'offset'])).toBe(3);      // the one picked, not its neighbour
+  ed.edit(d => d.remove([...path, 0]));                                // itself gone: nothing
   expect(ed.selection).toBeNull();
 });
 

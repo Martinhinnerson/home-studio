@@ -14,7 +14,6 @@ import { elements, floorName, showOne } from './find-select.ts';
 import { haEntities, haStatus } from './ha-data.ts';
 import { createHaLive, type HaLive } from './ha-live.ts';
 import { createPanelLive } from './ha-panel-live.ts';
-import { fetchFeatures } from './hosted.ts';
 import { t, tn } from './i18n.ts';
 import { h } from './panel.ts';
 import { docHouse } from './tool-roof.ts';
@@ -25,9 +24,6 @@ const DO: Record<WalkDo, () => string> = {
   play: () => t('Start or pause something on it.'), run: () => t('Switch it on, or off if it is on.'), climate: () => t('Switch it on or off.'), use: () => t('Switch it on or off, or change something on it.'),
 };
 const MOST_CHARS = 12_000, MOST = 500;      // the stream's address names every entity it follows
-
-/** Whether there is a Home Assistant to listen to here: its own panel, or a server that can reach one. */
-export const canWalk = (): Promise<boolean> => (inPanel() ? Promise.resolve(true) : fetchFeatures().then(async (r) => r.ok && (await r.json()).ha === true).catch(() => false));
 
 async function readEntities(): Promise<HaSnapshot | null> {
   if (!inPanel()) return (await haStatus())?.configured ? haEntities(true) : null;

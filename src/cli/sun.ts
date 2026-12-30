@@ -2,11 +2,13 @@
 import { readFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { loadHouse } from '../core/index.ts';
-import { studyDay, defaultDates, type DayStudy } from '../core/sun-study.ts';
+import { studyDay, defaultDates, type DayStudy, type Place } from '../core/sun-study.ts';
 import { incidenceOf, isSun, sunAt, sunMinutes, sunTable } from '../core/sun-table.ts';
 import { neighbours } from '../build.ts';
 import { plannedHouse } from '../core/part-states.ts';
-class CliFailure extends Error {}
+import type { House } from '../core/spec.ts';
+
+export class CliFailure extends Error {}
 
 const HELP = `usage: home-studio sun <house.yaml> [--date YYYY-MM-DD] [--lat N --lon E] [--north DEG] [--tz HOURS|ZONE] [--json]
 Hours of direct sun per window on a day (default: both solstices and equinoxes of this year; --date repeatable as a
@@ -26,22 +28,19 @@ export async function runSun(argv: string[]): Promise<number> {
   catch (e) { if (e instanceof CliFailure) { console.error(e.message); return 2; } throw e; }
 }
 
-async function run(argv: string[]): Promise<number> {
+/** The options of `sun` and `solar`. */
+export function optionsOf(argv: string[]): { pos: string[]; opt: Record<string, string> } {
   const pos: string[] = [], opt: Record<string, string> = {};
   for (let i = 0; i < argv.length; i++) {
-    if (argv[i] === '--json') opt.json = '';
-    else if (argv[i] === '--table') opt.table = '';
-    else if (argv[i] === '--help') { console.log(HELP); return 0; }
+    if (['--json', '--table', '--help'].includes(argv[i])) opt[argv[i].slice(2)] = '';
     else if (argv[i].startsWith('--')) opt[argv[i].slice(2)] = argv[++i] ?? '';
     else pos.push(argv[i]);
   }
-  if (!pos[0]) { console.log(HELP); return 1; }
-  const file = resolve(pos[0]);
-  let loaded;
-  try { loaded = loadHouse(await readFile(file, 'utf8'), { dir: dirname(file), lenient: true }); }
-  catch (e) { throw new CliFailure(`${file}: ${e instanceof Error ? e.message : e}`); }
-  if ('table' in opt) return table(loaded, file, opt);
-  const site = loaded.house.site;
+  return { pos, opt };
+}
+
+/** Where the house stands and its time zone: the options, else its file. */
+export function placeOf(opt: Record<string, string>, site: House['site']): Place {
   const latitude = opt.lat !== undefined ? Number(opt.lat) : site.latitude, longitude = opt.lon !== undefined ? Number(opt.lon) : site.longitude;
   if (latitude == null || longitude == null || !Number.isFinite(latitude) || !Number.isFinite(longitude))
     throw new CliFailure('no location: the house has no site.latitude/longitude; pass --lat and --lon');
@@ -54,9 +53,27 @@ async function run(argv: string[]): Promise<number> {
       try { new Intl.DateTimeFormat('en', { timeZone: tz }); } catch { throw new CliFailure(`unknown time zone '${tz}' (want a name like Europe/Stockholm, or UTC offset hours)`); }
     }
   }
-  const dates = opt.date ? opt.date.split(',') : defaultDates(new Date().getUTCFullYear());
-  for (const d of dates) if (!/^\d{4}-\d\d-\d\d$/.test(d)) throw new CliFailure(`bad date '${d}', want YYYY-MM-DD`);
-  const place = { latitude, longitude, north, tz };
+  return { latitude, longitude, north, tz };
+}
+
+/** `--date`: one or more, with commas between them; null: not given. */
+export function datesOf(date: string | undefined): string[] | null {
+  const dates = date ? date.split(',') : null;
+  for (const d of dates ?? []) if (!/^\d{4}-\d\d-\d\d$/.test(d)) throw new CliFailure(`bad date '${d}', want YYYY-MM-DD`);
+  return dates;
+}
+
+async function run(argv: string[]): Promise<number> {
+  const { pos, opt } = optionsOf(argv);
+  if ('help' in opt) { console.log(HELP); return 0; }
+  if (!pos[0]) { console.log(HELP); return 1; }
+  const file = resolve(pos[0]);
+  let loaded;
+  try { loaded = loadHouse(await readFile(file, 'utf8'), { dir: dirname(file), lenient: true }); }
+  catch (e) { throw new CliFailure(`${file}: ${e instanceof Error ? e.message : e}`); }
+  if ('table' in opt) return table(loaded, file, opt);
+  const site = loaded.house.site;
+  const place = placeOf(opt, site), { latitude, longitude, north, tz } = place, dates = datesOf(opt.date) ?? defaultDates(new Date().getUTCFullYear());
   const days: DayStudy[] = dates.map(d => studyDay(plannedHouse(loaded.house), d, place));
   if ('json' in opt) { console.log(JSON.stringify({ version: 1, place, days }, null, 1)); return 0; }
   console.log(`sun at ${latitude}, ${longitude} (${typeof tz === 'string' ? tz : `UTC${tz >= 0 ? '+' : ''}${tz}`}, north ${north}°)`);

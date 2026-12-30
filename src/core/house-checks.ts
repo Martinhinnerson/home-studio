@@ -8,6 +8,7 @@ import { stackOf } from './outbuild.ts';
 import { boxOnSite, rectRing, ringToSite, toSite } from './frame.ts';
 import { showLength } from './display-units.ts';
 import { normalize } from './normalize.ts';
+import { followProblem, robotsOf } from './robot-house.ts';
 
 export interface FarOff {
   code: 'far-off';
@@ -33,7 +34,11 @@ export interface FloorOverlap {
   message: string;
 }
 
-export type HouseCheck = FarOff | FloorOverlap;
+/** A followed robot that cannot be shown. `geo`: it says where it is on the globe, and the house does not (#950); `map`: its
+ *  own map is not lined up with the drawing (#953). */
+export interface RobotPlace { code: 'robot-place'; why: 'geo' | 'map'; id: string; name: string; floor: string; at?: P2; message: string }
+
+export type HouseCheck = FarOff | FloorOverlap | RobotPlace;
 
 const union = (rects: Rect[]): Rect | null => rects.length
   ? [Math.min(...rects.map((r) => r[0])), Math.min(...rects.map((r) => r[1])), Math.max(...rects.map((r) => r[2])), Math.max(...rects.map((r) => r[3]))]
@@ -154,9 +159,19 @@ function floorOverlaps(house: House): FloorOverlap[] {
   return out;
 }
 
+/** Followed robots that cannot be shown: with GPS in a house without site.geo (#950), or with a map not lined up (#953). */
+function robotPlaces(house: House): RobotPlace[] {
+  return robotsOf(house).flatMap((r) => {
+    const why = followProblem(house, r), name = r.name ?? r.id;
+    return why ? [{ code: 'robot-place' as const, why, id: r.id, name, floor: r.floor, ...(r.at && { at: r.at }),
+      message: why === 'geo' ? `${name} says where it is by GPS, but the house has no place on the map (site.geo), so it is not shown where it drives`
+        : `${name} has a map of its own that is not lined up with the drawing (track.map), so it is not shown where it drives` }] : [];
+  });
+}
+
 /** Every check, the floors first. */
 export function houseChecks(house: House): HouseCheck[] {
-  return [...floorOverlaps(house), ...farOff(house)];
+  return [...floorOverlaps(house), ...farOff(house), ...robotPlaces(house)];
 }
 
 /** The messages a change brought: what the house after it says that the house before it did not (both as raw house data).

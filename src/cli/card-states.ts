@@ -76,7 +76,7 @@ const WORDS: Record<string, readonly string[]> = {
 /** Attributes the viewer reads as numbers, with their range. */
 const NUMBERS: Record<string, Record<string, [number, number]>> = {
   cover: { current_position: [0, 100], current_tilt_position: [0, 100] },
-  light: { brightness: [0, 255], color_temp_kelvin: [1000, 20000] },
+  light: { brightness: [0, 255], color_temp_kelvin: [1000, 20000], min_color_temp_kelvin: [1000, 20000], max_color_temp_kelvin: [1000, 20000] },
   sun: { elevation: [-90, 90], azimuth: [0, 360] },
   weather: { cloud_coverage: [0, 100], temperature: [-90, 60], wind_speed: [0, 400], wind_bearing: [0, 360] },
 };
@@ -96,6 +96,10 @@ function whyBad(entity: string, state: string, a: Record<string, unknown>, numbe
   }
   const rgb = a.rgb_color;
   if (d === 'light' && rgb !== undefined && !(Array.isArray(rgb) && rgb.length === 3 && rgb.every((x) => typeof x === 'number' && x >= 0 && x <= 255))) return 'rgb_color is three numbers from 0 to 255';
+  for (const [k, n] of [['rgbw_color', 4], ['rgbww_color', 5]] as const) {
+    const c = a[k];
+    if (d === 'light' && c !== undefined && !(Array.isArray(c) && c.length === n && c.every((x) => typeof x === 'number' && x >= 0 && x <= 255))) return `${k} is ${n === 4 ? 'four' : 'five'} numbers from 0 to 255`;
+  }
   if (state === 'unavailable' || state === 'unknown') return null;
   const words = WORDS[d];
   if (words && !words.includes(state)) return `cannot be '${state}' (${words.join(', ')})${d === 'cover' && Number.isFinite(Number(state)) ? `; half open is {state: open, attributes: {current_position: 50}}` : ''}`;

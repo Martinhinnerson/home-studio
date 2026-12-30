@@ -11,7 +11,7 @@ export function unbound(value: any, dropped: string[]): any {
     if (Array.isArray(v)) { const n = dropped.length, out = v.map(walk).filter((x) => x !== undefined); return out.length || n === dropped.length ? out : undefined; }
     if (!isObj(v)) return v;
     const n = dropped.length, out: Record<string, any> = {};
-    for (const [k, x] of Object.entries(v)) { const y = walk(x); if (y !== undefined) out[k] = y; }
+    for (const [k, x] of Object.entries(v)) { const was = dropped.length, y = walk(x); if (y !== undefined && !(k === 'segments' && dropped.length > was)) out[k] = y; }   // a strip's segments are nothing without their lights (#966)
     return Object.keys(out).length || n === dropped.length ? out : undefined;
   };
   return walk(value) ?? {};

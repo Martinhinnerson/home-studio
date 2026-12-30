@@ -65,6 +65,16 @@ test('rename matched by unique_id (and registry id) proposes a rebind with E2 op
   expect(rec.graph?.digest).toMatch(/^[0-9a-f]{16}$/);
 });
 
+test('a renamed part of a strip is relinked where it stands; the strip keeps its own light (#966)', () => {
+  const text = HOUSE.replace('{entity: light.old_lamp, kind: ceiling, at: [4, 2], name: Old}', '{entity: light.pendant, kind: strip, points: [[1, 1], [3, 1]], name: Strip, segments: [light.kitchen_spots, light.old_lamp]}')
+    .split('\n').filter((l) => !/kind: spots|name: Pendant/.test(l)).join('\n');
+  const l = loadHouse(text), next = snap(r => { r.entities![1]!.entity_id = 'light.new_lamp'; r.states![1]!.entity_id = 'light.new_lamp'; }, 2);
+  const p = lampId(reconcile(snap(), next, modelFromHouse(l.house, l.document.raw(), 'r1')), 'light.old_lamp');
+  expect(p.ops).toEqual([{ op: 'ha.relink', entity: 'light.old_lamp', to: 'light.new_lamp' }]);
+  applyCommands(l.document, p.ops as never);
+  expect(l.document.raw().floors[0].lamps[0]).toMatchObject({ entity: 'light.pendant', segments: ['light.kitchen_spots', 'light.new_lamp'] });
+});
+
 test('a device moved to another area shows as a moved device and moved entities; a bound entity leaving its room is a review', () => {
   const rec = reconcile(snap(), snap(r => { r.devices![0].area_id = 'hall'; r.entities![0].area_id = 'hall'; }, 2), model());
   expect(rec.movedDevices).toEqual([{ device: 'd1', name: 'Pendant device', area: { from: 'kitchen', to: 'hall' } }]);

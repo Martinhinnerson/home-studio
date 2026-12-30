@@ -161,7 +161,7 @@ export function insertFloor(doc: HouseDocument, c: { above?: string; below?: str
 
 export interface FloorRef { at: string; ref: string; what: string; effect?: string }
 
-const HA_KEYS = new Set(['entity', 'entity_down', 'sensor', 'area', 'temperature', 'humidity', 'presence']);
+const HA_KEYS = new Set(['entity', 'entity_down', 'sensor', 'area', 'temperature', 'humidity', 'presence', 'soc', 'power', 'progress']);
 const NOT_REFS = new Set(['building', 'id', 'name', 'type', 'kind', 'model', 'material', 'title', 'text', 'note', 'number']);
 const FLOOR_KEYS = new Set(['floor', 'level', 'on', 'from', 'to']);
 
@@ -188,6 +188,7 @@ function bindings(f: any, fid: string): FloorRef[] {
     if (!isObj(v)) return;
     for (const [k, x] of Object.entries(v)) {
       if (HA_KEYS.has(k) && typeof x === 'string' && x) out.push({ at: `${at}.${k}`, ref: x, what: 'Home Assistant binding' });
+      else if (k === 'segments' && Array.isArray(x) && x.every((e) => typeof e === 'string')) x.forEach((e, i) => out.push({ at: `${at}.${k}[${i}]`, ref: e, what: 'Home Assistant binding' }));   // a strip's (#966)
       else walk(x, `${at}.${k}`);
     }
   };

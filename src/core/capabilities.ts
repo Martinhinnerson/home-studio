@@ -1,13 +1,16 @@
 // Shared device capability catalogue (roadmap E3, task #241): per device kind, which HA entities it covers, how a
 // raw HA state maps to a normalised visual state, which actions are allowed and what to show when a viewer can't
 // draw it. Plain data and pure functions with no DOM, three.js or fetch, so the HA card can vendor this file.
-// The only import is CONTROL_SERVICES, the single source of registered actions (src/ha/client.ts): actions are
-// linked to it, never copied.
+// It imports CONTROL_SERVICES, the single source of registered actions (src/ha/client.ts): actions are linked to it,
+// never copied; and light-colour.ts, how a light's attributes give its colour.
 //
-// Kinds so far: light, contact, cover, climate. Still to come (tracked in task #241): lock, garage door, appliance,
-// vacuum, charger, solar, irrigation, leak, presence.
+// Kinds so far: light, contact, cover, climate, battery, charger, solar (#961). Still to come (tracked in task #241):
+// lock, garage door, appliance, vacuum, irrigation, leak, presence.
 
 import { CONTROL_SERVICES } from '../ha/client.ts';
+import { lightColour } from './light-colour.ts';
+
+export { kelvinToRgb } from './light-colour.ts';
 
 export type RawState = { state?: unknown; attributes?: Record<string, any> | null; last_updated?: string | null } | null | undefined;
 
@@ -23,8 +26,12 @@ export interface VisualState {
   freshness: Freshness;
   /** 0 closed .. 1 level slats, covers with a tilt only. */
   tilt?: number;
-  /** rgb 0..1, lights only. */
+  /** rgb 0..1 as on a screen, lights only. Absent: the light tells no colour, the lamp's own is right. */
   color?: [number, number, number];
+  /** With `color`: it is a white of this temperature, not a colour. */
+  kelvin?: number;
+  /** The effect a light runs, by its integration's name. */
+  effect?: string;
   /** Measured temperature in the entity's own unit, climate only. */
   temperature?: number;
 }
@@ -39,6 +46,8 @@ export interface NormaliseOptions {
 
 export interface Capability {
   kind: DeviceKind;
+  /** Which entity is what is said by the thing in the house (its kind and keys), not by the entity itself. */
+  byDevice?: boolean;
   /** HA domains covered; `deviceClasses` narrows a domain (absent: every device_class, or none). */
   domains: readonly string[];
   deviceClasses?: Record<string, readonly string[]>;
@@ -54,19 +63,15 @@ export interface Capability {
   read(state: string, attrs: Record<string, any>): Omit<VisualState, 'kind' | 'freshness'>;
 }
 
-export type DeviceKind = 'light' | 'contact' | 'cover' | 'climate';
+export type DeviceKind = 'light' | 'contact' | 'cover' | 'climate' | 'battery' | 'charger' | 'solar';
+
+/** Below this many watts a battery, a charger or a panel counts as doing nothing. */
+export const IDLE_WATTS = 20;
+/** A status text that says a battery or a UPS gives power, and one that says it takes it (NUT writes OB, on battery, and CHRG). */
+const GIVES = /\bOB\b|on.?batt|discharg|batteridrift|urladd/i, TAKES = /\bCHRG\b|charging|\bladdar/i;
 
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 const num = (v: unknown) => { const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN; return Number.isFinite(n) ? n : undefined; };
-
-/** Colour temperature to rgb 0..1 (Tanner Helland's approximation). */
-export function kelvinToRgb(k: number): [number, number, number] {
-  const t = Math.min(40000, Math.max(1000, k)) / 100;
-  const r = t <= 66 ? 255 : 329.698727446 * Math.pow(t - 60, -0.1332047592);
-  const g = t <= 66 ? 99.4708025861 * Math.log(t) - 161.1195681661 : 288.1221695283 * Math.pow(t - 60, -0.0755148492);
-  const b = t >= 66 ? 255 : t <= 19 ? 0 : 138.5177312231 * Math.log(t - 10) - 305.0447927307;
-  return [r, g, b].map((v) => clamp01(v / 255)) as [number, number, number];
-}
 
 export const CAPABILITIES: Record<DeviceKind, Capability> = {
   light: {
@@ -77,9 +82,7 @@ export const CAPABILITIES: Record<DeviceKind, Capability> = {
     read(state, a) {
       if (state !== 'on') return { visual: 'off', level: 0 };
       const b = num(a.brightness);
-      const rgb = Array.isArray(a.rgb_color) && a.rgb_color.length === 3 ? a.rgb_color.map((v: number) => clamp01(Number(v) / 255)) as [number, number, number] : undefined;
-      const k = num(a.color_temp_kelvin);
-      return { visual: 'on', level: b != null ? Math.max(0.12, clamp01(b / 255)) : 1, color: rgb ?? (k ? kelvinToRgb(k) : undefined) };
+      return { visual: 'on', level: b != null ? Math.max(0.12, clamp01(b / 255)) : 1, ...lightColour(a), ...(typeof a.effect === 'string' && a.effect ? { effect: a.effect } : {}) };
     },
   },
   contact: {
@@ -116,7 +119,47 @@ export const CAPABILITIES: Record<DeviceKind, Capability> = {
       return { visual: 'idle', level: 0, temperature };
     },
   },
+  // The three below read several entities at once: energyState() puts them together as `soc` (%), `power` (W), `status`
+  // (text) and `peak` (W). Power into a battery is positive, out of it negative.
+  battery: {
+    kind: 'battery', domains: ['sensor'], byDevice: true, visuals: ['charging', 'discharging', 'idle'], unknownLevel: 0, wantedActions: [],
+    fallback: { icon: 'mdi:home-battery', badge: 'state-text', hint: 'Show the charge in percent and charging or discharging as text' },
+    read(state, a) {
+      const soc = num(a.soc) ?? num(state), p = num(a.power), s = String(a.status ?? '');
+      const visual = GIVES.test(s) ? 'discharging' : TAKES.test(s) ? 'charging' : p === undefined || Math.abs(p) < IDLE_WATTS ? 'idle' : p > 0 ? 'charging' : 'discharging';
+      return { visual, level: soc === undefined ? 0 : clamp01(soc / 100) };
+    },
+  },
+  charger: {
+    kind: 'charger', domains: ['sensor'], byDevice: true, visuals: ['charging', 'idle'], unknownLevel: 0, wantedActions: [],
+    fallback: { icon: 'mdi:ev-station', badge: 'state-text', hint: 'Show the power and the charge level as text' },
+    read(state, a) {
+      const p = num(a.power);
+      return { visual: state === 'connected_charging' || (p !== undefined && p >= IDLE_WATTS) ? 'charging' : 'idle', level: clamp01((num(a.soc) ?? 0) / 100) };
+    },
+  },
+  solar: {
+    kind: 'solar', domains: ['sensor'], byDevice: true, visuals: ['producing', 'idle'], unknownLevel: 0, wantedActions: [],
+    fallback: { icon: 'mdi:solar-power', badge: 'state-text', hint: 'Show the power as text' },
+    read(state, a) {
+      const p = num(a.power) ?? num(state), peak = num(a.peak), on = p !== undefined && p >= IDLE_WATTS;
+      return { visual: on ? 'producing' : 'idle', level: !on ? 0 : peak ? clamp01(p! / peak) : 1 };
+    },
+  },
 };
+
+/** A power reading in watts, from a state in W, kW or MW. */
+export function watts(raw: RawState): number | undefined {
+  const v = num(raw?.state), u = String(raw?.attributes?.unit_of_measurement ?? 'W');
+  return v === undefined ? undefined : v * (u === 'kW' ? 1000 : u === 'MW' ? 1e6 : 1);
+}
+
+/** A battery, charger or panel from the states of its entities: the charge (`soc`), the `power` and the `status` text,
+ *  any of them missing. Unknown only when the one that matters most is: the charge for a battery, else the power. */
+export function energyState(kind: 'battery' | 'charger' | 'solar', r: { soc?: RawState; power?: RawState; status?: RawState; peak?: number }, o: NormaliseOptions = {}): VisualState {
+  const main = kind === 'battery' ? r.soc ?? r.power : r.power ?? r.soc;
+  return normalise(kind, main && { state: main.state, last_updated: main.last_updated, attributes: { soc: num(r.soc?.state), power: watts(r.power), status: r.status?.state, peak: r.peak } }, o);
+}
 
 export const DEVICE_KINDS = Object.keys(CAPABILITIES) as DeviceKind[];
 
@@ -148,7 +191,7 @@ export function coverTap(raw: RawState): 'open_cover' | 'close_cover' | 'stop_co
 export function kindOf(entityId: string, attrs?: Record<string, any> | null): DeviceKind | null {
   const domain = entityId.split('.')[0];
   for (const c of Object.values(CAPABILITIES)) {
-    if (!c.domains.includes(domain)) continue;
+    if (c.byDevice || !c.domains.includes(domain)) continue;
     const classes = c.deviceClasses?.[domain];
     if (classes && !classes.includes(String(attrs?.device_class ?? ''))) continue;
     return c.kind;

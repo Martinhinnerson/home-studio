@@ -17,6 +17,14 @@ export function modelSymbol(kind: string, model: string, w: number, d: number): 
   const line = (...p: [number, number][]) => `<path d="M${p.map(([u, v]) => `${n(u * w)} ${n(v * d)}`).join('L')}" fill="none"/>`;
   const wood = '#eadfcc', cloth = '#d9e3dd', white = '#faf9f5';
   switch (kind) {
+    // the technical things (#961, #971): a small box says little, so each has its sign
+    case 'battery': return rect(0, 0, 1, 1, white, 0.01) + line([0.38, 0.15], [0.38, 0.85]) + line([0.46, 0.3], [0.46, 0.7]) + line([0.54, 0.15], [0.54, 0.85]) + line([0.62, 0.3], [0.62, 0.7]) + line([0.1, 0.5], [0.38, 0.5]) + line([0.62, 0.5], [0.9, 0.5]);
+    case 'inverter': return rect(0, 0, 1, 1, white, 0.01) + line([0.1, 0.9], [0.9, 0.1]) + line([0.12, 0.2], [0.4, 0.2]) + line([0.12, 0.38], [0.4, 0.38]) + `<path d="M${n(0.56 * w)} ${n(0.72 * d)}q${n(0.09 * w)} ${n(-0.3 * d)} ${n(0.18 * w)} 0t${n(0.18 * w)} 0" fill="none"/>`;
+    case 'meter': return rect(0, 0, 1, 1, white, 0.01) + oval(0.5, 0.5, 0.22, 0.36) + line([0.5, 0.5], [0.62, 0.26]);
+    case 'printer': return rect(0, 0, 1, 1, white, 0.02) + rect(0.15, 0.3, 0.7, 0.62, '#e3e3e3', 0.01) + rect(0.02, 0.22, 0.96, 0.1, white, 0.005) + oval(0.5, 0.62, 0.12, 0.12);
+    case 'server': return rect(0, 0, 1, 1, white, 0.01) + rect(0.1, 0.1, 0.8, 0.8, 'none', 0.005) + [0.3, 0.5, 0.7].map((v) => line([0.18, v], [0.66, v]) + line([0.74, v], [0.82, v])).join('');
+    case 'nas': return rect(0, 0, 1, 1, white, 0.02) + [0.28, 0.5, 0.72].map((u) => line([u, 0.2], [u, 0.85])).join('');
+    case 'switchbox': return rect(0, 0, 1, 1, white, 0.005) + [0.15, 0.32, 0.5, 0.68, 0.85].map((u) => rect(u - 0.05, 0.62, 0.1, 0.26, 'none', 0.002)).join('');
     case 'round': return oval(0.5, 0.5, 0.5, 0.5, cloth) + oval(0.5, 0.5, 0.3, 0.3, 'none');
     case 'oval': return oval(0.5, 0.5, 0.5, 0.5, wood) + oval(0.5, 0.5, 0.46, 0.44, 'none');
     case 'stool': return oval(0.5, 0.5, 0.5, 0.5, wood);

@@ -218,5 +218,68 @@ describe('hidden', () => {
         expect(`${name} ${path.join('.')} ${r instanceof Error ? r.message : 'built'}`).toBe(`${name} ${path.join('.')} built`);
       }
     }
-  }, 30000);
+  }, 120_000);   // a limit for a loaded machine, not for the work (#760, #943)
+});
+
+describe('what is selected stays selected when it is the thing edited (#943)', () => {
+  // a house written by hand has no ids: the first edit of a wall, a door or a room gives it one, and undo takes it away
+  test('a room renamed, a wall moved, a window moved: still selected after the edit, undo and redo', () => {
+    const cases: [string, EditCommand][] = [
+      ['main.rooms[1]', { op: 'room.rename', room: 'b', floor: 'main', name: 'Bee' }],
+      ['main.walls[1]', { op: 'wall.move', wall: 'main.walls[1]', by: [0.5, 0] }],
+      ['main.walls[0].openings[0]', { op: 'opening.move', opening: 'main.walls[0].openings[0]', by: 0.3 }],
+    ];
+    for (const [ref, c] of cases) {
+      ed.load(HOUSE, null);
+      pick(ref);
+      expect(ed.doc!.get([...ed.selection!.path, 'id'])).toBeUndefined();
+      expect(cmd(c)).toBe(true);
+      expect(typeof ed.doc!.get([...ed.selection!.path, 'id']), ref).toBe('string');     // it has its id now, and is still the one selected
+      expect(refs(), ref).toEqual([ref]);
+      ed.undo();
+      expect(ed.doc!.toString()).toBe(HOUSE);
+      expect(refs(), `${ref} after undo`).toEqual([ref]);
+      ed.redo();
+      expect(refs(), `${ref} after redo`).toEqual([ref]);
+    }
+  });
+
+  test('never a neighbour: when the list is another length the selection is let go', () => {
+    pick('main.walls[1]');
+    cmd({ op: 'wall.move', wall: 'main.walls[1]', by: [0.5, 0] });
+    const id = ed.doc!.get([...ed.selection!.path, 'id']);
+    cmd({ op: 'wall.delete', wall: 'main.walls[0]', drop_refs: true } as EditCommand);
+    expect(ed.doc!.get([...ed.selection!.path, 'id'])).toBe(id);          // followed by its id to its new place
+    expect(refs()).toEqual(['main.walls[0]']);
+    ed.undo(2);                                                            // back before it had an id, in a list of another length
+    expect(ed.doc!.toString()).toBe(HOUSE);
+    expect(refs()).toEqual([]);
+  });
+
+  test('without an id it is followed to its new place while it reads as it did, and no two read alike', () => {
+    for (const [ref, list, gone] of [['main.rooms[1]', 'rooms', 0], ['main.walls[2]', 'walls', 0]] as const) {
+      ed.load(HOUSE, null);
+      pick(ref);
+      const same = JSON.stringify(ed.doc!.get(ed.selection!.path)), path = ['floors', 0, list];
+      ed.edit((d) => { d.remove([...path, gone]); });
+      expect(refs(), ref).toEqual([ref.replace(/\d/, (n) => String(+n - 1))]);
+      expect(JSON.stringify(ed.doc!.get(ed.selection!.path))).toBe(same);
+      ed.undo();
+      expect(refs(), `${ref} after undo`).toEqual([ref]);
+      ed.redo();
+      expect(JSON.stringify(ed.doc!.get(ed.selection!.path))).toBe(same);
+    }
+    ed.load(HOUSE, null);                                                  // the window goes with its wall
+    pick('main.walls[0].openings[0]');
+    const window = JSON.stringify(ed.doc!.get(ed.selection!.path));
+    ed.edit((d) => { d.insert(['floors', 0, 'walls'], 0, { from: [20, 0], to: [22, 0] }); });
+    expect(refs()).toEqual(['main.walls[1].openings[0]']);
+    expect(JSON.stringify(ed.doc!.get(ed.selection!.path))).toBe(window);
+    pick('main.walls[2]');                                                 // a twin of it comes: which one it was is not known
+    ed.edit((d) => { d.insert(['floors', 0, 'walls'], 0, structuredClone(d.get(['floors', 0, 'walls', 2])) as any); });
+    expect(refs()).toEqual([]);
+    pick('main.walls[3]');                                                 // itself gone: nothing, not the one that takes its place
+    ed.edit((d) => { d.remove(['floors', 0, 'walls', 3]); });
+    expect(refs()).toEqual([]);
+  });
 });

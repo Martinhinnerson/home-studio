@@ -156,6 +156,13 @@ try {
   await page.locator('#lamp-out').selectOption('n');
   await ready();
   assert.deepEqual([(await lamps())[2].dir, (await lamps())[2].out, (await lamps())[2].lm_m], ['out', 'n', 600]);
+  // the lights of its parts (#966): written in order, taken away when emptied
+  await page.locator('#lamp-segments').fill('light.part_a, light.part_b');
+  await page.locator('#lamp-segments').press('Enter');
+  await page.waitForFunction(() => (window as any).studio.ed.raw.floors.some((f: any) => f.lamps?.some((l: any) => l.segments?.join() === 'light.part_a,light.part_b')));
+  await page.locator('#lamp-segments').fill('');
+  await page.locator('#lamp-segments').press('Enter');
+  await page.waitForFunction(() => !(window as any).studio.ed.raw.floors.some((f: any) => f.lamps?.some((l: any) => l.segments)));
   await page.locator('#lamp-dir').selectOption('down');
   await ready();
   assert.equal((await lamps())[2].dir, undefined);

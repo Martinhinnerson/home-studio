@@ -75,7 +75,7 @@ test('Stop on a first Codex turn: the next one replays what was asked', async ()
   const last = readFileSync(seen, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((c) => c.argv[0] === 'exec').at(-1);
   expect(last.stdin).toContain('the word is PELICAN');
   expect(last.stdin).toContain('(stopped before finishing)');
-}, 20_000);
+}, 120_000);   // a limit for a loaded machine, not for the work (#760, #943)
 
 describe('decisions on proposals', () => {
   test('checked and written into the context block', () => {

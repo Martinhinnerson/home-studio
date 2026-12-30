@@ -8,7 +8,7 @@
 import { build, writeHouseGlb } from '../build.ts';
 import type { House } from '../core/spec.ts';
 import { HouseDocument } from '../core/document.ts';
-import { haExtraFiles, type HaExtraFiles } from '../export/ha-files.ts';
+import type { HaExtraFiles } from '../export/ha-files.ts';
 import { checkIsland, type IslandOptions, type IslandResult } from '../core/feasibility.ts';
 import { suggestLayouts, type LayoutOptions, type LayoutResult } from '../core/layout-suggest.ts';
 import { tracePlan, type PlanTrace, type Raster } from '../core/trace-plan.ts';
@@ -147,7 +147,8 @@ scope.onmessage = (e) => {
         const r = await build(m.house, { readFile, lenient: true });
         const glb = writeHouseGlb(r);
         const buildId = String((r.twin as { build?: { id?: string } }).build?.id ?? '');
-        const ha = m.ha ? await haExtraFiles(m.house, HouseDocument.parse(m.ha.text).raw(), { readFile, now: m.ha.now, building: r.building }) : undefined;
+        // only Home Assistant's Publish asks for these: not fetched with every house (#985)
+        const ha = m.ha ? await (await import('../export/ha-files.ts')).haExtraFiles(m.house, HouseDocument.parse(m.ha.text).raw(), { readFile, now: m.ha.now, building: r.building }) : undefined;
         scope.postMessage({ type: 'paired', id: m.id, glb, twin: JSON.stringify(r.twin), buildId, ms: performance.now() - t0, ...(ha ? { ha } : {}) }, [glb.buffer as ArrayBuffer]);
       } catch (err) {
         scope.postMessage({ type: 'failed', id: m.id, error: (err as Error).message ?? String(err) });

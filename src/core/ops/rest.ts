@@ -1,6 +1,7 @@
 // What small things stand on (#492): the table, desk, chest of drawers or worktop under a point, and how high its top
 // is. A table lamp placed over a table stands on it, dragged to another it takes that one's height, and a table
 // that is moved takes along what stands on it. Pure: reads the raw house, writes nothing.
+import { lightIn } from '../../geom/model-lights.ts';
 import { LIB } from '../../geom/furniture.ts';
 import { uidKey, uids } from '../normalize.ts';
 import type { P2 } from '../spec.ts';
@@ -92,10 +93,7 @@ export interface LampPair { floor: any; item: any; itemId: string; lamp: any; la
 export function lampPairs(raw: any, ids = uids(raw)): Map<string, LampPair> {
   const out = new Map<string, LampPair>();
   for (const floor of raw?.floors ?? []) for (const [i, lamp] of (floor?.lamps ?? []).entries()) {
-    const q = lamp?.mesh === false && lamp.points?.length === 1 ? lamp.points[0] : null;
-    if (!q) continue;
-    const k = (floor.furniture ?? []).findIndex((it: any) => Array.isArray(it?.at) && Math.hypot(it.at[0] - q[0], it.at[1] - q[1]) <= 0.02
-      && ((it.lamp && it.lamp === lamp.entity) || (it.name && it.name === lamp.name)));
+    const k = (floor.furniture ?? []).findIndex((it: any) => lightIn(it, lamp));
     const itemId = k < 0 ? undefined : ids.get(uidKey(String(floor.id), 'furniture', k)), lampId = ids.get(uidKey(String(floor.id), 'lamps', i));
     if (!itemId || !lampId || out.has(itemId)) continue;
     const pair = { floor, item: floor.furniture[k], itemId, lamp, lampId };
