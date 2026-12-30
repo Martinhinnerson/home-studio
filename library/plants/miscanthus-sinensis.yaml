@@ -1,0 +1,37 @@
+# Chinese silver grass. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: miscanthus-sinensis
+names: {scientific: Miscanthus sinensis, sv: Glansmiskantus, en: Chinese silver grass, also: [Miskantus, Elephant grass]}
+type: grass
+uses: [specimen, screen]
+size: {height: [1.4, 1.8], spread: [0.8, 1.2], note: "By cultivar: 'Gracillimus' about 1.5 m, 'Malepartus' 1.6-1.8 m."}
+evergreen: false
+hardiness: {class: B, note: "B: usually overwinters. Plant in spring, the farther north the more important."}
+sun: [sun, part-shade]
+soil: {types: [humus-rich, loam, well-drained], note: "Moist but drained, out of the wind."}
+moisture: [medium, moist]
+bloom: {periods: [sep-1, oct-2], colours: [purple, silver], note: "Purple plumes that turn silver. Choose an early cultivar: the late ones, 'Gracillimus' among them, may not flower in a Swedish summer."}
+foliage: {periods: [jun-2, sep-3], colours: [green, white], autumn: {periods: [oct-1, nov-1], colours: [yellow, bronze]}, note: "Late to start: little to see before June. Some cultivars are striped or edged with white."}
+winter: {periods: [nov-1, mar-2], what: "Tall straw and silver plumes that stand the whole winter."}
+pruning:
+  group: cut-back
+  prefer: [[mar-3, apr-3]]
+  avoid: [[sep-1, feb-3]]
+  avoid_reason: "The stems are hollow: water that gets into cut straw freezes and rots the crown."
+  amount: "The whole clump down to about 10 cm, before the new green comes."
+care:
+  - {task: divide, when: [may-1, may-3], every_years: 8}
+cultivation: {spacing: 0.5}
+cultivars:
+  - {name: Malepartus, note: "Purple plumes."}
+  - {name: Ferner Osten}
+  - {name: Gracillimus, note: "Narrow leaves."}
+  - {name: Morning Light, note: "White edges."}
+drawn: {as: bush, species: grass}
+guessed: [size.spread, foliage.periods, foliage.autumn.periods, bloom.note, winter.periods, care, cultivars]
+sources:
+  - {name: "Perennagruppen: Miscanthus sinensis 'Malepartus' 2L Glansmiskantus", url: "https://perenner.se/vaxt/miscanthus-sinensis-malepartus-2l-glansmiskantus/", for: [size.height, hardiness, bloom, sun, soil, cultivation.spacing, moisture]}
+  - {name: "Blomsterlandet: Glansmiskantus 'Malepartus'", url: "https://www.blomsterlandet.se/vaxter/utomhus/perenner/hoga-perenner/glansmiskantus-malepartus-19155", for: [size.height, hardiness, bloom.periods, winter.what, pruning, soil]}
+  - {name: "Essunga Plantskola: Miscanthus sinensis 'Gracillimus'", url: "https://essungaplantskola.se/katalog/perenner/gras/miscanthus-sinensis-gracillimus/", for: [size.height, hardiness]}
+  - {name: "Perennagruppen: Vackra vinterrabatter", url: "https://perenner.se/vackra-vinterrabatter/", for: [winter.what]}
+  - {name: "Perennagruppen: Klippa perenner på våren eller hösten", url: "https://perenner.se/klippa-perenner-pa-varen-eller-hosten/", for: [pruning]}

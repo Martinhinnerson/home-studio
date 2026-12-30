@@ -28,10 +28,12 @@ export interface StylePlan {
   notes: string[];
 }
 export interface StyleOptions {
-  /** Room keys or names; default every room. Trim is the whole house's and is left out of a room scope. */
+  /** Room keys, `floor/key` or names; default every room. Trim is the whole house's and is left out of a room scope. */
   rooms?: string[];
   /** Ids (items, walls, openings, rooms as floor/key) the owner keeps as they are. */
   keep?: string[];
+  /** The materials of a plan this one is part of (styleMaterials). */
+  materials?: StyleMaterials;
   /** A library model's paint roles (`sofa-3-seat` → fabric, frame), for furniture drawn from a model. */
   modelRoles?: ReadonlyMap<string, readonly string[]>;
 }
@@ -44,15 +46,13 @@ const WOODEN = new Set(['table', 'round_table', 'desk', 'sideboard', 'bookcase',
 /** A cushion on its own (not a bench or chair with one), and mats by a door, which stay as they are. */
 const CUSHION = /^(pillow|cushion|kudde)/i, NOT_CUSHION = /bench|chair|sofa|bänk|stol|soffa/i, DOORMAT = /door ?mat|dörrmatta/i;
 
-/** The ops that put `style` on the house. `h` is `normalize(raw)` itself (not a copy from HouseDocument.house), so that its
- *  openings say where in the file they are. */
-export function planStyle(raw: Obj, h: House, style: HomeStyle, o: StyleOptions = {}): StylePlan {
-  const ops: StyleOp[] = [], defs: StyleOp[] = [], kept: StyleKept[] = [], notes: string[] = [];
-  const keep = new Set(o.keep ?? []);
-  const own: Obj = isObj(raw.materials) ? raw.materials : {};
+/** A style's colours as materials of the house: `mat` gives the id one goes by and `defs` collects the ops that make those the
+ *  house lacks. One of these for all that is planned together (a look and new furniture, #977), so nothing is made twice. */
+export interface StyleMaterials { mat: (m: StyleMaterial | undefined) => string | undefined; defs: StyleOp[] }
+export function styleMaterials(raw: Obj, style: HomeStyle): StyleMaterials {
+  const own: Obj = isObj(raw.materials) ? raw.materials : {}, defs: StyleOp[] = [];
   const ids = new Map<string, string>();   // swatch key -> material id, within this plan
   const prefix = style.id.replace(/-/g, '_');
-
   /** The id a style material goes by in the house: a library id as it is, a swatch as a house material of its own. */
   const mat = (m: StyleMaterial | undefined): string | undefined => {
     if (m === undefined) return undefined;
@@ -71,6 +71,16 @@ export function planStyle(raw: Obj, h: House, style: HomeStyle, o: StyleOptions 
     else if (!same(now, fields)) defs.push({ op: 'material.set', id, ...fields, ...Object.fromEntries(['like', 'paint', 'rough', 'metal', 'name'].filter((k) => now[k] !== undefined && fields[k] === undefined).map((k) => [k, null])) });
     return id;
   };
+  return { mat, defs };
+}
+
+/** The ops that put `style` on the house. `h` is `normalize(raw)` itself (not a copy from HouseDocument.house), so that its
+ *  openings say where in the file they are. */
+export function planStyle(raw: Obj, h: House, style: HomeStyle, o: StyleOptions = {}): StylePlan {
+  const ops: StyleOp[] = [], kept: StyleKept[] = [], notes: string[] = [];
+  const keep = new Set(o.keep ?? []);
+  const own: Obj = isObj(raw.materials) ? raw.materials : {};
+  const { mat, defs } = o.materials ?? styleMaterials(raw, style);
 
   // which rooms, and their kinds
   const scope = o.rooms?.length ? new Set(o.rooms) : null;
@@ -78,8 +88,9 @@ export function planStyle(raw: Obj, h: House, style: HomeStyle, o: StyleOptions 
   const kinds = new Map<string, RoomKind>();   // floor|label -> kind
   const roomsByFloor = h.floors.map((f, fi) => roomsOf(h, fi).filter((r) => {
     const room = f.rooms[r.ri]!;
-    if (scope && !scope.has(room.key) && !scope.has(room.name)) return false;
-    if (scope) found.add(scope.has(room.key) ? room.key : room.name);
+    const by = [room.key, `${f.id}/${room.key}`, room.name].find((n) => scope?.has(n));
+    if (scope && by === undefined) return false;
+    if (by !== undefined) found.add(by);
     return true;
   }));
   if (scope) { const missing = [...scope].filter((r) => !found.has(r)); if (missing.length) throw new Error(`no room ${missing.map((m) => `'${m}'`).join(', ')}`); }

@@ -1,0 +1,30 @@
+# White rose of York, an old shrub rose. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: rosa-alba-maxima
+names: {scientific: Rosa (Alba-gruppen) 'Maxima', sv: Jungfruros, en: White rose of York, also: [Alba Maxima, Maxima]}
+type: shrub
+uses: [specimen, hedge, cut-flower, pollinators]
+size: {height: [1.5, 2.5], spread: [1, 2.5], note: "Up to 4 m trained on a wall."}
+evergreen: false
+hardiness: {zone: 5, note: "Zone 1-5 at one nursery, 1-7 at another."}
+sun: [sun, part-shade]
+soil: {types: [any, humus-rich]}
+moisture: [medium, dry]
+bloom: {periods: [jun-3, jul-3], colours: [white, cream], scented: true, note: "One long flowering, strongly scented."}
+pruning:
+  group: renewal
+  prefer: [[apr-1, may-1]]
+  avoid: [[aug-1, mar-3]]
+  avoid_reason: "It flowers on older shoots, and late cuts freeze back."
+  amount: "Dead and weak wood first, then a few of the oldest stems at the base. Not hard: it flowers once, on older wood."
+  how: "When the birch leaves are as big as a mouse's ear."
+care:
+  - {task: fertilise, when: [apr-3, jun-2], note: "Never later than July."}
+drawn: {as: bush, species: shrub}
+guessed: [pruning.avoid, bloom.periods]
+sources:
+  - {name: "Essunga Plantskola: Rosa alba maxima", url: "https://essungaplantskola.se/katalog/rosor/buskrosor/alba-gruppen/rosa-alba-maxima/", for: [size, hardiness, sun, soil, moisture, bloom]}
+  - {name: "Splendor Plant: Rosa (alba) alba maxima", url: "https://www.splendorplant.se/sortiment/rosa-(alba)-alba-maxima-rosalbam2020c", for: [size, hardiness, sun, soil, bloom]}
+  - {name: "Blomsterlandet: Jungfruros alba maxima", url: "https://www.blomsterlandet.se/vaxter/utomhus/rosor/buskrosor/jungfruros-alba-maxima-1686706", for: [size, bloom]}
+  - {name: "Riksförbundet Svensk Trädgård: faktablad 17, Rosor", url: "https://svensktradgard.se/media/ci1nfg1u/faktablad_17_rosor.pdf", for: [pruning.amount, care]}
+  - {name: "Blomsterlandet: Beskära rosor", url: "https://www.blomsterlandet.se/tips-rad/tradgard/rosor/beskara-rosor", for: [pruning]}

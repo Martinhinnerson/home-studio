@@ -1,0 +1,25 @@
+# Slender deutzia. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: deutzia-gracilis
+names: {scientific: Deutzia gracilis, sv: Bruddeutzia, en: Slender deutzia, also: [Deutzia]}
+type: shrub
+uses: [specimen, edging]
+size: {height: [0.8, 1], spread: [0.8, 1]}
+evergreen: false
+hardiness: {zone: 3, note: "Zone 1-3."}
+sun: [sun, part-shade]
+soil: {types: [any, well-drained]}
+moisture: [medium]
+bloom: {periods: [may-3, jun-2], colours: [white], note: "Covered in small white bells."}
+pruning:
+  group: renewal
+  prefer: [[jun-3, jul-2]]
+  avoid: [[apr-2, may-2]]
+  avoid_reason: "Bud burst; and it flowers on older wood."
+  amount: "A few of the oldest stems at the base each year."
+drawn: {as: bush, species: shrub}
+guessed: [moisture, pruning.prefer, pruning.avoid, bloom.periods]
+sources:
+  - {name: "Essunga Plantskola: Deutzia gracilis", url: "https://essungaplantskola.se/katalog/trad-buskar/deutzia-hortensiavaxt/deutzia-gracilis/", for: [size, hardiness, sun, bloom]}
+  - {name: "Blomsterlandet: Bruddeutzia", url: "https://www.blomsterlandet.se/vaxter/utomhus/prydnadsbuskar/ovriga-prydnadsbuskar/bruddeutzia-21174", for: [size, hardiness, sun, soil, bloom]}
+  - {name: "Riksförbundet Svensk Trädgård: faktablad 33, Beskärning av buskar", url: "https://svensktradgard.se/media/qzqp3gbv/faktablad_33_beskarning_buskar.pdf", for: [pruning.amount]}

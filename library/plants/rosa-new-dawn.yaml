@@ -1,0 +1,31 @@
+# Climbing rose 'New Dawn'. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: rosa-new-dawn
+names: {scientific: Rosa (Wichurana-gruppen) 'New Dawn', sv: Klätterros 'New Dawn', en: Climbing rose 'New Dawn', also: [Klätterros]}
+type: climber
+uses: [screen, specimen, cut-flower]
+size: {height: [2, 5], spread: [1, 3], note: "Usually 3-4 m where it is tied up."}
+evergreen: false
+hardiness: {zone: 5, note: "Zone 1-5."}
+sun: [sun, part-shade]
+soil: {types: [humus-rich, loam, well-drained]}
+moisture: [medium, dry]
+bloom: {periods: [jun-3, oct-1], colours: [pink, white], scented: true, note: "Most from midsummer to late July, then without a real pause until the frost."}
+pruning:
+  group: renewal
+  prefer: [[apr-1, may-1]]
+  avoid: [[sep-1, mar-3]]
+  avoid_reason: "Cuts freeze back in winter."
+  amount: "Lightly: dead and frozen wood, very long shoots a little shorter, and one of the oldest canes now and then."
+  how: "In spring when the hard frosts are over."
+care:
+  - {task: tie-in, when: [[apr-2, may-1], [jul-1, aug-3]], note: "Its new shoots grow to 2 m a year."}
+  - {task: fertilise, when: [apr-3, jul-1], note: "A repeating rose needs more than one that flowers once, but nothing after July."}
+  - {task: deadhead, when: [jul-2, sep-2]}
+drawn: {as: bed, note: "No climber is drawn yet: record it as a row in a bed, or on the bush or wall it climbs."}
+guessed: [pruning.avoid, care, bloom.periods]
+sources:
+  - {name: "Essunga Plantskola: Rosa new dawn", url: "https://essungaplantskola.se/katalog/rosor/klatterrosor/wichurana-gruppen/rosa-new-dawn/", for: [size, hardiness, sun, soil, moisture, bloom]}
+  - {name: "Splendor Plant: Rosa (storbl kl ) white new dawn", url: "https://www.splendorplant.se/sortiment/rosa-(storbl-kl-)-white-new-dawn-rosstkwn2020c", for: [size, hardiness, sun, soil, bloom]}
+  - {name: "Blomsterlandet: Wichurana ros new dawn", url: "https://www.blomsterlandet.se/vaxter/utomhus/rosor/klatterrosor/wichurana-ros-new-dawn-18847", for: [size, hardiness, sun, soil, bloom]}
+  - {name: "Riksförbundet Svensk Trädgård: faktablad 17, Rosor", url: "https://svensktradgard.se/media/ci1nfg1u/faktablad_17_rosor.pdf", for: [pruning, care]}

@@ -90,8 +90,8 @@ describe('tasks from the shipped plants', () => {
   });
   test('unknown plants, plants not said, the zone', () => {
     const l = year(2025, '2025-06-01');
-    expect(l.unknown).toEqual([{ plant: 'acer-platanoides', things: [{ uid: 'maple', name: 'maple' }] }]);
-    expect(l.tasks.some((t) => t.plant === 'acer-platanoides')).toBe(false);
+    expect(l.unknown).toEqual([{ plant: 'acer-incognitum', things: [{ uid: 'maple', name: 'maple' }] }]);
+    expect(l.tasks.some((t) => t.plant === 'acer-incognitum')).toBe(false);
     expect([l.no_plant, l.reference_zone, l.zone]).toEqual([1, 3, 5]);
     expect(l.cautions[0]).toContain('zone 5');
     expect(gardenTasks({ ...house, site: { ...house.site, climate: { zone: 3 } } } as any, { plants, from: '2025-01-01', to: '2025-01-02', today: '2025-01-01', things: [] }).cautions).toEqual(['All times are for growing zone 3 in an ordinary year.']);
@@ -131,11 +131,11 @@ describe('time', () => {
     expect(g['overdue']).toContain('round/paeonia-lactiflora:stake:2025');
     expect(g['this-week']).toContain('round/hosta:fertilise:2025.2');             // from Saturday the 21st
     expect(g['next-two-weeks']).toContain('birch:prune:2025');
-    expect(g['this-month']).toEqual(['round/nepeta-x-faassenii:prune:2025.2']);
+    expect(g['this-month']).toEqual(['round/nepeta-x-faassenii:prune:2025.2', 'cherry:harvest:2025']);
     expect(weekGroup(task('birch:prune:2025', '2025-01-01')!, '2025-01-01')).toBe('later');
     const months = byMonth(year(2025, today).tasks, 2025);
     expect(months).toHaveLength(12);
-    expect(months[7]!.tasks.map((t) => t.ref)).toEqual(['privet:prune:2025.2', 'cherry:prune:2025']);
+    expect(months[7]!.tasks.map((t) => t.ref)).toEqual(['privet:prune:2025.2', 'cherry:prune:2025', 'apple-new:harvest:2025', 'apple-old:harvest:2025']);
   });
 });
 
@@ -247,7 +247,7 @@ describe('on the command line', () => {
   test('garden tasks: four weeks by week, a year by month, one bed, JSON', async () => {
     const r = await cli('tasks', file, '--today', '2025-06-18');
     expect(r.code).toBe(0);
-    for (const w of ['2025-06-18 to 2025-07-15', 'zone 5', '\nOverdue\n', '\nThis week\n', '\nNext two weeks\n', '\nThis month\n', 'How much: A few of the oldest', 'Not 1 Aug to 20 May.', 'lilac-old:prune:2025', '[guessed: care]', 'acer-platanoides']) expect(r.out).toContain(w);
+    for (const w of ['2025-06-18 to 2025-07-15', 'zone 5', '\nOverdue\n', '\nThis week\n', '\nNext two weeks\n', '\nThis month\n', 'How much: A few of the oldest', 'Not 1 Aug to 20 May.', 'lilac-old:prune:2025', '[guessed: care]', 'acer-incognitum']) expect(r.out).toContain(w);
     const y = await cli('tasks', file, '--today', '2025-06-18', '--year');
     for (const w of ['Garden tasks 2025', '\nMarch\n', '\nAugust\n', '\nNot this year\n']) expect(y.out).toContain(w);
     expect((await cli('tasks', file, '--today', '2025-06-18', '--year', '2027')).out).toContain('Garden tasks 2027');

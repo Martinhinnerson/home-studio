@@ -57,8 +57,8 @@ const noFiles: ReadFile = async (p) => { throw new Error(`no folder to read ${p}
 const YAML_TYPES = [{ description: t('House file'), accept: { 'text/yaml': ['.yaml', '.yml'] } }];
 
 /** Another program's project that opens as a new house (#504), or a room scan (#389; the kinds that cannot be read say so). */
-export const FOREIGN_FILE = /\.(lhzd|json|usdz|ply|e57|las|laz|pts|xyz)$/i;
-const OPEN_TYPES = [{ description: t('House file, room scan or Live Home 3D project'), accept: { 'text/yaml': ['.yaml', '.yml'], 'application/json': ['.json'], 'application/zip': ['.lhzd', ARCHIVE_EXT] } }];
+export const FOREIGN_FILE = /\.(lhzd|bmproj|json|usdz|ply|e57|las|laz|pts|xyz)$/i;
+const OPEN_TYPES = [{ description: t('House file, room scan or Live Home 3D project'), accept: { 'text/yaml': ['.yaml', '.yml'], 'application/json': ['.json', '.bmproj'], 'application/zip': ['.lhzd', ARCHIVE_EXT] } }];
 
 // Compare actual YAML, so same-size changes and timestamp quirks are handled.
 const baselines = new WeakMap<FileSystemFileHandle, string>();
@@ -140,7 +140,7 @@ export async function openFile(go: () => Promise<boolean> = async () => true): P
   return new Promise((resolve, reject) => {
     const input = document.createElement('input');
     input.type = 'file';
-    input.accept = `.yaml,.yml,text/yaml,.lhzd,.json,${ARCHIVE_EXT}`;      // a downloaded copy with pictures is an archive (#714)
+    input.accept = `.yaml,.yml,text/yaml,.lhzd,.json,.bmproj,${ARCHIVE_EXT}`;      // a downloaded copy with pictures is an archive (#714)
     input.onchange = async () => {
       const f = input.files?.[0];
       if (!f) return resolve(null);

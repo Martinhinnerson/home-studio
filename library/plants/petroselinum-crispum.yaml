@@ -1,0 +1,35 @@
+# Parsley. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: petroselinum-crispum
+names: {scientific: "Petroselinum crispum", sv: Persilja, en: Parsley}
+type: herb
+uses: [edible]
+size: {height: [0.2, 0.4], spread: [0.15, 0.25]}
+evergreen: false
+hardiness: {note: "Sown or planted anew every year, so it has no zone; the season has to be long enough."}
+sun: [sun, part-shade]
+soil: {types: [loam, humus-rich]}
+moisture: [medium]
+pruning: {group: none}
+cultivation:
+  yearly: true
+  sow_indoors: [mar-2, apr-2]
+  sow_outdoors: [apr-2, may-3]
+  plant_out: [may-2, jun-1]
+  harvest: [jul-1, oct-2]
+  frost: hardy
+  soil_temp: 5
+  spacing: 0.15
+  row_spacing: 0.6
+  depth: 0.01
+  days_to_harvest: 90
+  rotation: root
+  note: "Slow to germinate, so starting indoors saves weeding. It lives two years: a covered row gives leaves the next spring before it flowers, but sow new plants each year."
+drawn: {as: bed}
+guessed: [size, sun, soil, moisture, cultivation.plant_out, cultivation.depth, cultivation.days_to_harvest]
+sources:
+  - {name: "Koloniträdgårdsförbundet: Lätt om odling 1-56 (nr 5, 12, 14, 23 and 27)", url: "https://koloni.org/wp-content/uploads/2024/04/LOO_nr_01-56_ALLA.pdf", for: [cultivation.sow_indoors]}
+  - {name: "Impecta Fröhandel: seed catalogue 2016 (sowing and harvest months for Sweden as a whole)", url: "https://www.impecta.se/info/filer/Impecta2016_150px.pdf", for: [cultivation.sow_outdoors, cultivation.harvest]}
+  - {name: "Preppbox Fröer: odlingsbeskrivningar", url: "https://cdn.shopify.com/s/files/1/0593/6159/1487/files/Froer_WWW_svartvit.pdf", for: [cultivation.frost, cultivation.spacing, cultivation.row_spacing]}
+  - {name: "Land: Så lyckas du med vårsådden", url: "https://www.land.se/tradgard/sa-lyckas-du-med-varsadden", for: [cultivation.soil_temp]}
+  - {name: "Riksförbundet Svensk Trädgård: Växelbruk och växtföljd", url: "https://svensktradgard.se/tradgardsrad/hallbar-odling/odla-egen-mat/vaxelbruk-och-vaxtfoljd/", for: [cultivation.rotation]}

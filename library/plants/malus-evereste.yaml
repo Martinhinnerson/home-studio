@@ -1,0 +1,27 @@
+# Ornamental crab apple 'Evereste'. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: malus-evereste
+names: {scientific: Malus 'Evereste', sv: Prydnadsapel, en: Crab apple 'Evereste', also: [Evereste, Paradisäpple]}
+type: tree
+uses: [specimen, pollinators]
+size: {height: [4, 7], spread: [3, 6]}
+evergreen: false
+hardiness: {zone: 3, note: "Zone 1-3 at two nurseries, 1-4 at a third."}
+sun: [sun]
+soil: {types: [well-drained, loam, humus-rich]}
+moisture: [medium, dry]
+bloom: {periods: [may-2, may-3], colours: [white, pink], note: "Pink buds, white flowers."}
+foliage: {autumn: {periods: [oct-1, oct-3], colours: [yellow, orange]}}
+berries: {periods: [sep-1, dec-2], colours: [orange, red], edible: true, note: "Small striped apples that hang on long after leaf fall; birds eat them in winter."}
+pruning:
+  group: pome-fruit
+  prefer: [[mar-1, apr-2], [jul-1, sep-3]]
+  avoid: [[may-1, jun-2]]
+  avoid_reason: "Bud burst and flowering: cuts cost flowers and fruit."
+  amount: "None needed; only damaged, crossing and inward branches."
+drawn: {as: tree, species: tree}
+guessed: [foliage.autumn.periods, berries.periods, berries.edible, pruning.avoid, bloom.periods]
+sources:
+  - {name: "Essunga Plantskola: Malus evereste", url: "https://essungaplantskola.se/katalog/trad-buskar/malus-apel/malus-evereste/", for: [size, hardiness, sun, moisture, bloom, foliage.autumn, berries]}
+  - {name: "Splendor Plant: Malus evereste", url: "https://www.splendorplant.se/sortiment/malus-evereste-maleve5531k", for: [size, hardiness, sun, soil, foliage.autumn, berries]}
+  - {name: "Blomsterlandet: Prydnadsapel evereste", url: "https://www.blomsterlandet.se/vaxter/utomhus/prydnadstrad/lagstam/prydnadsapel-evereste-31314", for: [hardiness, sun, soil, bloom, foliage.autumn, berries]}

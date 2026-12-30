@@ -1,0 +1,40 @@
+# Plum. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: prunus-domestica
+names: {scientific: Prunus domestica, sv: Plommon, en: Plum, also: [Plommonträd]}
+type: fruit
+uses: [edible, specimen, pollinators]
+size: {height: [2, 4], spread: [2, 4], note: "On St Julien rootstock."}
+evergreen: false
+hardiness: {zone: 3, note: "By cultivar: 'Victoria' 1-3, 'Opal' 1-4."}
+sun: [sun]
+soil: {types: [loam, well-drained], ph: neutral, note: "Not compacted or wet."}
+moisture: [medium]
+bloom: {periods: [apr-3, may-2], colours: [white], note: "'Victoria' and 'Opal' are self-fertile."}
+berries: {periods: [aug-2, sep-3], colours: [red, purple, yellow], edible: true, note: "The fruit: 'Opal' from mid August, 'Victoria' in September."}
+pruning:
+  group: stone-fruit
+  prefer: [[aug-3, sep-3]]
+  avoid: [[oct-1, apr-3]]
+  avoid_reason: "Winter wounds heal slowly and let disease in; only a young tree is shaped in late winter, about a month before bud burst."
+  amount: "Lightly, and not every year: a few longer branches cut back to a fork to let in light. Never more than one third off a young leading shoot."
+  how: "In a cold climate after the harvest, in dry weather. In milder parts when the fruit has set."
+care:
+  - {task: thin, when: [jun-3, jul-2], note: "'Victoria' sets so much that branches break: thin the fruit."}
+  - {task: pest-check, when: [may-3, aug-2], note: "Plum moth, aphids; take away mummified fruit."}
+cultivation: {harvest: [aug-2, sep-3]}
+cultivars:
+  - {name: Victoria, note: "Large, red-yellow, September; zone 1-3."}
+  - {name: Opal, note: "Medium, violet, mid August; zone 1-4."}
+  - {name: Allmänt gulplommon, note: "Old yellow plum, E-planta."}
+drawn: {as: tree, species: tree}
+guessed: [care, cultivars]
+sources:
+  - {name: "Essunga Plantskola: Prunus domestica victoria", url: "https://essungaplantskola.se/katalog/frukt-bar/plommon/prunus-domestica-victoria/", for: [size, hardiness, sun, soil, moisture, bloom, berries]}
+  - {name: "Essunga Plantskola: Prunus domestica opal", url: "https://essungaplantskola.se/katalog/frukt-bar/plommon/prunus-domestica-opal/", for: [size, hardiness, sun, soil, moisture, bloom, berries]}
+  - {name: "E-planta: Prunus domestica victoria e", url: "https://eplanta.com/vaxter_yrkesanvandar/prunus-domestica-victoria-e/", for: [hardiness, berries]}
+  - {name: "E-planta: Prunus domestica opal e", url: "https://eplanta.com/vaxter_yrkesanvandar/prunus-domestica-opal-e/", for: [hardiness, berries]}
+  - {name: "Splendor Plant: Prunus domestica opal opal", url: "https://www.splendorplant.se/sortiment/prunus-domestica-opal-opal-oiaf0256c350", for: [size, hardiness, soil, berries]}
+  - {name: "Blomsterlandet: Plommon victoria", url: "https://www.blomsterlandet.se/vaxter/utomhus/frukttrad/plommontrad/plommon-victoria-13801", for: [size, hardiness, sun, soil, berries]}
+  - {name: "Riksförbundet Svensk Trädgård: faktablad 50, Beskärning av plommon och körsbär", url: "https://svensktradgard.se/media/4grn0qm4/50-prunusbesk%C3%A4rning_-2026_utskrift-a4.pdf", for: [pruning]}
+  - {name: "Artportalen through GBIF: 40 reports in flower at 58.5-60.5°N, as counted in library/plants-observed", url: "https://doi.org/10.15468/kllkyl", for: [bloom.periods]}

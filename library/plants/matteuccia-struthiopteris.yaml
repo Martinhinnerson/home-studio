@@ -1,0 +1,26 @@
+# Ostrich fern. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: matteuccia-struthiopteris
+names: {scientific: Matteuccia struthiopteris, sv: Strutbräken, en: Ostrich fern}
+type: perennial
+uses: [woodland, screen, edible]
+size: {height: [0.8, 1], spread: [0.6, 0.9], note: "Runs underground and spreads: place it where it may."}
+evergreen: false
+hardiness: {class: A, note: "Very hardy; wild in almost the whole of Sweden."}
+sun: [part-shade, shade]
+soil: {types: [humus-rich, clay, loam]}
+moisture: [moist]
+foliage: {periods: [may-1, sep-1], colours: [green], autumn: {periods: [sep-2, oct-1], colours: [yellow, brown]}, note: "Tall shuttlecocks of light green, at their finest when they unroll in May. A fern: no flowers."}
+winter: {periods: [nov-1, mar-2], what: "The dark, stiff spore fronds stand in the middle of the withered shuttlecock."}
+pruning: {group: cut-back, prefer: [[mar-2, apr-2]], amount: "Old fronds to 10-15 cm, early, before the new ones unroll."}
+care:
+  - {task: thin, when: [apr-3, may-2], note: "A few rolled shoots of a settled plant can be picked and eaten, cooked; too many weaken it."}
+cultivation: {spacing: 0.5}
+drawn: {as: bed, species: shrub}
+guessed: [size.spread, foliage.periods, foliage.autumn, winter]
+sources:
+  - {name: "Perennagruppen: Matteuccia struthiopteris Strutbräken", url: "https://perenner.se/vaxt/matteuccia-struthiopteris-strutbraken/", for: [size.height, hardiness, sun, soil, cultivation.spacing, moisture]}
+  - {name: "Blomsterlandet: Strutbräken", url: "https://www.blomsterlandet.se/vaxter/utomhus/perenner/hoga-perenner/strutbraken-14357", for: [size.height, hardiness, sun, soil, pruning, care]}
+  - {name: "Essunga Plantskola: Matteuccia struthiopteris", url: "https://essungaplantskola.se/katalog/perenner/ormbunkar/matteuccia-struthiopteris/", for: [size.height, hardiness, sun]}
+  - {name: "Perennagruppen: Ormbunkar", url: "https://perenner.se/ormbunkar/", for: [size.note, foliage.note]}
+  - {name: "Perennagruppen: Klippa perenner på våren eller hösten", url: "https://perenner.se/klippa-perenner-pa-varen-eller-hosten/", for: [pruning]}

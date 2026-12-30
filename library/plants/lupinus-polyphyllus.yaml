@@ -1,0 +1,27 @@
+# Garden lupin. NOT TO BE PLANTED: on Sweden's national list of invasive alien species since 15 May 2026. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: lupinus-polyphyllus
+names: {scientific: Lupinus polyphyllus, sv: Blomsterlupin, en: Garden lupin, also: [Lupin]}
+type: perennial
+size: {height: [0.5, 1.2], spread: [0.4, 0.8]}
+evergreen: false
+hardiness: {note: "DO NOT PLANT. Since 15 May 2026 it is on Sweden's national list of invasive alien species (regulation 2026:311): it may not be planted, sold, given away or moved. A private garden owner need not dig out plants that already stand there, but must keep them from spreading. In the library so that an old stand can be named and looked after. Established in the whole country except inland Norrbotten and the northern mountains."}
+sun: [sun, part-shade]
+soil: {types: [poor, sandy, well-drained], note: "Lives on poor, open ground and enriches it with nitrogen, which drives out meadow flowers."}
+moisture: [dry, medium]
+bloom: {periods: [may-3, jul-2], colours: [blue, purple, pink, white], note: "The seeds are the poisonous part."}
+pruning:
+  group: cut-back
+  prefer: [[jun-2, jul-1]]
+  amount: "The whole plant to the ground before any seed ripens, and again when it comes back."
+  how: "Put what is cut in closed bags as burnable waste, never on the compost or in nature."
+care:
+  - {task: cut-back, when: [[jun-2, jul-1], [aug-1, aug-3]], note: "Several times a summer, before it sets seed. A small stand can be dug or pulled up with the roots."}
+drawn: {as: bed, species: shrub}
+guessed: [size.spread, sun, moisture]
+sources:
+  - {name: "Naturvårdsverket: Blomsterlupin och sandlupin", url: "https://www.naturvardsverket.se/amnesomraden/invasiva-frammande-arter/arter-i-sverige/arter-som-ej-omfattas-av-regler/blomsterlupin/", for: [size.height, hardiness.note, bloom.colours, soil, pruning, care]}
+  - {name: "Naturvårdsverket: Sveriges första nationella förteckning, 15 maj 2026", url: "https://www.naturvardsverket.se/om-oss/aktuellt/nyheter-och-pressmeddelanden/2026/maj/sveriges-forsta-nationella-forteckning-med-34-arter-ger-nya-verktyg-mot-invasiva-frammande-arter/", for: [hardiness.note]}
+  - {name: "Naturvårdsverket: För dig med tomt eller trädgård", url: "https://www.naturvardsverket.se/amnesomraden/invasiva-frammande-arter/for-dig-som-privatperson/med-tomt-eller-tradgard/", for: [pruning.how]}
+  - {name: "Odla.nu: Lupin, giftinformation och invasiv art", url: "https://www.odla.nu/blogs/vaextlexikon/lupin", for: [bloom.note, care]}
+  - {name: "Artportalen through GBIF: 1384 reports in flower at 58.5-60.5°N, as counted in library/plants-observed", url: "https://doi.org/10.15468/kllkyl", for: [bloom.periods]}

@@ -1,0 +1,28 @@
+# Culver's root. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: veronicastrum-virginicum
+names: {scientific: Veronicastrum virginicum, sv: Kransveronika, en: Culver's root}
+type: perennial
+uses: [cut-flower, pollinators, specimen]
+size: {height: [1, 1.5], spread: [0.5, 0.8], note: "Stands without a stake."}
+evergreen: false
+hardiness: {class: A}
+sun: [sun, part-shade]
+soil: {types: [humus-rich, loam], note: "Rich; takes much moisture but not drought."}
+moisture: [moist, medium]
+bloom: {periods: [jul-2, sep-2], colours: [purple, blue, pink, white], note: "Slender candles over leaves set in whorls."}
+winter: {periods: [oct-1, feb-3], what: "Dark, upright spires; one of the best perennials for the winter border."}
+pruning: {group: cut-back, prefer: [[mar-3, apr-3]], amount: "The withered stems and leaves down to the ground."}
+cultivation: {spacing: 0.35}
+cultivars:
+  - {name: Fascination, note: "Blue-violet; perennial of the year in Sweden 2006."}
+  - {name: Album, note: "White."}
+drawn: {as: bed, species: shrub}
+guessed: [size.spread, winter.periods, bloom.colours, cultivars]
+sources:
+  - {name: "Perennagruppen: Veronicastrum virginicum 'Fascination' Kransveronika", url: "https://perenner.se/vaxt/veronicastrum-virginicum-fascination-kransveronika/", for: [size.height, hardiness, bloom.colours, sun, soil, cultivation.spacing, moisture]}
+  - {name: "Blomsterlandet: Kransveronika 'Fascination'", url: "https://www.blomsterlandet.se/vaxter/utomhus/perenner/hoga-perenner/kransveronika-fascination-16744", for: [size.height, hardiness, bloom.colours, sun, soil, pruning]}
+  - {name: "Essunga Plantskola: Veronicastrum virginicum 'Fascination'", url: "https://essungaplantskola.se/katalog/perenner/alla-perenner/veronicastrum-virginicum-fascination/", for: [size.height, hardiness, bloom.colours]}
+  - {name: "Perennagruppen: Vackra vinterrabatter", url: "https://perenner.se/vackra-vinterrabatter/", for: [winter.what]}
+  - {name: "Perennagruppen: Klippa perenner på våren eller hösten", url: "https://perenner.se/klippa-perenner-pa-varen-eller-hosten/", for: [pruning]}
+  - {name: "Artportalen through GBIF: 20 reports in flower at 58.5-60.5°N, as counted in library/plants-observed", url: "https://doi.org/10.15468/kllkyl", for: [bloom.periods]}

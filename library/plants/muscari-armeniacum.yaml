@@ -1,0 +1,28 @@
+# Grape hyacinth. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: muscari-armeniacum
+names: {scientific: Muscari armeniacum, sv: Armenisk pärlhyacint, en: Grape hyacinth, also: [Pärlhyacint]}
+type: bulb
+uses: [naturalising, edging, container, pollinators, cut-flower]
+size: {height: [0.1, 0.2], spread: [0.05, 0.1]}
+evergreen: false
+hardiness: {note: "Bulbs have no class. Grape hyacinths are hardy in most of Sweden and make dense clumps in time."}
+sun: [sun, part-shade]
+soil: {types: [humus-rich, well-drained, sandy]}
+moisture: [medium]
+bloom: {periods: [apr-2, may-2], colours: [blue], scented: true, note: "Long lasting. The close relative Muscari botryoides is reported in flower from 18 April to 18 May."}
+foliage: {note: "The leaves come up already in autumn and stand through the winter."}
+pruning:
+  group: bulb
+  avoid: [[may-3, jun-3]]
+  avoid_reason: "The leaves feed the bulb for next year: leave them until they have withered."
+care:
+  - {task: plant, when: [sep-1, nov-1], note: "About three times as deep as the bulb is high, some 5 cm apart."}
+cultivation: {depth: 0.07, spacing: 0.05}
+drawn: {as: bed}
+guessed: [size, pruning.avoid, moisture]
+sources:
+  - {name: "Blomsterlandet: Pärlhyacint 'Ocean Magic'", url: "https://www.blomsterlandet.se/vaxter/utomhus/blomsterlok/ovriga-blomsterlokar/parlhyacint-ocean-magic-134594", for: [sun, bloom]}
+  - {name: "Blomsterlandet: Pärlhyacint, muscari botryoides", url: "https://www.blomsterlandet.se/tips-rad/tradgard/blomsterlok/parlhyacint-muscari-botryoides", for: [soil, care, cultivation.spacing]}
+  - {name: "Impecta: Armenisk Pärlhyacint 20 st", url: "https://www.impecta.se/lokar-och-knolar/varblommande-lokar-och-knolar/parlhyacint/armenisk-parlhyacint", for: [foliage, bloom.colours, care]}
+  - {name: "Odla.nu: Pärlhyacint", url: "https://www.odla.nu/blogs/vaextlexikon/parlhyacint", for: [hardiness.note, sun, soil, cultivation.depth]}

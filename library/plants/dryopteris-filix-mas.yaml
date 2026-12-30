@@ -1,0 +1,23 @@
+# Male fern. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: dryopteris-filix-mas
+names: {scientific: Dryopteris filix-mas, sv: Träjon, en: Male fern}
+type: perennial
+uses: [woodland, specimen]
+size: {height: [0.6, 0.9], spread: [0.6, 0.9]}
+evergreen: false
+hardiness: {class: A, note: "Robust; common in the wild in Sweden."}
+sun: [part-shade, shade]
+soil: {types: [humus-rich, loam], note: "Loose and stony is best. Stands drought once established."}
+moisture: [medium, moist]
+foliage: {periods: [may-2, oct-1], colours: [green], note: "Upright rosettes. A fern: no flowers. In shelter and a mild winter the leaves stay green."}
+pruning: {group: cut-back, prefer: [[mar-2, apr-3]], amount: "Last year's fronds before the new ones unroll."}
+cultivation: {spacing: 0.5}
+drawn: {as: bed, species: shrub}
+guessed: [size.spread, foliage.periods]
+sources:
+  - {name: "Perennagruppen: Dryopteris filix-mas Träjon", url: "https://perenner.se/vaxt/dryopteris-filix-mas-trajon/", for: [size.height, hardiness, sun, soil, cultivation.spacing, moisture]}
+  - {name: "Blomsterlandet: Träjon", url: "https://www.blomsterlandet.se/vaxter/utomhus/perenner/hoga-perenner/trajon-15341", for: [size.height, hardiness, sun, soil, pruning]}
+  - {name: "Essunga Plantskola: Dryopteris filix-mas", url: "https://essungaplantskola.se/katalog/perenner/ormbunkar/dryopteris-filix-mas/", for: [size.height, hardiness, sun]}
+  - {name: "Perennagruppen: Ormbunkar", url: "https://perenner.se/ormbunkar/", for: [foliage.note, soil.note]}
+  - {name: "Perennagruppen: Klippa perenner på våren eller hösten", url: "https://perenner.se/klippa-perenner-pa-varen-eller-hosten/", for: [pruning]}

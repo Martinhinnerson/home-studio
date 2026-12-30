@@ -1,0 +1,35 @@
+# Japanese barberry. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: berberis-thunbergii
+names: {scientific: Berberis thunbergii, sv: Häckberberis, en: Japanese barberry, also: [Berberis, Rödbladig häckberberis]}
+type: shrub
+uses: [hedge, edging, specimen, pollinators]
+size: {height: [1.5, 3], spread: [1.5, 3], note: "Thorny. 'Atropurpurea Nana' and 'Bagatelle' stay under 0.6 m."}
+evergreen: false
+hardiness: {zone: 5, note: "The green species zone 1-6, the red-leaved 'Atropurpurea' 1-5."}
+sun: [sun, part-shade]
+soil: {types: [any, clay, well-drained]}
+moisture: [medium, dry]
+bloom: {periods: [may-1, jun-1], colours: [yellow]}
+foliage: {periods: [may-1, sep-3], colours: [purple, red, yellow], autumn: {periods: [oct-1, oct-3], colours: [red, orange]}, note: "Red-purple or yellow all summer on the coloured cultivars; the species is green until autumn."}
+berries: {periods: [sep-1, dec-2], colours: [red], edible: false, note: "Lacquer red, long after leaf fall."}
+pruning:
+  group: renewal
+  prefer: [[mar-1, apr-1]]
+  avoid: [[apr-2, may-2]]
+  avoid_reason: "Bud burst."
+  amount: "A few of the oldest stems at the base. Where the thorns make that hopeless, cut the whole bush down to 10-30 cm once in many years."
+  how: "It also stands clipping, at midsummer."
+cultivars:
+  - {name: Atropurpurea, note: "Red-purple leaves, 2-3 m."}
+  - {name: Atropurpurea Nana, note: "The same, low."}
+  - {name: Aurea, note: "Yellow leaves."}
+drawn: {as: bush, species: shrub}
+guessed: [size.note, foliage.periods, foliage.autumn.periods, berries.periods, berries.edible, pruning.prefer, cultivars]
+sources:
+  - {name: "Essunga Plantskola: Berberis thunbergii", url: "https://essungaplantskola.se/katalog/trad-buskar/berberis/berberis-thunbergii/", for: [size, hardiness, sun, moisture, bloom, foliage, berries]}
+  - {name: "Essunga Plantskola: Berberis thunbergii atropurpurea", url: "https://essungaplantskola.se/katalog/trad-buskar/berberis/berberis-thunbergii-atropurpurea/", for: [size, hardiness, sun, moisture, bloom, foliage, berries]}
+  - {name: "Splendor Plant: Berberis thunbergii", url: "https://www.splendorplant.se/sortiment/berberis-thunbergii-berthu4050c035", for: [size, hardiness, sun, soil, foliage, berries]}
+  - {name: "Blomsterlandet: Hackberberis", url: "https://www.blomsterlandet.se/vaxter/utomhus/prydnadsbuskar/ovriga-prydnadsbuskar/hackberberis-3241", for: [size, hardiness, sun, soil, bloom, foliage, berries]}
+  - {name: "Riksförbundet Svensk Trädgård: faktablad 33, Beskärning av buskar", url: "https://svensktradgard.se/media/qzqp3gbv/faktablad_33_beskarning_buskar.pdf", for: [pruning]}
+  - {name: "Artportalen through GBIF: 95 reports in flower at 58.5-60.5°N, as counted in library/plants-observed", url: "https://doi.org/10.15468/kllkyl", for: [bloom.periods]}

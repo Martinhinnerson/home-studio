@@ -1,0 +1,32 @@
+# Deciduous azaleas of the Knap Hill group. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: rhododendron-knap-hill
+names: {scientific: Rhododendron (Knap Hill-gruppen), sv: Trädgårdsazalea, en: Knap Hill azalea, also: [Azalea, Exburyazalea]}
+type: shrub
+uses: [specimen, woodland, pollinators]
+size: {height: [1, 2], spread: [1, 2]}
+evergreen: false
+hardiness: {zone: 4, note: "'Gibraltar' and 'Klondyke' zone 1-4."}
+sun: [part-shade, sun]
+soil: {types: [humus-rich, well-drained], ph: acid}
+moisture: [moist, medium]
+bloom: {periods: [may-3, jun-2], colours: [orange, yellow, red, pink, white], note: "About three weeks, with the opening leaves."}
+foliage: {autumn: {periods: [oct-1, oct-3], colours: [orange, red, yellow]}}
+pruning:
+  group: evergreen-light
+  prefer: [[jun-2, jul-1]]
+  amount: "None. Break off the spent flowers."
+care:
+  - {task: deadhead, when: [jun-2, jul-1]}
+  - {task: mulch, when: [may-1, may-3]}
+  - {task: water, when: [jun-1, aug-3], note: "In dry weeks: the roots are shallow."}
+cultivars:
+  - {name: Gibraltar, note: "Fiery orange."}
+  - {name: Klondyke, note: "Orange-yellow."}
+  - {name: Persil, note: "White with a yellow mark."}
+drawn: {as: bush, species: shrub}
+guessed: [foliage.autumn.periods, pruning.prefer, care, cultivars, bloom.periods]
+sources:
+  - {name: "Essunga Plantskola: Rhododendron knap hill gibraltar", url: "https://essungaplantskola.se/katalog/rhododendron/azalea/rhododendron-knap-hill-gibraltar/", for: [size, hardiness, sun, soil, moisture, bloom, foliage.autumn]}
+  - {name: "Essunga Plantskola: Rhododendron knap hill klondyke", url: "https://essungaplantskola.se/katalog/rhododendron/azalea/rhododendron-knap-hill-klondyke/", for: [size, hardiness, sun, soil, moisture, bloom, foliage.autumn]}
+  - {name: "Blomsterlandet: Tradgardsazalea gibraltar", url: "https://www.blomsterlandet.se/vaxter/utomhus/prydnadsbuskar/rododendron/tradgardsazalea-gibraltar-78213", for: [size, hardiness, sun, soil, bloom, foliage.autumn]}

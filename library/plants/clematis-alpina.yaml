@@ -1,0 +1,39 @@
+# Alpine clematis and the Atragene group. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: clematis-alpina
+names: {scientific: Clematis alpina, sv: Alpklematis, en: Alpine clematis, also: [Atragene-klematis]}
+type: climber
+uses: [screen, pollinators]
+size: {height: [2, 5], spread: [1, 2]}
+evergreen: false
+hardiness: {zone: 6, note: "Zone 1-6."}
+sun: [sun, part-shade, shade]
+soil: {types: [humus-rich, well-drained, any]}
+moisture: [medium]
+bloom: {periods: [may-1, jun-2], colours: [blue, purple, white, pink], note: "Nodding bells. Kept healthy by the early season; the first climber to flower."}
+berries: {periods: [jul-1, sep-3], colours: [silver], edible: false, note: "Not berries but silky, silvery seed heads."}
+pruning:
+  group: clematis-1
+  prefer: [[jun-2, jul-1]]
+  avoid: [[aug-1, may-3]]
+  avoid_reason: "The flower buds were set last summer: cut before flowering and they are gone."
+  amount: "Usually nothing but dead twigs and overlong shoots. A tangled old plant can go back to 50-100 cm."
+  how: "Right after flowering."
+care:
+  - {task: tie-in, when: [may-2, jul-2]}
+  - {task: water, when: [jun-1, aug-3], note: "Newly planted; shade the root with a low plant or mulch."}
+cultivars:
+  - {name: Blue Tapers, note: "E-planta, blue-violet."}
+  - {name: Tage Lundell, note: "E-planta, dark violet."}
+  - {name: Albina Plena, note: "Double white."}
+drawn: {as: bed, note: "No climber is drawn yet: record it as a row in a bed, or on the bush or wall it climbs."}
+guessed: [size.spread, moisture, berries.periods, care, cultivars]
+sources:
+  - {name: "Essunga Plantskola: Clematis alpina", url: "https://essungaplantskola.se/katalog/klattervaxter/clematis-klematis/clematis-alpina/", for: [size, hardiness, sun, soil, bloom]}
+  - {name: "Essunga Plantskola: Clematis atragene gruppen blue tapers e", url: "https://essungaplantskola.se/katalog/klattervaxter/clematis-atragene-gruppen-blue-tapers-e/", for: [size, hardiness, sun, soil, bloom]}
+  - {name: "E-planta: Clematis atragene gruppen tage lundell e", url: "https://eplanta.com/vaxter_yrkesanvandar/clematis-atragene-gruppen-tage-lundell-e/", for: [size, hardiness, sun, pruning.how]}
+  - {name: "Splendor Plant: Clematis alpina", url: "https://www.splendorplant.se/sortiment/clematis-alpina-clealp7020cp020", for: [size, hardiness, sun, soil, bloom, berries]}
+  - {name: "Blomsterlandet: Alpklematis", url: "https://www.blomsterlandet.se/vaxter/utomhus/klangvaxter/klematis/alpklematis-3704", for: [size, hardiness, sun, soil, moisture, bloom]}
+  - {name: "Riksförbundet Svensk Trädgård: faktablad 43, Beskärning av klätterväxter", url: "https://svensktradgard.se/media/4qkhsayy/faktablad_43_beskarning_klattervaxter.pdf", for: [pruning]}
+  - {name: "Blomsterlandet: Så här beskär du klematis", url: "https://www.blomsterlandet.se/tips-rad/tradgard/klangvaxter/sa-har-beskar-du-klematis", for: [pruning]}
+  - {name: "Artportalen through GBIF: 22 reports in flower at 58.5-60.5°N, as counted in library/plants-observed", url: "https://doi.org/10.15468/kllkyl", for: [bloom.periods]}

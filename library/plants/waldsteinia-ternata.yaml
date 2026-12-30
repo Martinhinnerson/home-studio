@@ -1,0 +1,26 @@
+# Barren strawberry. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: waldsteinia-ternata
+names: {scientific: Waldsteinia ternata, sv: Waldsteinia, en: Barren strawberry, also: [Gullgröna]}
+type: perennial
+uses: [ground-cover, woodland]
+size: {height: [0.1, 0.2], spread: [0.4, 0.6]}
+evergreen: true
+hardiness: {class: A}
+sun: [part-shade, shade, sun]
+soil: {types: [any, humus-rich, well-drained]}
+moisture: [medium, moist]
+bloom: {periods: [apr-3, may-3], colours: [yellow], note: "Small yellow roses. The nurseries print May to June; the reports end on 20 May."}
+winter: {periods: [nov-1, mar-3], what: "Glossy evergreen leaves, pretty with frost along the edges."}
+pruning: {group: evergreen-light, prefer: [[apr-1, may-1]], amount: "Only leaves the frost has burnt."}
+care:
+  - {task: winter-protect, when: [feb-2, mar-3], note: "Against sun on frozen, bare ground, where there is no snow."}
+cultivation: {spacing: 0.35}
+drawn: {as: bed, species: shrub}
+guessed: [size.spread, moisture]
+sources:
+  - {name: "Perennagruppen: Waldsteinia ternata Waldsteinia", url: "https://perenner.se/vaxt/waldsteinia-ternata-waldsteinia/", for: [size.height, hardiness, bloom.colours, sun, soil, cultivation.spacing]}
+  - {name: "Blomsterlandet: Waldsteinia", url: "https://www.blomsterlandet.se/vaxter/utomhus/perenner/laga-perenner/waldsteinia-16123", for: [size.height, hardiness, evergreen, pruning, care]}
+  - {name: "Essunga Plantskola: Waldsteinia ternata", url: "https://essungaplantskola.se/katalog/perenner/alla-perenner/waldsteinia-ternata/", for: [size.height, hardiness, bloom.colours]}
+  - {name: "Perennagruppen: Vintergröna marktäckande perenner", url: "https://perenner.se/vintergrona-marktackande-perenner/", for: [winter, bloom.colours]}
+  - {name: "Artportalen through GBIF: 27 reports in flower at 58.5-60.5°N, as counted in library/plants-observed", url: "https://doi.org/10.15468/kllkyl", for: [bloom.periods]}

@@ -1,0 +1,28 @@
+# Cosmos. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: cosmos-bipinnatus
+names: {scientific: Cosmos bipinnatus, sv: Rosenskära, en: Cosmos}
+type: annual
+uses: [cut-flower, pollinators, container]
+size: {height: [0.5, 1.2], spread: [0.3, 0.4], note: "Low cultivars such as 'Casanova' for pots."}
+evergreen: false
+hardiness: {note: "ANNUAL: does not overwinter outdoors; sown anew every year."}
+sun: [sun, part-shade]
+soil: {types: [well-drained, loam], note: "Strong feeding delays the flowers."}
+moisture: [medium]
+bloom: {periods: [jul-2, oct-1], colours: [pink, white, red, yellow], note: "For plants raised indoors; sown outdoors it starts later. The seed firms print June to October; the reports run from 12 August to 10 October."}
+pruning: {group: none, amount: "Pinch out the tips of young plants for bushier growth."}
+care:
+  - {task: deadhead, when: [jul-3, sep-3]}
+cultivation: {sow_indoors: [mar-1, apr-3], sow_outdoors: [may-3, jun-1], plant_out: [may-3, jun-1], depth: 0.012, spacing: 0.3, soil_temp: 5, note: "Cover the seed, keep it moist, then light and cool. Harden off for about a week before planting out after the last frost."}
+cultivars:
+  - {name: Sea Shells, note: "Rolled petals."}
+  - {name: Casanova, note: "Low."}
+drawn: {as: bed, species: shrub}
+guessed: [size, cultivation.spacing, bloom.colours, hardiness, moisture]
+sources:
+  - {name: "Blomsterlandet: Rosenskära mix", url: "https://www.blomsterlandet.se/vaxter/froer/blomsterfroer/blomstermix/rosenskara-mix-weibulls-118821", for: [bloom, soil.note]}
+  - {name: "Blomsterlandet: Rosenskära 'Casanova'", url: "https://www.blomsterlandet.se/vaxter/froer/blomsterfroer/rabattblommor/rosenskara-casanova-impecta-1689697", for: [size.note]}
+  - {name: "Impecta: Rosenskära 'Sea Shells'", url: "https://www.impecta.se/froer/ettariga-blommor/rosenskara-sea-shells", for: [cultivation.sow_indoors, care, bloom.colours]}
+  - {name: "Impecta: Rosenskära", url: "https://www.impecta.se/sv/sommarblommor/rosenskara-en-lattodlad-fargglad-skonhet-", for: [sun, soil, care, cultivation, pruning]}
+  - {name: "Artportalen through GBIF: 106 reports in flower at 58.5-60.5°N, as counted in library/plants-observed", url: "https://doi.org/10.15468/kllkyl", for: [bloom.note]}

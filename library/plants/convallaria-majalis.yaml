@@ -1,0 +1,26 @@
+# Lily of the valley. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: convallaria-majalis
+names: {scientific: Convallaria majalis, sv: Liljekonvalj, en: Lily of the valley}
+type: perennial
+uses: [ground-cover, woodland, naturalising, cut-flower]
+size: {height: [0.1, 0.2], spread: [0.2, 0.3], note: "Spreads by runners into large stands."}
+evergreen: false
+hardiness: {class: A, note: "A*: reliable, in well-drained soil. Wild in Sweden."}
+sun: [part-shade, shade]
+soil: {types: [humus-rich, sandy], note: "Leafy sand, even nearly pure sand."}
+moisture: [medium]
+bloom: {periods: [may-2, jun-1], colours: [white], scented: true, note: "Strong scent. The whole plant is poisonous."}
+foliage: {autumn: {periods: [sep-2, oct-1], colours: [yellow]}}
+berries: {periods: [aug-1, sep-2], colours: [orange, red], edible: false, note: "Poisonous."}
+pruning: {group: none, amount: "Nothing needs cutting."}
+cultivation: {spacing: 0.25}
+cultivars:
+  - {name: Rosea, note: "Pale pink."}
+drawn: {as: bed, species: shrub}
+guessed: [size.spread, berries.periods, foliage, cultivars, moisture]
+sources:
+  - {name: "Perennagruppen: Convallaria majalis Liljekonvalj", url: "https://perenner.se/vaxt/convallaria-majalis-liljekonvalj/", for: [size.height, hardiness, bloom.colours, sun, soil, cultivation.spacing]}
+  - {name: "Blomsterlandet: Liljekonvalj", url: "https://www.blomsterlandet.se/vaxter/utomhus/perenner/laga-perenner/liljekonvalj-12705", for: [size.height, hardiness, bloom.scented, berries.colours, pruning]}
+  - {name: "Essunga Plantskola: Convallaria majalis", url: "https://essungaplantskola.se/katalog/perenner/alla-perenner/convallaria-majalis/", for: [size.height, hardiness, bloom.colours]}
+  - {name: "Artportalen through GBIF: 1134 reports in flower at 58.5-60.5°N, as counted in library/plants-observed", url: "https://doi.org/10.15468/kllkyl", for: [bloom.periods]}

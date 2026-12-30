@@ -1,0 +1,30 @@
+# Sargent's crab apple, the seed source 'Eskilstuna'. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: malus-toringo-sargentii
+names: {scientific: Malus toringo var. sargentii, sv: Bukettapel, en: Sargent's crab apple, also: [Malus sargentii]}
+type: shrub
+uses: [hedge, screen, specimen, pollinators]
+size: {height: [1.5, 3], spread: [1.5, 3], note: "E-planta gives the seed source 'Eskilstuna' as 1.5-1.8 m, another nursery as 3 m."}
+evergreen: false
+hardiness: {zone: 5, note: "Zone 1-5, one nursery 1-6."}
+sun: [sun, part-shade]
+soil: {types: [any, well-drained]}
+moisture: [medium, dry]
+bloom: {periods: [may-3, jun-1], colours: [white, pink], note: "Pink buds, pure white flowers all over the bush."}
+foliage: {autumn: {periods: [sep-3, oct-2], colours: [yellow, orange]}}
+berries: {periods: [sep-1, dec-1], colours: [red, orange], edible: false, note: "Pea-sized apples that stay after leaf fall."}
+pruning:
+  group: renewal
+  prefer: [[mar-1, apr-1]]
+  avoid: [[apr-2, jun-1]]
+  avoid_reason: "Bud burst and flowering."
+  amount: "Two or three of the oldest stems at the base each year, from five or six years after planting."
+  how: "It can also be clipped as a hedge and still flowers well."
+drawn: {as: bush, species: shrub}
+guessed: [size.spread, foliage.autumn.periods, berries.periods, berries.edible, pruning.prefer, bloom.periods]
+sources:
+  - {name: "Essunga Plantskola: Malus toringo var sargentii fk eskilstuna e", url: "https://essungaplantskola.se/katalog/trad-buskar/malus-apel/malus-toringo-var-sargentii-fk-eskilstuna-e/", for: [size, hardiness, sun, moisture, bloom, foliage.autumn, berries]}
+  - {name: "E-planta: Malus toringo var sargentii fk eskilstuna e fd m sargentii", url: "https://eplanta.com/vaxter_yrkesanvandar/malus-toringo-var-sargentii-fk-eskilstuna-e-fd-m-sargentii/", for: [size, hardiness, sun, soil, bloom, foliage.autumn, berries]}
+  - {name: "Splendor Plant: Malus toringo var sargentii", url: "https://www.splendorplant.se/sortiment/malus-toringo-var-sargentii-maltorsa3559", for: [size, hardiness, sun, soil, bloom, foliage.autumn, berries]}
+  - {name: "Blomsterlandet: Bukettapel fk eskilstuna", url: "https://www.blomsterlandet.se/vaxter/utomhus/prydnadsbuskar/ovriga-prydnadsbuskar/bukettapel-fk-eskilstuna-5228", for: [size, hardiness, sun, soil, bloom, foliage.autumn, berries]}
+  - {name: "Riksförbundet Svensk Trädgård: faktablad 33, Beskärning av buskar", url: "https://svensktradgard.se/media/qzqp3gbv/faktablad_33_beskarning_buskar.pdf", for: [pruning.amount]}

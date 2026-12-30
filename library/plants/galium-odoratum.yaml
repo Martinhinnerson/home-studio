@@ -1,0 +1,23 @@
+# Sweet woodruff. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: galium-odoratum
+names: {scientific: Galium odoratum, sv: Myskmadra, en: Sweet woodruff}
+type: perennial
+uses: [ground-cover, woodland, naturalising]
+size: {height: [0.05, 0.2], spread: [0.3, 0.5]}
+evergreen: false
+hardiness: {class: A}
+sun: [part-shade, shade]
+soil: {types: [humus-rich, well-drained]}
+moisture: [medium, moist]
+bloom: {periods: [may-2, jun-2], colours: [white], scented: true, note: "White stars over whorled leaves; the scent is strongest when it dries."}
+foliage: {periods: [apr-3, may-3], colours: [green], note: "Fresh green collars of leaves."}
+pruning: {group: none, amount: "A light tidy in spring at most."}
+cultivation: {spacing: 0.3}
+drawn: {as: bed, species: shrub}
+guessed: [size.spread, foliage.periods]
+sources:
+  - {name: "Perennagruppen: Galium odoratum Myskmadra", url: "https://perenner.se/vaxt/galium-odoratum-myskmadra/", for: [size.height, hardiness, bloom.colours, sun, soil, cultivation.spacing, moisture]}
+  - {name: "Blomsterlandet: Myskmadra", url: "https://www.blomsterlandet.se/vaxter/utomhus/perenner/laga-perenner/myskmadra-16257", for: [size.height, hardiness, bloom.colours, sun, soil, pruning]}
+  - {name: "Essunga Plantskola: Galium odoratum", url: "https://essungaplantskola.se/katalog/perenner/alla-perenner/galium-odoratum/", for: [size.height, hardiness, bloom.colours]}
+  - {name: "Artportalen through GBIF: 316 reports in flower at 58.5-60.5°N, as counted in library/plants-observed", url: "https://doi.org/10.15468/kllkyl", for: [bloom.periods]}

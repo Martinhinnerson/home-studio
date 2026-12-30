@@ -2,6 +2,7 @@
 // the whole house or the rooms chosen; Preview shows the house with it until it is stopped, Apply puts it on as one
 // step of undo, and Keep as an alternative keeps the house with it beside the house (an alternative of the look only).
 // What a style leaves as it is (kept by the owner, marked confirmed, linked to Home Assistant, outdoors) is said.
+// Furnish a room… opens layouts for one room with the style's furniture (furnish-layouts.ts, #977).
 // Loaded with import() by styles-fold.ts when the fold is opened; the styles and their pictures are fetched then
 // (library/styles/editor, written by tools/styles/pictures.ts).
 import modelIndex from '../../library/models/index.json';
@@ -204,6 +205,13 @@ function roomsOf(ed: Editor): { key: string; name: string }[] {
   return out;
 }
 
+/** The rooms one by one, each with its floor: two floors may have a room of the same key. */
+function placesOf(ed: Editor): { key: string; floor: string; name: string; at: string }[] {
+  const out: { key: string; floor: string; name: string; at: string }[] = [], floors = ed.house?.floors ?? [];
+  floors.forEach((f, fi) => f.rooms.forEach((r, ri) => out.push({ key: r.key, floor: f.id, name: floors.length > 1 ? `${r.name} · ${f.name ?? f.id}` : r.name, at: `${fi}/${ri}` })));
+  return out;
+}
+
 const keptWords = (k: StyleKept): string => {
   const what = k.name ?? k.ref;
   switch (k.code) {
@@ -258,7 +266,14 @@ function chosenPart(ed: Editor, s: State, style: HomeStyle, draw: () => void): H
     stopPreview(ed, s); draw();
     await keepLook(ed, edited, named(style));
   } }, t('Keep as an alternative…'));
-  part.append(h('div', { class: 'actions' }, preview, put, keep));
+  const rooms = placesOf(ed);
+  const furnish = h('button', { type: 'button', class: 'style-furnish', disabled: blocked || !rooms.length, title: t('Layouts for one room with the furniture, lamps and textiles of this style'), onclick: async () => {
+    stopPreview(ed, s); draw();
+    const at = ed.selection?.path, here = at?.[2] === 'rooms' ? `${at[1]}/${at[3]}` : '';
+    const first = rooms.find((r) => r.at === here) ?? rooms.find((r) => !s.whole && s.rooms.has(r.key)) ?? rooms[0]!;
+    try { (await import('./furnish-layouts.ts')).openFurnish(ed, style, named(style), rooms, first, roles); } catch (e) { ed.toast((e as Error).message); }
+  } }, t('Furnish a room…'));
+  part.append(h('div', { class: 'actions' }, preview, put, keep, furnish));
   if (s.previewing) part.append(h('p', { class: 'sub' }, t('The drawing shows the house with the style. Nothing is changed until you press Apply.')));
   return part;
 }

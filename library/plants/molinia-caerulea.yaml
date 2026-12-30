@@ -1,0 +1,33 @@
+# Purple moor grass. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: molinia-caerulea
+names: {scientific: Molinia caerulea, sv: Blåtåtel, en: Purple moor grass}
+type: grass
+uses: [specimen, edging, naturalising]
+size: {height: [0.3, 0.6], spread: [0.4, 0.5]}
+evergreen: false
+hardiness: {class: A, note: "Very hardy; wild in Sweden."}
+sun: [sun, part-shade]
+soil: {types: [any, well-drained], ph: acid, note: "Avoid limy and waterlogged soil."}
+moisture: [medium, moist]
+bloom: {periods: [jul-1, aug-2], colours: [brown, purple], note: "The nurseries print August to September for 'Moorhexe'; the wild plant is reported from late June to early August. The spikes keep their looks long afterwards."}
+foliage: {periods: [may-3, sep-2], colours: [green, blue], autumn: {periods: [sep-3, oct-3], colours: [yellow, orange]}, note: "Narrow upright tufts, among the best autumn colours of the grasses."}
+winter: {periods: [nov-1, mar-1], what: "Beige tufts that keep their shape."}
+pruning:
+  group: cut-back
+  prefer: [[mar-2, apr-2]]
+  avoid: [[oct-1, feb-3]]
+  avoid_reason: "Standing straw shelters the crown, and it is what there is to see in winter."
+  amount: "Down to 10-15 cm; it starts early."
+cultivation: {spacing: 0.4}
+cultivars:
+  - {name: Moorhexe, note: "Strictly upright, 50 cm."}
+  - {name: Variegata, note: "Cream-striped leaves."}
+drawn: {as: bed, species: grass}
+guessed: [size.spread, foliage.periods, foliage.autumn.periods, winter.periods, bloom.colours]
+sources:
+  - {name: "Perennagruppen: Molinia caerulea 'Moorhexe' Blåtåtel", url: "https://perenner.se/vaxt/molinia-caerulea-moorhexe-blatatel/", for: [size.height, hardiness, bloom.colours, sun, soil, cultivation.spacing, moisture]}
+  - {name: "Blomsterlandet: Blåtåtel 'Moorhexe'", url: "https://www.blomsterlandet.se/vaxter/utomhus/perenner/gras/blatatel-moorhexe-19221", for: [size.height, hardiness, foliage, winter.what, soil, pruning]}
+  - {name: "Essunga Plantskola: Molinia caerulea 'Moorhexe'", url: "https://essungaplantskola.se/katalog/perenner/gras/molinia-caerulea-moorhexe/", for: [size.height, hardiness, bloom.colours]}
+  - {name: "Perennagruppen: Klippa perenner på våren eller hösten", url: "https://perenner.se/klippa-perenner-pa-varen-eller-hosten/", for: [pruning]}
+  - {name: "Artportalen through GBIF: 123 reports in flower at 58.5-60.5°N, as counted in library/plants-observed", url: "https://doi.org/10.15468/kllkyl", for: [bloom.periods]}

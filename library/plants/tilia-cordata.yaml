@@ -1,0 +1,30 @@
+# Small-leaved lime. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: tilia-cordata
+names: {scientific: Tilia cordata, sv: Skogslind, en: Small-leaved lime, also: [Lind]}
+type: tree
+uses: [specimen, hedge, screen, pollinators]
+size: {height: [15, 25], spread: [10, 20], note: "Too large for a small plot unless clipped. 'Linn' E and 'Rancho' stay narrower, 10-12 m."}
+evergreen: false
+hardiness: {zone: 5, note: "Zone 1-5."}
+sun: [sun, part-shade]
+soil: {types: [loam, humus-rich, well-drained]}
+moisture: [medium, dry]
+bloom: {periods: [jun-3, jul-2], colours: [yellow, cream], scented: true, note: "Small, but the scent fills a garden and the crown hums with bees."}
+foliage: {autumn: {periods: [oct-1, oct-3], colours: [yellow]}}
+winter: {periods: [nov-1, apr-2], what: "Red buds on the sunny side."}
+pruning:
+  group: none
+  amount: "None as a free tree. It takes clipping and hard shaping well."
+  how: "Any cut is best made in July to September."
+cultivars:
+  - {name: Linn, note: "E-planta, narrow, 10-12 m."}
+  - {name: Rancho, note: "Narrow, small-leaved."}
+drawn: {as: tree, species: tree}
+guessed: [foliage.autumn.periods, winter.periods]
+sources:
+  - {name: "Essunga Plantskola: Tilia cordata", url: "https://essungaplantskola.se/katalog/trad-buskar/tilia-lind/tilia-cordata-2/", for: [size, hardiness, sun, moisture, bloom, foliage.autumn]}
+  - {name: "E-planta: Tilia cordata linn e elinpbr", url: "https://eplanta.com/vaxter_yrkesanvandar/tilia-cordata-linn-e-elinpbr/", for: [size, hardiness, sun, soil]}
+  - {name: "Splendor Plant: Tilia cordata", url: "https://www.splendorplant.se/sortiment/tilia-cordata-tilcor5574k", for: [size, hardiness, sun, soil, bloom]}
+  - {name: "Blomsterlandet: Skogslind", url: "https://www.blomsterlandet.se/vaxter/utomhus/prydnadstrad/skogslind-192828", for: [size, hardiness, sun, soil, bloom, foliage.autumn, winter]}
+  - {name: "Artportalen through GBIF: 87 reports in flower at 58.5-60.5°N, as counted in library/plants-observed", url: "https://doi.org/10.15468/kllkyl", for: [bloom.periods]}

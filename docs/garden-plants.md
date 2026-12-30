@@ -64,7 +64,7 @@ sources:
 | `winter` | `periods` and `what` there is to see: bark, seed heads, evergreen leaves, form. |
 | `pruning` | `group` (below), `prefer` (the best windows), `avoid` with `avoid_reason` (required with `avoid`), `amount` (how much, in words) and `how`. `prefer` and `avoid` may not overlap. |
 | `care` | A list of `{task, when, every_years, note}`. Tasks: `plant`, `fertilise`, `mulch`, `water`, `deadhead`, `cut-back`, `divide`, `stake`, `tie-in`, `thin`, `winter-protect`, `uncover`, `pest-check`, `lift`, `rake`, `clip`, `sow-indoors`, `sow-outdoors`, `prick-out`, `harden-off`, `plant-out`, `harvest`. |
-| `cultivation` | For the kitchen garden (#1017) and for fruit and bulbs: `sow_indoors`, `sow_outdoors`, `plant_out`, `harvest` (periods), `spacing` and `row_spacing` (m), `depth` (m), `days_to_harvest`, `rotation` (the crop group), `note`. |
+| `cultivation` | For the kitchen garden (#1017) and for fruit and bulbs: `sow_indoors`, `sow_outdoors`, `plant_out`, `harvest` (periods), `spacing` and `row_spacing` (m), `depth` (m), `days_to_harvest` (from sowing, or from planting out where the `note` says so), `note`, and for crops: `yearly: true` (sown or planted anew every year; left out: it stands for years), `frost` (`hardy`, `light`: a few degrees, `tender`: none), `soil_temp` (the least for sowing or setting outdoors, °C), `sow_every_weeks` (sown a little at a time, with `sow_outdoors`) and `rotation`: `legume` (peas, beans), `hungry` (cabbages, squash, leek, garlic), `root` (roots, lettuce, onion, dill, parsley) or `potato`; left out where no source places the crop. |
 | `cultivars` | Well-known cultivars as `{name, note}`. A house file's `cultivar:` is free text and need not be in this list. |
 | `drawn` | How it is drawn today: `as` is `tree`, `bush`, `hedge` or `bed` (only a row in a bed's `plants`); `species` is one of the planting species of `src/core/plantings.ts` (`tree`, `birch`, `conifer`, `pine`, `shrub`, `boxwood`, `grass`, `column`), required for a tree or bush. |
 | `guessed`, `confirmed` | Certainty marks, below. |
@@ -113,3 +113,11 @@ interestAt(lilac!, parseThird('jun-1')!);          // {bloom: true, foliage: fal
 ## The sample (20 plants)
 
 Apple, sweet cherry, silver birch, lilac, forsythia, panicle hydrangea, Catawba rhododendron, floribunda rose, spirea 'Grefsheim', thuja, privet, viticella clematis, peony, hosta, lavender, catmint, sedum 'Herbstfreude', daffodil, snowdrop and feather reed grass 'Karl Foerster'. They were drafted with a language model and checked against the sources each file names; the owner judges them before the library grows.
+
+## The kitchen garden (31 crops, #1017)
+
+Tomato, cucumber, chilli, sweet pepper, lettuce, spinach, radish, carrot, beetroot, parsnip, onion, leek, garlic, potato, pea, broad bean, French bean, white cabbage, broccoli, kale, courgette, winter squash, sweetcorn, chard, dill, parsley, basil, strawberry, rhubarb, blackcurrant and raspberry. Sowing and harvest months are from a Swedish seed catalogue (Impecta), Koloniträdgårdsförbundet's leaflets and Jordbruksverket's growing guides where these say them; the split into thirds is the writer's. What rests only on hobby calendars, or on nobody, is in `guessed`: size and soil for most, frost tolerance for many, and days to harvest for most. Harvest of a crop that starts earlier in the year than its planting (garlic) is in the next year. One crop per record: two crops of one species (chilli and sweet pepper, beetroot and chard) are told apart by their cultivar group in `names.scientific`.
+
+## The index for the editor
+
+The editor cannot read a folder, so `library/plants/index.json` holds every record as one file (#1014). After adding or changing a plant, run `bun run library:plants` and commit the index with the plant; `bun test test/garden-calendar.test.ts` fails when it is not current (`bun tools/library/plants-index.ts --check` says the same).

@@ -1,0 +1,30 @@
+# Autumn crocus. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: colchicum-autumnale
+names: {scientific: Colchicum autumnale, sv: Tidlösa, en: Autumn crocus, also: [Naked ladies, Nakna jungfrun]}
+type: bulb
+uses: [naturalising, pollinators]
+size: {height: [0.15, 0.3], spread: [0.15, 0.25], note: "The flowers are 15-20 cm; the leaves of spring up to 30 cm."}
+evergreen: false
+hardiness: {note: "Bulbs have no class. Hardy in most of the country."}
+sun: [sun, part-shade]
+soil: {types: [any, humus-rich, well-drained]}
+moisture: [medium, dry]
+bloom: {periods: [sep-1, oct-2], colours: [pink, white], note: "Bare flowers without leaves. EVERY PART IS POISONOUS (colchicine)."}
+foliage: {note: "Broad glossy leaves in spring that wither in summer."}
+pruning:
+  group: bulb
+  avoid: [[may-1, jul-1]]
+  avoid_reason: "The leaves feed the bulb for next year: leave them until they have withered."
+care:
+  - {task: plant, when: [aug-2, sep-2], note: "Early in autumn, before it flowers."}
+  - {task: divide, when: [jul-2, aug-2], every_years: 5, note: "When the leaves have withered: the corm makes offsets."}
+cultivation: {depth: 0.12, spacing: 0.15}
+cultivars:
+  - {name: Waterlily, note: "A double hybrid; the shop gives September to November."}
+drawn: {as: bed}
+guessed: [size.spread, sun, cultivation, pruning.avoid, care, bloom.colours, size.height]
+sources:
+  - {name: "Blomsterlandet: Tidlösa 'Waterlily'", url: "https://www.blomsterlandet.se/vaxter/utomhus/blomsterlok/ovriga-blomsterlokar/tidlosa-waterlily-134621", for: [bloom.colours, foliage]}
+  - {name: "Impecta: Tidlösa, odling och fakta", url: "https://www.impecta.se/sv/lokar-och-knolar-3/tidlosa-odling-och-fakta", for: [size.note, hardiness.note, soil, moisture, bloom.colours, bloom.note, foliage, care]}
+  - {name: "Artportalen through GBIF: 41 reports in flower at 58.5-60.5°N, as counted in library/plants-observed", url: "https://doi.org/10.15468/kllkyl", for: [bloom.periods]}

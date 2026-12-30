@@ -1,0 +1,33 @@
+# Strawberry. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: fragaria-x-ananassa
+names: {scientific: "Fragaria × ananassa", sv: Jordgubbe, en: Strawberry, also: [Jordgubbar]}
+type: berry
+uses: [edible, ground-cover]
+size: {height: [0.15, 0.3], spread: [0.3, 0.4]}
+evergreen: false
+hardiness: {zone: 5, note: "'Honeoye' is sold for zone 1-6. Strawberries are grown in the north too, under snow."}
+sun: [sun]
+soil: {types: [humus-rich, loam, well-drained]}
+moisture: [medium]
+bloom: {periods: [may-2, jun-1], colours: [white]}
+berries: {periods: [jun-2, jul-2], colours: [red], edible: true}
+pruning: {group: none}
+care:
+  - {task: mulch, when: [jun-1, jun-1], note: "Straw or grass clippings under the leaves keep the berries clean."}
+  - {task: fertilise, when: [jul-3, aug-1], note: "Right after harvest, not in spring: spring feeding gives leaves instead of berries."}
+cultivation:
+  plant_out: [[apr-3, may-3], [jul-3, aug-3]]
+  harvest: [jun-2, jul-2]
+  frost: hardy
+  spacing: 0.3
+  row_spacing: 0.65
+  note: "Late July and August is the best time to plant: it bears the next summer. Best in its second and third year. Renew after three to five years and in another place, never where strawberries grew before. Keep the crown above the soil. Frost can take the flowers."
+drawn: {as: bed}
+guessed: [size, sun, moisture, cultivation.frost, bloom.periods, berries.periods]
+sources:
+  - {name: "Riksförbundet Svensk Trädgård: Odla jordgubbar", url: "https://svensktradgard.se/tradgardsrad/hallbar-odling/odla-egen-mat/odla-jordgubbar/", for: [cultivation.plant_out, cultivation.spacing]}
+  - {name: "Koloniträdgårdsförbundet: Lätt om odling 1-56 (nr 5, 12, 14, 23 and 27)", url: "https://koloni.org/wp-content/uploads/2024/04/LOO_nr_01-56_ALLA.pdf", for: [cultivation.spacing, cultivation.row_spacing, care]}
+  - {name: "Jordbruksverket: ekologisk odling av jordgubbar (JO06:20)", url: "https://www2.jordbruksverket.se/webdav/files/SJV/trycksaker/Pdf_jo/jo06_20.pdf", for: [cultivation.plant_out]}
+  - {name: "Bauhaus: Jordgubbe Honeoye", url: "https://www.bauhaus.se/barbuske-jordgubbe-honeoye-krukodlad-6-pack", for: [hardiness, cultivation.harvest]}
+  - {name: "Riksförbundet Svensk Trädgård: Växelbruk och växtföljd", url: "https://svensktradgard.se/tradgardsrad/hallbar-odling/odla-egen-mat/vaxelbruk-och-vaxtfoljd/", for: [cultivation.note]}

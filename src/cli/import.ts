@@ -4,16 +4,21 @@ import { basename, dirname, resolve } from 'node:path';
 import { importLiveHome, lineText, LIVEHOME_FILE, LIVEHOME_LIMITS, LiveHomeError, type LiveHome } from '../io/livehome.ts';
 import { createProject } from '../io/project.ts';
 import { CommitConflict, existingFile, writeOver } from './commit.ts';
+import { runKitchenImport } from './kitchen-import.ts';
 
 const HELP = `usage:
   home-studio import <plan.lhzd> <Name.hstudio | house.yaml> [--name NAME] [--force] [--json]
   home-studio import <plan.lhzd> --dry-run [--json]     only says what would be brought in
+  home-studio import <kitchen.bmproj> --into <house> [--floor ID] [--near X,Y] [--replace] [--prefix P]
 Makes a new house from a Live Home 3D project: floors, walls, doors, windows, rooms, roofs, garden paths, contour
 lines and spot heights. It prints what was brought in, what was changed and what was left out. A name ending in .hstudio makes a project
 folder; .yaml or .yml a loose house file (--force overwrites one). No measurement is marked as confirmed. Run check on the
-result, then set the doors' kinds, the stairs and the furniture by hand.`;
+result, then set the doors' kinds, the stairs and the furniture by hand.
+A kitchen planner project (.bmproj, #1025) is not a house: --into prints the edit ops that put its cabinets into a house,
+for \`edit --write\`. See import --into --help.`;
 
 export async function runImport(argv: string[]): Promise<number> {
+  if (argv.includes('--into')) return runKitchenImport(argv);
   const pos: string[] = [], flags = new Set<string>();
   let name: string | undefined;
   for (let i = 0; i < argv.length; i++) {

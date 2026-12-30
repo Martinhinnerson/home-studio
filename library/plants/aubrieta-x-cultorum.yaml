@@ -1,0 +1,23 @@
+# Aubrieta. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: aubrieta-x-cultorum
+names: {scientific: Aubrieta × cultorum, sv: Aubrietia, en: Aubrieta}
+type: perennial
+uses: [ground-cover, edging, pollinators, container]
+size: {height: [0.1, 0.2], spread: [0.3, 0.5]}
+evergreen: true
+hardiness: {class: A, note: "A*: reliable, in well-drained soil."}
+sun: [sun]
+soil: {types: [well-drained, sandy], ph: alkaline, note: "Moderately rich; good on walls and in rockeries."}
+moisture: [dry, medium]
+bloom: {periods: [may-1, jun-1], colours: [purple, blue, pink], note: "Covers the whole cushion."}
+pruning: {group: after-bloom, prefer: [[jun-1, jun-3]], amount: "The whole cushion over lightly after flowering: fresh leaves, and often some flowers later."}
+cultivation: {spacing: 0.35}
+cultivars:
+  - {name: Blaumeise, note: "Dark violet."}
+drawn: {as: bed, species: shrub}
+guessed: [size.spread, evergreen, bloom.colours, moisture]
+sources:
+  - {name: "Perennagruppen: Aubrieta cultorum 'Blaumeise' Aubrietia", url: "https://perenner.se/vaxt/aubrieta-cultorum-blaumeise-aubrietia/", for: [size.height, hardiness, bloom, sun, soil, cultivation.spacing]}
+  - {name: "Blomsterlandet: Aubrieta 'Blaumeise'", url: "https://www.blomsterlandet.se/vaxter/utomhus/perenner/laga-perenner/aubrieta-blaumeise-12922", for: [size.height, hardiness, bloom, sun, soil, pruning]}
+  - {name: "Essunga Plantskola: Aubrieta x cultorum 'Blaumeise'", url: "https://essungaplantskola.se/katalog/perenner/alla-perenner/aubrieta-x-cultorum-blaumeise/", for: [size.height, hardiness, bloom]}

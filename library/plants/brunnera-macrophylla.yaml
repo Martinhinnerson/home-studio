@@ -1,0 +1,29 @@
+# Siberian bugloss. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: brunnera-macrophylla
+names: {scientific: Brunnera macrophylla, sv: Kaukasisk förgätmigej, en: Siberian bugloss}
+type: perennial
+uses: [ground-cover, woodland, edging, pollinators]
+size: {height: [0.2, 0.4], spread: [0.4, 0.6]}
+evergreen: false
+hardiness: {class: A}
+sun: [part-shade, shade]
+soil: {types: [humus-rich, loam, well-drained]}
+moisture: [moist, medium]
+bloom: {periods: [apr-3, jun-1], colours: [blue], note: "Clouds of clear blue, like forget-me-nots."}
+foliage: {periods: [may-2, sep-3], colours: [green, silver], note: "Large heart-shaped leaves that hide withering bulb leaves; silver in 'Jack Frost'."}
+pruning: {group: cut-back, prefer: [[mar-3, apr-3]], amount: "The withered stems and leaves down to the ground."}
+care:
+  - {task: divide, when: [aug-3, sep-3], every_years: 6}
+cultivation: {spacing: 0.35}
+cultivars:
+  - {name: Jack Frost, note: "Silver leaves with green veins."}
+  - {name: Betty Bowring, note: "White flowers."}
+drawn: {as: bed, species: shrub}
+guessed: [size.spread, foliage.periods, care]
+sources:
+  - {name: "Perennagruppen: Brunnera macrophylla Kaukasisk förgätmigej", url: "https://perenner.se/vaxt/brunnera-macrophylla-kaukasisk-forgatmigej/", for: [size.height, hardiness, bloom.colours, sun, soil, cultivation.spacing, moisture]}
+  - {name: "Blomsterlandet: Kaukasisk förgätmigej 'Jack Frost'", url: "https://www.blomsterlandet.se/vaxter/utomhus/perenner/laga-perenner/kaukasisk-forgatmigej-jack-frost-16007", for: [size.height, hardiness, sun, pruning, foliage.note]}
+  - {name: "Essunga Plantskola: Brunnera macrophylla", url: "https://essungaplantskola.se/katalog/perenner/alla-perenner/brunnera-macrophylla/", for: [size.height, hardiness, bloom.colours]}
+  - {name: "Perennagruppen: Klippa perenner på våren eller hösten", url: "https://perenner.se/klippa-perenner-pa-varen-eller-hosten/", for: [pruning]}
+  - {name: "Artportalen through GBIF: 54 reports in flower at 58.5-60.5°N, as counted in library/plants-observed", url: "https://doi.org/10.15468/kllkyl", for: [bloom.periods]}

@@ -1,0 +1,34 @@
+# Butterfly bush. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: buddleja-davidii
+names: {scientific: Buddleja davidii, sv: Syrenbuddleja, en: Butterfly bush, also: [Fjärilsbuske, Buddleja]}
+type: shrub
+uses: [specimen, pollinators, cut-flower]
+size: {height: [1.5, 3], spread: [1, 2]}
+evergreen: false
+hardiness: {zone: 2, note: "Zone 1-2. In zone 3 it often freezes to the ground and comes back: warm wall, dry soil."}
+sun: [sun]
+soil: {types: [sandy, well-drained, humus-rich]}
+moisture: [dry, medium]
+bloom: {periods: [aug-1, sep-3], colours: [purple, pink, white], scented: true, note: "In the south from July. The best butterfly plant there is."}
+pruning:
+  group: spring-hard
+  prefer: [[apr-1, may-1]]
+  avoid: [[aug-1, mar-2]]
+  avoid_reason: "The old stems shelter the base; cut in autumn it is more easily killed by the winter."
+  amount: "Hard, every spring: down to 20-30 cm."
+  how: "When the hard frosts are over, back to live wood. It flowers on this year's shoots."
+care:
+  - {task: deadhead, when: [aug-3, sep-3], note: "More flowers, and no self-sown seedlings."}
+  - {task: winter-protect, when: [nov-1, nov-3], note: "Leaves or spruce twigs over the base."}
+cultivars:
+  - {name: Black Knight, note: "Dark violet."}
+  - {name: White Profusion, note: "White."}
+  - {name: Pink Delight, note: "Pink."}
+drawn: {as: bush, species: shrub}
+guessed: [pruning.avoid, care, cultivars, bloom.periods]
+sources:
+  - {name: "Essunga Plantskola: Buddleja davidii black knight", url: "https://essungaplantskola.se/katalog/trad-buskar/buddleja/buddleja-davidii-black-knight/", for: [size, hardiness, sun, soil, bloom]}
+  - {name: "Splendor Plant: Buddleja davidii black knight", url: "https://www.splendorplant.se/sortiment/buddleja-davidii-black-knight-buddavbk4451c150", for: [size, hardiness, sun, soil, bloom]}
+  - {name: "Blomsterlandet: Syrenbuddleja black knight", url: "https://www.blomsterlandet.se/vaxter/utomhus/prydnadsbuskar/syrenbuddleja/syrenbuddleja-black-knight-27617", for: [size, hardiness, sun, soil, bloom]}
+  - {name: "Riksförbundet Svensk Trädgård: faktablad 33, Beskärning av buskar", url: "https://svensktradgard.se/media/qzqp3gbv/faktablad_33_beskarning_buskar.pdf", for: [pruning]}

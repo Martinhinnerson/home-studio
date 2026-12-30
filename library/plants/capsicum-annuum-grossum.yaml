@@ -1,0 +1,29 @@
+# Sweet pepper. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: capsicum-annuum-grossum
+names: {scientific: "Capsicum annuum (Grossum Group)", sv: Paprika, en: Sweet pepper}
+type: vegetable
+uses: [edible]
+size: {height: [0.4, 0.7], spread: [0.3, 0.5]}
+evergreen: false
+hardiness: {note: "Sown or planted anew every year, so it has no zone; the season has to be long enough."}
+sun: [sun]
+soil: {types: [loam, humus-rich]}
+moisture: [medium]
+pruning: {group: none}
+cultivation:
+  yearly: true
+  sow_indoors: [feb-3, mar-2]
+  plant_out: [jun-1, jun-2]
+  harvest: [aug-1, sep-3]
+  frost: tender
+  spacing: 0.5
+  depth: 0.01
+  days_to_harvest: 75
+  note: "Wants a greenhouse, or a south wall with a cover. Needs warmth to germinate and extra light. Days to harvest count from planting out."
+drawn: {as: bed}
+guessed: [size, sun, soil, moisture, cultivation.frost, cultivation.depth, cultivation.days_to_harvest]
+sources:
+  - {name: "Impecta Fröhandel: seed catalogue 2016 (sowing and harvest months for Sweden as a whole)", url: "https://www.impecta.se/info/filer/Impecta2016_150px.pdf", for: [cultivation.sow_indoors, cultivation.harvest]}
+  - {name: "Preppbox Fröer: odlingsbeskrivningar", url: "https://cdn.shopify.com/s/files/1/0593/6159/1487/files/Froer_WWW_svartvit.pdf", for: [cultivation.spacing]}
+  - {name: "Plantagen: Maj, detta kan du så och odla", url: "https://plantagen.se/se/artiklar/tips-och-rad/sa-och-odla/maj-detta-kan-du-sa-och-odla", for: [cultivation.plant_out]}

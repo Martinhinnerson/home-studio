@@ -1,0 +1,25 @@
+# Winter aconite. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: eranthis-hyemalis
+names: {scientific: Eranthis hyemalis, sv: Vintergäck, en: Winter aconite}
+type: bulb
+uses: [naturalising, woodland, pollinators]
+size: {height: [0.05, 0.1], spread: [0.05, 0.1]}
+evergreen: false
+hardiness: {note: "Bulbs have no class. Hardy; seeds itself under bushes and trees."}
+sun: [sun, part-shade]
+soil: {types: [humus-rich, well-drained]}
+moisture: [medium, moist]
+bloom: {periods: [feb-3, apr-1], colours: [yellow], note: "With the snowdrops, as soon as the ground thaws. Poisonous."}
+pruning:
+  group: bulb
+  avoid: [[apr-2, may-3]]
+  avoid_reason: "The leaves feed the bulb for next year: leave them until they have withered."
+care:
+  - {task: plant, when: [sep-1, oct-3]}
+cultivation: {depth: 0.05, spacing: 0.06}
+drawn: {as: bed}
+guessed: [hardiness, size.spread, soil, moisture, bloom.note, cultivation, pruning.avoid]
+sources:
+  - {name: "Blomsterlandet: Turkisk vintergäck", url: "https://www.blomsterlandet.se/vaxter/utomhus/blomsterlok/ovriga-blomsterlokar/turkisk-vintergack-41100", for: [size.height, sun, bloom.colours, care]}
+  - {name: "Artportalen through GBIF: 560 reports in flower at 58.5-60.5°N, as counted in library/plants-observed", url: "https://doi.org/10.15468/kllkyl", for: [bloom.periods]}

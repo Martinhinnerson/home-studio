@@ -1,0 +1,29 @@
+# Saucer magnolia. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: magnolia-x-soulangeana
+names: {scientific: Magnolia × soulangeana, sv: Praktmagnolia, en: Saucer magnolia}
+type: tree
+uses: [specimen]
+size: {height: [4, 6], spread: [2, 8], note: "In time wider than it is high, with several stems."}
+evergreen: false
+hardiness: {zone: 2, note: "Zone 1-2. In zone 3 only against a warm wall; the star magnolia is safer."}
+sun: [sun, part-shade]
+soil: {types: [humus-rich, well-drained], ph: acid}
+moisture: [medium, moist]
+bloom: {periods: [may-1, may-3], colours: [pink, white], scented: true, note: "Large cups on bare twigs. April to May in the south; later in zone 3, where late frosts can brown them."}
+foliage: {autumn: {periods: [oct-1, oct-3], colours: [yellow, bronze]}}
+pruning:
+  group: bleeder
+  prefer: [[jul-1, sep-2]]
+  avoid: [[feb-1, jun-1]]
+  avoid_reason: "Magnolias take cuts in late winter and early spring badly, and the flower buds are lost."
+  amount: "None as a rule."
+care:
+  - {task: water, when: [jun-1, aug-3], note: "In dry weeks."}
+drawn: {as: tree, species: tree}
+guessed: [bloom.periods, foliage.autumn.periods, moisture, care]
+sources:
+  - {name: "Essunga Plantskola: Magnolia x soulangeana", url: "https://essungaplantskola.se/katalog/trad-buskar/magnolia/magnolia-x-soulangeana/", for: [size, hardiness, sun, soil, bloom]}
+  - {name: "Splendor Plant: Magnolia × soulangeana", url: "https://www.splendorplant.se/sortiment/magnolia-×-soulangeana-magsou4582c200", for: [size, hardiness, sun, soil, bloom]}
+  - {name: "Blomsterlandet: Praktmagnolia", url: "https://www.blomsterlandet.se/vaxter/utomhus/prydnadsbuskar/magnolia/praktmagnolia-13643", for: [size, hardiness, sun, soil, bloom, foliage.autumn]}
+  - {name: "Riksförbundet Svensk Trädgård: faktablad 33, Beskärning av buskar", url: "https://svensktradgard.se/media/qzqp3gbv/faktablad_33_beskarning_buskar.pdf", for: [pruning.avoid]}

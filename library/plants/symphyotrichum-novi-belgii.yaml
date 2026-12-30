@@ -1,0 +1,29 @@
+# New York aster. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: symphyotrichum-novi-belgii
+names: {scientific: Symphyotrichum novi-belgii, sv: Höstaster, en: New York aster, also: [Aster novi-belgii, Oktoberaster, Michaelmas daisy]}
+type: perennial
+uses: [pollinators, cut-flower, edging]
+size: {height: [0.25, 1], spread: [0.35, 0.6], note: "The low Oktoberaster group 25-40 cm, the old tall ones about 1 m."}
+evergreen: false
+hardiness: {class: A}
+sun: [sun, part-shade]
+soil: {types: [humus-rich, loam, well-drained], note: "Evenly moist. Dry, still places give mildew."}
+moisture: [medium, moist]
+bloom: {periods: [aug-3, oct-2], colours: [purple, blue, pink, white], note: "Stands light night frost; the last big meal for insects."}
+pruning: {group: cut-back, prefer: [[mar-3, apr-3]], amount: "The withered stems and leaves down to the ground."}
+care:
+  - {task: stake, when: [jun-1, jun-3], note: "Only the tall ones."}
+  - {task: divide, when: [apr-2, may-1], every_years: 3}
+cultivation: {spacing: 0.35}
+cultivars:
+  - {name: Marie Ballard, note: "Blue-violet, 80-100 cm."}
+  - {name: Early Blue, note: "Low; may start already in July."}
+drawn: {as: bed, species: shrub}
+guessed: [size.spread, care, bloom.colours]
+sources:
+  - {name: "Perennagruppen: Symphyotrichum novi-belgii Oktoberaster-Gr. 'Early Blue' Oktoberaster", url: "https://perenner.se/vaxt/symphyotrichum-novi-belgii-oktoberaster-gr-early-blue-oktoberaster/", for: [size.height, hardiness, bloom.colours, sun, soil, cultivation.spacing, moisture]}
+  - {name: "Blomsterlandet: Oktoberaster 'Early Blue'", url: "https://www.blomsterlandet.se/vaxter/utomhus/perenner/halvhoga-perenner/oktoberaster-early-blue-14762", for: [size.height, hardiness, bloom.colours, sun, soil, pruning]}
+  - {name: "Essunga Plantskola: Symphyotrichum novi-belgii 'Marie Ballard'", url: "https://essungaplantskola.se/katalog/perenner/alla-perenner/aster-novi-belgii-marie-ballard/", for: [size.height, hardiness, bloom.colours]}
+  - {name: "Perennagruppen: Klippa perenner på våren eller hösten", url: "https://perenner.se/klippa-perenner-pa-varen-eller-hosten/", for: [pruning]}
+  - {name: "Artportalen through GBIF: 280 reports in flower at 58.5-60.5°N, as counted in library/plants-observed", url: "https://doi.org/10.15468/kllkyl", for: [bloom.periods]}

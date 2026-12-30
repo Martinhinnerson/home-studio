@@ -1,0 +1,30 @@
+# Delphinium. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: delphinium-elatum
+names: {scientific: Delphinium elatum, sv: Trädgårdsriddarsporre, en: Delphinium, also: [Riddarsporre]}
+type: perennial
+uses: [cut-flower, specimen, pollinators]
+size: {height: [1.4, 2], spread: [0.5, 0.7]}
+evergreen: false
+hardiness: {class: B, note: "B*: usually overwinters, in well-drained soil."}
+sun: [sun, part-shade]
+soil: {types: [humus-rich, well-drained, loam], note: "Rich. Warm and out of the wind."}
+moisture: [medium]
+bloom: {periods: [jun-3, aug-1], colours: [blue, purple, white, pink], note: "Tall spires; a second, smaller show follows in late summer when the first spires are cut. Poisonous."}
+pruning: {group: cut-back, prefer: [[mar-3, apr-3]], amount: "The withered stems and leaves down to the ground."}
+care:
+  - {task: stake, when: [may-2, jun-1], note: "In good time, before the spires are up: they break in wind."}
+  - {task: deadhead, when: [jul-2, aug-1], note: "Cut the spent spires for new flowers."}
+  - {task: fertilise, when: [apr-2, may-1]}
+  - {task: pest-check, when: [apr-3, may-3], note: "Slugs take the new shoots."}
+cultivation: {spacing: 0.4}
+cultivars:
+  - {name: Black Knight, note: "Dark violet."}
+  - {name: Galahad, note: "White."}
+drawn: {as: bed, species: shrub}
+guessed: [size.spread, care, bloom.colours, cultivars, moisture]
+sources:
+  - {name: "Perennagruppen: Delphinium Elatum-Gr. 'Black Knight' Trädgårdsriddarsporre", url: "https://perenner.se/vaxt/delphinium-elatum-gr-black-knight-tradgardsriddarsporre/", for: [size.height, hardiness, bloom, sun, soil, cultivation.spacing]}
+  - {name: "Blomsterlandet: Trädgårdsriddarsporre 'Black Knight'", url: "https://www.blomsterlandet.se/vaxter/utomhus/perenner/hoga-perenner/tradgardsriddarsporre-black-knight-458853", for: [size.height, hardiness, bloom, sun, soil, pruning]}
+  - {name: "Essunga Plantskola: Delphinium Pacific Giant 'Black Knight'", url: "https://essungaplantskola.se/katalog/perenner/alla-perenner/delphinium-pacific-giant-black-knight/", for: [size.height, hardiness, bloom]}
+  - {name: "Perennagruppen: Klippa perenner på våren eller hösten", url: "https://perenner.se/klippa-perenner-pa-varen-eller-hosten/", for: [pruning]}

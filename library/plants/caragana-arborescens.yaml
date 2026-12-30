@@ -1,0 +1,29 @@
+# Siberian pea tree. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: caragana-arborescens
+names: {scientific: Caragana arborescens, sv: Häckkaragan, en: Siberian pea tree, also: [Karagan, Ärtbuske]}
+type: hedge
+uses: [hedge, screen, pollinators]
+size: {height: [2, 5], spread: [2, 4], note: "A clipped hedge is held at 1-2 m, about 50 cm apart. 'Pendula' and 'Walker' weep from a stem."}
+evergreen: false
+hardiness: {zone: 8, note: "Zone 1-8: the whole country."}
+sun: [sun, part-shade]
+soil: {types: [any, sandy, well-drained], ph: alkaline, note: "Stands salt and wind."}
+moisture: [dry, medium]
+bloom: {periods: [may-3, jun-1], colours: [yellow], note: "Small pea flowers; few on a closely clipped hedge."}
+foliage: {autumn: {periods: [sep-3, oct-2], colours: [yellow]}}
+pruning:
+  group: hedge
+  prefer: [[jun-3, jul-2], [aug-1, sep-1]]
+  avoid: [[apr-2, may-2]]
+  avoid_reason: "Bud burst."
+  amount: "This year's growth, once at midsummer and again in late summer if it grows strongly. A hedge gone bare below is cut down to 10-20 cm in February or March."
+  how: "Narrower at the top than at the base. As a free bush, take a few old stems at the base instead."
+drawn: {as: hedge, species: shrub}
+guessed: [size.note, bloom.note, foliage.autumn.periods, pruning.avoid]
+sources:
+  - {name: "Essunga Plantskola: Caragana arborescens", url: "https://essungaplantskola.se/katalog/trad-buskar/caragana-hackkaragan/caragana-arborescens/", for: [size, hardiness, sun, soil, moisture, bloom]}
+  - {name: "Splendor Plant: Caragana arborescens", url: "https://www.splendorplant.se/sortiment/caragana-arborescens-canarb3020c010", for: [size, hardiness, sun, soil, bloom]}
+  - {name: "Blomsterlandet: Hackkaragan", url: "https://www.blomsterlandet.se/vaxter/utomhus/prydnadsbuskar/ovriga-prydnadsbuskar/hackkaragan-10420", for: [size, hardiness, sun, soil, bloom, foliage.autumn]}
+  - {name: "Blomsterlandet: Beskära och klippa häck", url: "https://www.blomsterlandet.se/tips-rad/tradgard/hackvaxter/beskara-och-klippa-hack", for: [pruning]}
+  - {name: "Artportalen through GBIF: 93 reports in flower at 58.5-60.5°N, as counted in library/plants-observed", url: "https://doi.org/10.15468/kllkyl", for: [bloom.periods]}

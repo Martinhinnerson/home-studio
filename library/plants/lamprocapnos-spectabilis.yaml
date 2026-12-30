@@ -1,0 +1,29 @@
+# Bleeding heart. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: lamprocapnos-spectabilis
+names: {scientific: Lamprocapnos spectabilis, sv: Löjtnantshjärta, en: Bleeding heart, also: [Dicentra spectabilis]}
+type: perennial
+uses: [specimen, cut-flower, woodland]
+size: {height: [0.6, 0.8], spread: [0.6, 0.8]}
+evergreen: false
+hardiness: {class: A}
+sun: [part-shade, sun]
+soil: {types: [humus-rich, well-drained], note: "Rich, slightly moist, sheltered."}
+moisture: [medium, moist]
+bloom: {periods: [may-3, jun-3], colours: [pink, white], note: "Rows of hanging hearts. It may flower again if it is cut right after flowering; the reports of it in flower run on until September for that reason or because it was noted late."}
+foliage: {note: "The leaves wither in high summer: plant something late beside it."}
+pruning: {group: cut-back, prefer: [[mar-3, apr-3]], amount: "The withered stems and leaves down to the ground."}
+care:
+  - {task: cut-back, when: [jun-3, jul-1], note: "Directly after flowering, for a chance of a second, smaller show."}
+cultivation: {spacing: 0.6}
+cultivars:
+  - {name: Alba, note: "White."}
+  - {name: Valentine, note: "Red."}
+drawn: {as: bed, species: shrub}
+guessed: [size.spread, foliage, cultivars]
+sources:
+  - {name: "Perennagruppen: Lamprocapnos spectabilis 2L Löjtnantshjärta", url: "https://perenner.se/vaxt/lamprocapnos-spectabilis-2l-lojtnantshjarta/", for: [size.height, hardiness, bloom, sun, soil, cultivation.spacing, moisture]}
+  - {name: "Blomsterlandet: Löjtnantshjärta", url: "https://www.blomsterlandet.se/vaxter/utomhus/perenner/hoga-perenner/lojtnantshjarta-16386", for: [size.height, hardiness, bloom, pruning, care]}
+  - {name: "Essunga Plantskola: Lamprocapnos (Dicentra) spectabilis", url: "https://essungaplantskola.se/katalog/perenner/alla-perenner/dicentra-spectabilis/", for: [size.height, hardiness, bloom]}
+  - {name: "Perennagruppen: Klippa perenner på våren eller hösten", url: "https://perenner.se/klippa-perenner-pa-varen-eller-hosten/", for: [pruning]}
+  - {name: "Artportalen through GBIF: 44 reports in flower at 58.5-60.5°N, as counted in library/plants-observed", url: "https://doi.org/10.15468/kllkyl", for: [bloom.note]}

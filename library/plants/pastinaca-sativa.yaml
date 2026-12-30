@@ -1,0 +1,33 @@
+# Parsnip. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: pastinaca-sativa
+names: {scientific: "Pastinaca sativa", sv: Palsternacka, en: Parsnip}
+type: vegetable
+uses: [edible]
+size: {height: [0.4, 0.7], spread: [0.15, 0.25]}
+evergreen: false
+hardiness: {note: "Sown or planted anew every year, so it has no zone; the season has to be long enough."}
+sun: [sun]
+soil: {types: [loam, clay]}
+moisture: [medium]
+pruning: {group: none}
+cultivation:
+  yearly: true
+  sow_outdoors: [apr-2, may-2]
+  harvest: [oct-1, nov-3]
+  frost: hardy
+  soil_temp: 5
+  spacing: 0.12
+  row_spacing: 0.35
+  depth: 0.02
+  days_to_harvest: 150
+  rotation: root
+  note: "Sow early: it grows slowly and puts on most in September and October. Frost makes it sweeter. Use fresh seed, it does not keep."
+drawn: {as: bed}
+guessed: [size, sun, moisture, cultivation.days_to_harvest]
+sources:
+  - {name: "Koloniträdgårdsförbundet: Lätt om odling 7, Lättodlade grönsaker", url: "https://koloni.org/wp-content/uploads/2024/03/LOO-nr-07-KTF_Lattodlade-gronsaker_-webb.pdf", for: [cultivation.sow_outdoors, cultivation.spacing, cultivation.row_spacing, soil]}
+  - {name: "Jordbruksverket: Ekologisk grönsaksodling på friland, odlingsbeskrivningar", url: "https://www2.jordbruksverket.se/download/18.6158fe7914f8dfce46a8f47c/1441265400554/p10_12.pdf", for: [cultivation.frost, cultivation.depth]}
+  - {name: "Impecta Fröhandel: seed catalogue 2016 (sowing and harvest months for Sweden as a whole)", url: "https://www.impecta.se/info/filer/Impecta2016_150px.pdf", for: [cultivation.sow_outdoors, cultivation.harvest]}
+  - {name: "Land: Så lyckas du med vårsådden", url: "https://www.land.se/tradgard/sa-lyckas-du-med-varsadden", for: [cultivation.soil_temp]}
+  - {name: "Riksförbundet Svensk Trädgård: Växelbruk och växtföljd", url: "https://svensktradgard.se/tradgardsrad/hallbar-odling/odla-egen-mat/vaxelbruk-och-vaxtfoljd/", for: [cultivation.rotation]}

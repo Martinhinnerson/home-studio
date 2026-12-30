@@ -1,0 +1,33 @@
+# Potato. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: solanum-tuberosum
+names: {scientific: "Solanum tuberosum", sv: Potatis, en: Potato}
+type: vegetable
+uses: [edible]
+size: {height: [0.5, 0.8], spread: [0.4, 0.6]}
+evergreen: false
+hardiness: {note: "Sown or planted anew every year, so it has no zone; the season has to be long enough."}
+sun: [sun]
+soil: {types: [sandy, humus-rich]}
+moisture: [medium]
+pruning: {group: none}
+cultivation:
+  yearly: true
+  plant_out: [apr-3, may-3]
+  harvest: [jul-1, sep-3]
+  frost: tender
+  soil_temp: 8
+  spacing: 0.3
+  row_spacing: 0.5
+  depth: 0.09
+  days_to_harvest: 90
+  rotation: potato
+  note: "Set the tubers when the soil is 8 °C. Sprouting them in the light for four to six weeks first gives new potatoes about a week earlier. Earth up two or three times. At least four years before potatoes come back to the same soil, because of blight and eelworm."
+drawn: {as: bed}
+guessed: [size, sun, moisture, cultivation.harvest, cultivation.days_to_harvest, cultivation.plant_out]
+sources:
+  - {name: "Koloniträdgårdsförbundet: Lätt om odling 8, Odla potatis", url: "https://koloni.org/wp-content/uploads/2024/03/LOO-nr-08_Odla-potatis_webb.pdf", for: [cultivation.spacing, cultivation.row_spacing, cultivation.rotation, cultivation.frost]}
+  - {name: "Land: Så lyckas du med vårsådden", url: "https://www.land.se/tradgard/sa-lyckas-du-med-varsadden", for: [cultivation.soil_temp, cultivation.depth]}
+  - {name: "Plantagen: Maj, detta kan du så och odla", url: "https://plantagen.se/se/artiklar/tips-och-rad/sa-och-odla/maj-detta-kan-du-sa-och-odla", for: [cultivation.plant_out]}
+  - {name: "Odlingsdagboken: Såkalender (a hobby site)", url: "https://odlingsdagboken.com/sakalender", for: [cultivation.plant_out, cultivation.harvest]}
+  - {name: "Riksförbundet Svensk Trädgård: Växelbruk och växtföljd", url: "https://svensktradgard.se/tradgardsrad/hallbar-odling/odla-egen-mat/vaxelbruk-och-vaxtfoljd/", for: [cultivation.rotation]}

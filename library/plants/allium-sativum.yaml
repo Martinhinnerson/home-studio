@@ -1,0 +1,30 @@
+# Garlic. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: allium-sativum
+names: {scientific: "Allium sativum", sv: Vitlök, en: Garlic}
+type: vegetable
+uses: [edible]
+size: {height: [0.4, 0.7], spread: [0.1, 0.15]}
+evergreen: false
+hardiness: {note: "Sown or planted anew every year, so it has no zone; the season has to be long enough."}
+sun: [sun]
+soil: {types: [loam, humus-rich]}
+moisture: [medium]
+pruning: {group: none}
+cultivation:
+  yearly: true
+  plant_out: [oct-1, oct-3]
+  harvest: [jul-2, aug-1]
+  frost: hardy
+  spacing: 0.12
+  row_spacing: 0.35
+  depth: 0.05
+  days_to_harvest: 275
+  rotation: hungry
+  note: "Cloves are set in autumn and harvested the next summer, so `planted` is the autumn's year. Lift when the leaves are partly yellow; too late and the skins split. Feed at snow melt and before midsummer."
+drawn: {as: bed}
+guessed: [size, sun, soil, moisture, cultivation.frost, cultivation.days_to_harvest]
+sources:
+  - {name: "TV4: Så odlar du din egen vitlök", url: "https://www.tv4.se/artikel/59ed73864bd8e553f30036f8/sa-odlar-du-din-egen-vitlok", for: [cultivation.plant_out, cultivation.harvest, cultivation.spacing, cultivation.row_spacing, cultivation.depth]}
+  - {name: "Odlingsdagboken: Såkalender (a hobby site)", url: "https://odlingsdagboken.com/sakalender", for: [cultivation.plant_out, cultivation.harvest, cultivation.frost]}
+  - {name: "Riksförbundet Svensk Trädgård: Växelbruk och växtföljd", url: "https://svensktradgard.se/tradgardsrad/hallbar-odling/odla-egen-mat/vaxelbruk-och-vaxtfoljd/", for: [cultivation.rotation]}

@@ -1,0 +1,33 @@
+# Broccoli. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: brassica-oleracea-italica
+names: {scientific: "Brassica oleracea var. italica", sv: Broccoli, en: Broccoli}
+type: vegetable
+uses: [edible]
+size: {height: [0.4, 0.7], spread: [0.4, 0.6]}
+evergreen: false
+hardiness: {note: "Sown or planted anew every year, so it has no zone; the season has to be long enough."}
+sun: [sun]
+soil: {types: [loam, humus-rich]}
+moisture: [moist]
+pruning: {group: none}
+cultivation:
+  yearly: true
+  sow_indoors: [mar-3, apr-3]
+  plant_out: [may-2, jun-1]
+  harvest: [jul-2, sep-3]
+  frost: light
+  spacing: 0.45
+  row_spacing: 0.55
+  depth: 0.01
+  days_to_harvest: 70
+  rotation: hungry
+  note: "Four to six weeks indoors. Cut the head while the buds are tight; side shoots follow. The plant stands frost, the buds do not. Insect net or fleece from planting out. Days to harvest count from planting out."
+drawn: {as: bed}
+guessed: [size, sun, soil, moisture, cultivation.depth, cultivation.plant_out]
+sources:
+  - {name: "Jordbruksverket: Ekologisk grönsaksodling på friland, odlingsbeskrivningar", url: "https://www2.jordbruksverket.se/download/18.6158fe7914f8dfce46a8f47c/1441265400554/p10_12.pdf", for: [cultivation.spacing, cultivation.row_spacing, cultivation.frost, cultivation.days_to_harvest]}
+  - {name: "Impecta Fröhandel: seed catalogue 2016 (sowing and harvest months for Sweden as a whole)", url: "https://www.impecta.se/info/filer/Impecta2016_150px.pdf", for: [cultivation.sow_indoors, cultivation.harvest]}
+  - {name: "Plantagen: April, detta kan du så och odla", url: "https://plantagen.se/artiklar/tips-och-rad/sa-och-odla/april-detta-kan-du-sa-och-odla", for: [cultivation.sow_indoors]}
+  - {name: "Koloniträdgårdsförbundet: Lätt om odling 6, Från frö till planta", url: "https://koloni.org/wp-content/uploads/2024/02/LOO_nr6_fran_fro_till_planta_webb.pdf", for: [cultivation.plant_out]}
+  - {name: "Riksförbundet Svensk Trädgård: Växelbruk och växtföljd", url: "https://svensktradgard.se/tradgardsrad/hallbar-odling/odla-egen-mat/vaxelbruk-och-vaxtfoljd/", for: [cultivation.rotation]}

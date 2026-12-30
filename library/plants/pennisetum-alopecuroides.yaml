@@ -1,0 +1,32 @@
+# Fountain grass. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: pennisetum-alopecuroides
+names: {scientific: Pennisetum alopecuroides, sv: Lampborstgräs, en: Fountain grass}
+type: grass
+uses: [container, specimen, edging, cut-flower]
+size: {height: [0.3, 0.6], spread: [0.4, 0.6]}
+evergreen: false
+hardiness: {class: C, note: "DOUBTFUL in zone 3. C*: overwinters sometimes, in well-drained soil; one seller says only in the southernmost parts of the country. Cover it, keep it in a pot in a frost-free place, or treat it as an annual."}
+sun: [sun]
+soil: {types: [well-drained, sandy], note: "Warm. Winter wet kills it."}
+moisture: [medium, dry]
+bloom: {periods: [aug-2, oct-1], colours: [bronze, purple, brown], note: "Soft bottle brushes."}
+foliage: {autumn: {periods: [oct-1, oct-3], colours: [yellow]}}
+pruning:
+  group: cut-back
+  prefer: [[apr-1, apr-3]]
+  avoid: [[oct-1, mar-2]]
+  avoid_reason: "Cut straw lets water into the crown, which then rots or freezes."
+  amount: "Down to 5-10 cm in spring."
+care:
+  - {task: winter-protect, when: [nov-1, nov-3], note: "A dry cover, or a pot moved to a frost-free place."}
+cultivation: {spacing: 0.35}
+cultivars:
+  - {name: Hameln, note: "The hardiest common one."}
+drawn: {as: bed, species: grass}
+guessed: [size.spread, foliage.autumn.periods, cultivars, bloom.colours]
+sources:
+  - {name: "Perennagruppen: Pennisetum alopecuroides 'Hameln' Lampborstgräs", url: "https://perenner.se/vaxt/pennisetum-alopecuroides-hameln-lampborstgras/", for: [size.height, hardiness, bloom, sun, soil, cultivation.spacing, moisture]}
+  - {name: "Blomsterlandet: Lampborstgräs 'Hameln'", url: "https://www.blomsterlandet.se/vaxter/utomhus/hostvaxter/lampborstgras-hameln-19242", for: [size.height, hardiness, bloom, sun, soil, pruning, care]}
+  - {name: "Essunga Plantskola: Cenchrus alopecuroides 'Hameln'", url: "https://essungaplantskola.se/katalog/perenner/gras/pennisetum-alopecuroides-hameln/", for: [size.height, hardiness, bloom, foliage.autumn]}
+  - {name: "Perennagruppen: Klippa perenner på våren eller hösten", url: "https://perenner.se/klippa-perenner-pa-varen-eller-hosten/", for: [pruning]}

@@ -1,0 +1,29 @@
+# Woodland sage. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: salvia-nemorosa
+names: {scientific: Salvia nemorosa, sv: Stäppsalvia, en: Woodland sage, also: [Balkan clary]}
+type: perennial
+uses: [pollinators, edging, cut-flower, container]
+size: {height: [0.3, 0.6], spread: [0.3, 0.5]}
+evergreen: false
+hardiness: {class: B, note: "B*: usually overwinters, in well-drained soil; dislikes winter wet."}
+sun: [sun]
+soil: {types: [well-drained, loam], ph: alkaline}
+moisture: [dry, medium]
+bloom: {periods: [[jun-2, jul-2], [aug-1, sep-1]], colours: [purple, blue], note: "Two flushes when it is cut down after the first; loved by bees and butterflies."}
+pruning: {group: cut-back, prefer: [[mar-3, apr-3]], amount: "The withered stems and leaves down to the ground."}
+care:
+  - {task: cut-back, when: [jul-2, jul-3], note: "The whole plant after the first flowering, for a second one."}
+cultivation: {spacing: 0.35}
+cultivars:
+  - {name: Caradonna, note: "Dark stems, 50-60 cm."}
+  - {name: Ostfriesland, note: "Compact, 30-40 cm."}
+  - {name: Mainacht, note: "Early."}
+drawn: {as: bed, species: shrub}
+guessed: [size.spread, cultivars]
+sources:
+  - {name: "Perennagruppen: Salvia nemorosa 'Caradonna' Stäppsalvia", url: "https://perenner.se/vaxt/salvia-nemorosa-caradonna-stappsalvia/", for: [size.height, hardiness, bloom.colours, sun, soil, cultivation.spacing, moisture]}
+  - {name: "Blomsterlandet: Stäppsalvia 'Ostfriesland'", url: "https://www.blomsterlandet.se/vaxter/utomhus/perenner/halvhoga-perenner/stappsalvia-ostfriesland-12958", for: [size.height, hardiness, bloom.note, sun, soil, pruning, care]}
+  - {name: "Essunga Plantskola: Salvia nemorosa 'Caradonna'", url: "https://essungaplantskola.se/katalog/perenner/alla-perenner/salvia-nemorosa-caradonna/", for: [size.height, hardiness, bloom.colours]}
+  - {name: "Perennagruppen: Klippa perenner på våren eller hösten", url: "https://perenner.se/klippa-perenner-pa-varen-eller-hosten/", for: [pruning]}
+  - {name: "Artportalen through GBIF: 45 reports in flower at 58.5-60.5°N, as counted in library/plants-observed", url: "https://doi.org/10.15468/kllkyl", for: [bloom.periods]}

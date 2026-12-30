@@ -1,0 +1,35 @@
+# Courgette. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: cucurbita-pepo
+names: {scientific: "Cucurbita pepo", sv: Squash, en: Courgette, also: [Zucchini, Sommarsquash]}
+type: vegetable
+uses: [edible]
+size: {height: [0.5, 0.8], spread: [0.8, 1.2]}
+evergreen: false
+hardiness: {note: "Sown or planted anew every year, so it has no zone; the season has to be long enough."}
+sun: [sun]
+soil: {types: [loam, humus-rich]}
+moisture: [moist]
+pruning: {group: none}
+cultivation:
+  yearly: true
+  sow_indoors: [apr-3, may-2]
+  sow_outdoors: [may-3, jun-2]
+  plant_out: [jun-1, jun-2]
+  harvest: [jul-3, sep-2]
+  frost: tender
+  soil_temp: 10
+  spacing: 0.9
+  row_spacing: 1.0
+  depth: 0.02
+  days_to_harvest: 60
+  rotation: hungry
+  note: "Three to four weeks indoors. Fleece the first weeks after planting out. Pick them small and often."
+drawn: {as: bed}
+guessed: [size, sun, soil, moisture, cultivation.depth]
+sources:
+  - {name: "Jordbruksverket: Ekologisk grönsaksodling på friland, odlingsbeskrivningar", url: "https://www2.jordbruksverket.se/download/18.6158fe7914f8dfce46a8f47c/1441265400554/p10_12.pdf", for: [cultivation.sow_indoors, cultivation.sow_outdoors, cultivation.plant_out, cultivation.frost, cultivation.spacing, cultivation.row_spacing, cultivation.days_to_harvest]}
+  - {name: "Koloniträdgårdsförbundet: Lätt om odling 6, Från frö till planta", url: "https://koloni.org/wp-content/uploads/2024/02/LOO_nr6_fran_fro_till_planta_webb.pdf", for: [cultivation.sow_indoors, cultivation.soil_temp]}
+  - {name: "Impecta Fröhandel: seed catalogue 2016 (sowing and harvest months for Sweden as a whole)", url: "https://www.impecta.se/info/filer/Impecta2016_150px.pdf", for: [cultivation.harvest]}
+  - {name: "Preppbox Fröer: odlingsbeskrivningar", url: "https://cdn.shopify.com/s/files/1/0593/6159/1487/files/Froer_WWW_svartvit.pdf", for: [cultivation.spacing]}
+  - {name: "Riksförbundet Svensk Trädgård: Växelbruk och växtföljd", url: "https://svensktradgard.se/tradgardsrad/hallbar-odling/odla-egen-mat/vaxelbruk-och-vaxtfoljd/", for: [cultivation.rotation]}

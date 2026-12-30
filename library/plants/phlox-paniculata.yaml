@@ -1,0 +1,31 @@
+# Garden phlox. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: phlox-paniculata
+names: {scientific: Phlox paniculata, sv: Höstflox, en: Garden phlox}
+type: perennial
+uses: [cut-flower, pollinators, specimen]
+size: {height: [0.6, 0.8], spread: [0.4, 0.6], note: "Some old cultivars grow taller."}
+evergreen: false
+hardiness: {class: A}
+sun: [sun, part-shade]
+soil: {types: [humus-rich, loam, clay], note: "Rich and never dry."}
+moisture: [moist, medium]
+bloom: {periods: [jul-3, sep-2], colours: [pink, white, red, purple], scented: true, note: "The scent of late summer. Early cultivars open in July."}
+pruning: {group: cut-back, prefer: [[mar-3, apr-3]], amount: "The withered stems and leaves down to the ground."}
+care:
+  - {task: water, when: [jun-3, aug-2], note: "Evenly: a plant that dries out gets mildew."}
+  - {task: deadhead, when: [aug-1, sep-1], note: "Cut away spent heads for more buds."}
+  - {task: divide, when: [apr-2, may-1], every_years: 6}
+cultivation: {spacing: 0.35}
+cultivars:
+  - {name: David, note: "White."}
+  - {name: Starfire, note: "Bright red."}
+  - {name: Alma Jansson, note: "An old Swedish garden plant, kept as Grönt kulturarv."}
+drawn: {as: bed, species: shrub}
+guessed: [size.spread, care, bloom.colours, cultivars]
+sources:
+  - {name: "Perennagruppen: Phlox paniculata 'Starfire' Höstflox", url: "https://perenner.se/vaxt/phlox-paniculata-starfire-hostflox/", for: [size.height, hardiness, bloom.colours, sun, soil, cultivation.spacing, moisture]}
+  - {name: "Blomsterlandet: Höstflox 'Europa'", url: "https://www.blomsterlandet.se/vaxter/utomhus/perenner/halvhoga-perenner/hostflox-europa-458878", for: [size.height, hardiness, bloom.scented, sun, soil, pruning]}
+  - {name: "Essunga Plantskola: Phlox paniculata 'David'", url: "https://essungaplantskola.se/katalog/perenner/alla-perenner/phlox-paniculata-david/", for: [size.height, hardiness, bloom.colours]}
+  - {name: "Perennagruppen: Klippa perenner på våren eller hösten", url: "https://perenner.se/klippa-perenner-pa-varen-eller-hosten/", for: [pruning]}
+  - {name: "Artportalen through GBIF: 69 reports in flower at 58.5-60.5°N, as counted in library/plants-observed", url: "https://doi.org/10.15468/kllkyl", for: [bloom.periods]}

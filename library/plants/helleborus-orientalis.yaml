@@ -1,0 +1,29 @@
+# Lenten rose. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: helleborus-orientalis
+names: {scientific: Helleborus orientalis, sv: Orientalisk julros, en: Lenten rose, also: [Turkisk julros, Hybridjulros, Helleborus × hybridus]}
+type: perennial
+uses: [woodland, specimen, pollinators, cut-flower]
+size: {height: [0.3, 0.6], spread: [0.4, 0.6], note: "The hybrids sold as Helleborus × hybridus are treated the same way."}
+evergreen: true
+hardiness: {class: B, note: "B*: usually overwinters, in well-drained soil."}
+sun: [part-shade, shade]
+soil: {types: [humus-rich, well-drained], ph: alkaline, note: "Deep and limy; not standing wet."}
+moisture: [medium]
+bloom: {periods: [mar-1, apr-3], colours: [purple, pink, red, white, green], note: "The weather decides: from the thaw, in a mild winter even earlier. Poisonous."}
+winter: {periods: [nov-1, feb-3], what: "Evergreen leaves, tinted green, red and brown; flower buds near the ground."}
+pruning: {group: evergreen-light, prefer: [[mar-1, apr-1]], amount: "Last year's leaves at the base as the flowers rise or just after.", how: "They have sheltered the plant through the winter, so not in autumn."}
+care:
+  - {task: mulch, when: [oct-1, nov-1], note: "Leaf mould round the plant."}
+cultivation: {spacing: 0.4}
+cultivars:
+  - {name: Red Lady}
+  - {name: White Lady}
+  - {name: Blue Lady}
+drawn: {as: bed, species: shrub}
+guessed: [size.spread, bloom.note, care, cultivars]
+sources:
+  - {name: "Perennagruppen: Helleborus hybridus 'Red Lady' Hybridjulros", url: "https://perenner.se/vaxt/helleborus-hybridus-red-lady-hybridjulros/", for: [size.height, hardiness, bloom.colours, sun, soil, cultivation.spacing, moisture]}
+  - {name: "Blomsterlandet: Turkisk julros", url: "https://www.blomsterlandet.se/vaxter/utomhus/perenner/halvhoga-perenner/turkisk-julros-16743", for: [size.height, hardiness.class, evergreen, sun, soil, winter, pruning]}
+  - {name: "Essunga Plantskola: Helleborus orientalis", url: "https://essungaplantskola.se/katalog/perenner/alla-perenner/helleborus-orientalis/", for: [size.height, hardiness, bloom.colours]}
+  - {name: "Artportalen through GBIF: 81 reports in flower at 58.5-60.5°N, as counted in library/plants-observed", url: "https://doi.org/10.15468/kllkyl", for: [bloom.periods]}

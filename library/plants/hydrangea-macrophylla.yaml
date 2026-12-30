@@ -1,0 +1,34 @@
+# Bigleaf hydrangea. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: hydrangea-macrophylla
+names: {scientific: Hydrangea macrophylla, sv: Trädgårdshortensia, en: Bigleaf hydrangea, also: [Hortensia, Mophead hydrangea]}
+type: shrub
+uses: [specimen, container, cut-flower]
+size: {height: [0.6, 1.5], spread: [0.8, 1.5]}
+evergreen: false
+hardiness: {zone: 2, note: "Zone 1-2, a retailer says 1-3. It flowers on last year's shoots: in zone 3 they often freeze, and the bush lives but does not flower."}
+sun: [part-shade, sun]
+soil: {types: [humus-rich, well-drained], ph: acid, note: "Acid soil gives blue flowers, neutral or limy soil pink. White ones stay white."}
+moisture: [moist, medium]
+bloom: {periods: [jul-3, sep-2], colours: [blue, pink, white]}
+pruning:
+  group: evergreen-light
+  prefer: [[apr-3, may-2]]
+  avoid: [[jun-3, mar-3]]
+  avoid_reason: "The flower buds for next year sit at the shoot tips; the old heads protect them in winter."
+  amount: "Only the dead heads down to the first pair of fat buds, frozen tips back to live wood, and an old stem now and then."
+care:
+  - {task: water, when: [jun-1, aug-3], note: "Evenly moist, never soaked."}
+  - {task: winter-protect, when: [oct-3, nov-2], note: "Leaves and spruce twigs over the whole bush, to save the flower buds."}
+  - {task: uncover, when: [apr-2, may-1]}
+cultivars:
+  - {name: Nikko Blue, note: "Blue."}
+  - {name: Bouquet Rose, note: "Pink; blue in acid soil."}
+drawn: {as: bush, species: shrub}
+guessed: [pruning.avoid, care, bloom.periods]
+sources:
+  - {name: "Essunga Plantskola: Hydrangea macrophylla nikko blue", url: "https://essungaplantskola.se/katalog/trad-buskar/hydrangea-hortensia/hydrangea-macrophylla-nikko-blue/", for: [size, hardiness, sun, soil, moisture, bloom]}
+  - {name: "Essunga Plantskola: Hydrangea macrophylla bouquet rose", url: "https://essungaplantskola.se/katalog/trad-buskar/hydrangea-hortensia/hydrangea-macrophylla-bouquet-rose/", for: [size, hardiness, sun, soil, moisture, bloom]}
+  - {name: "Splendor Plant: Hydrangea macrophylla zorro pbr", url: "https://www.splendorplant.se/sortiment/hydrangea-macrophylla-zorro-pbr-hydmaczo4050c050", for: [size, hardiness, sun, soil, moisture, bloom]}
+  - {name: "Blomsterlandet: Tradgardshortensia bla", url: "https://www.blomsterlandet.se/vaxter/utomhus/prydnadsbuskar/hortensia/tradgardshortensia-bla-133316", for: [size, hardiness, sun, soil, moisture, bloom]}
+  - {name: "Riksförbundet Svensk Trädgård: faktablad 42, Härdighet och klimatanpassning för vedartade växter", url: "https://svensktradgard.se/media/ztafzhky/faktablad_42_hardighet.pdf", for: [hardiness.note]}

@@ -1,0 +1,32 @@
+# Katsura. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: cercidiphyllum-japonicum
+names: {scientific: Cercidiphyllum japonicum, sv: Katsura, en: Katsura tree}
+type: tree
+uses: [specimen, woodland]
+size: {height: [8, 10], spread: [4, 7]}
+evergreen: false
+hardiness: {zone: 4, note: "'fk Göteborg' E: zone 1-4 (5), hardier than the plain species."}
+sun: [sun, part-shade]
+soil: {types: [humus-rich, clay, loam], ph: neutral, note: "Rich soil that does not dry out."}
+moisture: [moist, medium]
+foliage:
+  periods: [may-1, may-3]
+  colours: [bronze]
+  autumn: {periods: [sep-3, oct-2], colours: [yellow, orange, pink]}
+  note: "Small heart-shaped leaves, copper-coloured when they open. The falling leaves smell of burnt sugar."
+pruning:
+  group: none
+  amount: "None needed; only damaged and crossing branches."
+  how: "Any cut is best made in July to September."
+care:
+  - {task: water, when: [jun-1, aug-3], note: "It drops its leaves early in a drought."}
+cultivars:
+  - {name: Pendulum, note: "Hängkatsura, weeping."}
+drawn: {as: tree, species: tree}
+guessed: [foliage.periods, foliage.autumn.periods, care, cultivars]
+sources:
+  - {name: "Essunga Plantskola: Cercidiphyllum japonicum", url: "https://essungaplantskola.se/katalog/trad-buskar/cercidiphyllum-katsura/cercidiphyllum-japonicum/", for: [size, hardiness, sun, soil, foliage.autumn]}
+  - {name: "E-planta: Cercidiphyllum japonicum fk goteborg e", url: "https://eplanta.com/vaxter_yrkesanvandar/cercidiphyllum-japonicum-fk-goteborg-e/", for: [size, hardiness, sun, soil, moisture, foliage.autumn]}
+  - {name: "Splendor Plant: Cercidiphyllum japonicum fk goteborg e cerjapgo", url: "https://www.splendorplant.se/sortiment/cercidiphyllum-japonicum-fk-goteborg-e-cerjapgo-e5534k", for: [size, hardiness, sun, soil, moisture, foliage.autumn]}
+  - {name: "Blomsterlandet: Katsura", url: "https://www.blomsterlandet.se/vaxter/utomhus/prydnadsbuskar/ovriga-prydnadsbuskar/katsura-45716", for: [size, hardiness, sun, soil, moisture, foliage.autumn]}

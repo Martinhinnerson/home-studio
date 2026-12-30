@@ -1,0 +1,58 @@
+# A made-up garden for the year chart (#1014): three beds, hedges, trees and a planting, with plants from library/plants,
+# one plant the library does not know, one tree with no plant, a bed row to be planted later and a planned tree.
+house: Garden year
+site:
+  plot: [-20, -20, 30, 30]
+  climate: {zone: 4, zone_source: made up}
+  outdoor:
+    - {id: apple-1, type: tree, name: Apple by the gate, at: [-15, 12], plant: malus-domestica, cultivar: Aroma, planted: 2016}
+    - {id: apple-2, type: tree, name: Apple by the shed, at: [-11, 14], plant: malus-domestica, cultivar: Discovery, planted: 2016}
+    - {id: birch, type: tree, name: Birch, at: [22, 22], plant: betula-pendula}
+    - {id: cherry, type: tree, name: Cherry, at: [20, -12], plant: prunus-avium}
+    - {id: old-tree, type: tree, name: Old tree, at: [-16, -14]}
+    - {id: lilac, type: bush, name: Lilac, at: [-9, -12], plant: syringa-vulgaris, planted: 2010}
+    - {id: screen, type: hedge, name: Thuja screen, rect: [24, -10, 25, 6], plant: thuja-occidentalis}
+  features:
+    - id: front
+      type: bed
+      name: Front border
+      points: [[-12, 0], [-6, 0], [-6, 6], [-12, 6]]
+      plants:
+        - {plant: galanthus-nivalis, count: 40}
+        - {plant: narcissus-pseudonarcissus, count: 25, planted: 2022-10}
+        - {plant: paeonia-lactiflora, count: 3, cultivar: Sarah Bernhardt, planted: 2021-09-12}
+        - {plant: geranium-incognitum, count: 5}
+    - id: sunny
+      type: bed
+      name: Sunny bed
+      points: [[8, 8], [16, 8], [16, 14], [8, 14]]
+      plants:
+        - {plant: lavandula-angustifolia, count: 7, cultivar: Hidcote}
+        - {plant: nepeta-x-faassenii, count: 5}
+        - {plant: hylotelephium-herbstfreude, count: 3, planted: 2099-05-01}
+    - {id: empty, type: bed, name: Empty bed, points: [[-18, -8], [-15, -8], [-15, -5], [-18, -5]]}
+    - {id: privet, type: hedge, name: Privet hedge, points: [[-18, -18], [10, -18]], plant: ligustrum-vulgare, planted: "2015"}
+    - id: spring
+      type: bed
+      name: Spring bed
+      points: [[0, 18], [8, 18], [8, 24], [0, 24]]
+      plants:
+        - {plant: narcissus-pseudonarcissus, count: 30}
+        - {plant: spiraea-x-cinerea-grefsheim, count: 2}
+        - {plant: malus-domestica, count: 1}
+        - {plant: syringa-vulgaris, count: 1}
+        - {plant: rhododendron-catawbiense-grandiflorum, count: 2}
+  plantings:
+    - {id: grasses, name: Feather reed grass, species: grass, area: [[9, 9], [12, 9], [12, 11], [9, 11]], spacing: 0.8, plant: calamagrostis-karl-foerster}
+house_parts:
+  - {id: orchard, name: More fruit, built: false, members: [cherry]}
+floors:
+  - id: ground
+    z: 0
+    height: 2.5
+    walls:
+      - {from: [0, 0], to: [5, 0], outer: true}
+      - {from: [5, 0], to: [5, 4], outer: true}
+      - {from: [5, 4], to: [0, 4], outer: true}
+      - {from: [0, 4], to: [0, 0], outer: true}
+    rooms: [{key: hall, rects: [[0, 0, 5, 4]]}]

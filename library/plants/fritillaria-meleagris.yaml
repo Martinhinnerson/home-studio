@@ -1,0 +1,28 @@
+# Snake's head fritillary. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: fritillaria-meleagris
+names: {scientific: Fritillaria meleagris, sv: Kungsängslilja, en: Snake's head fritillary}
+type: bulb
+uses: [naturalising, woodland, pollinators, container]
+size: {height: [0.2, 0.3], spread: [0.08, 0.12]}
+evergreen: false
+hardiness: {note: "Bulbs have no class. Hardy in large parts of Sweden; the flower of the province of Uppland."}
+sun: [sun, part-shade]
+soil: {types: [humus-rich, loam], note: "Moist in spring; may dry a little in summer."}
+moisture: [moist, medium]
+bloom: {periods: [apr-3, may-3], colours: [purple, white], note: "Chequered hanging bells."}
+pruning:
+  group: bulb
+  avoid: [[jun-1, jul-1]]
+  avoid_reason: "The leaves feed the bulb for next year: leave them until they have withered."
+care:
+  - {task: plant, when: [sep-1, oct-1], note: "The day they arrive: the bulbs dry out fast. Do not mow a lawn with them before the leaves have withered."}
+cultivation: {depth: 0.07, spacing: 0.09}
+drawn: {as: bed}
+guessed: [size.spread, pruning.avoid, moisture]
+sources:
+  - {name: "Blomsterlandet: Kungsängslilja", url: "https://www.blomsterlandet.se/vaxter/utomhus/blomsterlok/allium/kungsangslilja-195603", for: [size.height, sun, soil, bloom.colours, care]}
+  - {name: "Blomsterlandet: Kungsängslilja", url: "https://www.blomsterlandet.se/vaxter/utomhus/blomsterlok/ovriga-blomsterlokar/kungsangslilja-41017", for: [size.height, care, bloom.colours]}
+  - {name: "Impecta: Kungsängslilja Mix 30 st", url: "https://www.impecta.se/just-nu/farbror-grons-basta/varblommande-lokar/kungsangslilja-mix", for: [care]}
+  - {name: "Odla.nu: Kungsängslilja", url: "https://www.odla.nu/blogs/vaextlexikon/kungsangslilja", for: [hardiness.note, sun, soil, cultivation]}
+  - {name: "Artportalen through GBIF: 667 reports in flower at 58.5-60.5°N, as counted in library/plants-observed", url: "https://doi.org/10.15468/kllkyl", for: [bloom.periods]}

@@ -1,0 +1,31 @@
+# Common juniper. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: juniperus-communis
+names: {scientific: Juniperus communis, sv: En, en: Common juniper, also: [Pelaren]}
+type: shrub
+uses: [specimen, naturalising, edible]
+size: {height: [2, 5], spread: [0.5, 4], note: "The wild form is 2-4 m each way; the columns ('Vemboö' E, 'Hibernica') are 3-5 m high and 0.5-1.5 m wide; 'Repanda' creeps."}
+evergreen: true
+hardiness: {zone: 7, note: "The species zone 1-7; the columns less: 'Vemboö' 1-4 (5), 'Hibernica' 1-3."}
+sun: [sun]
+soil: {types: [sandy, poor, well-drained]}
+moisture: [dry, medium]
+berries: {periods: [sep-1, nov-3], colours: [blue, black], edible: true, note: "Two years from flower to ripe berry; a spice. Only on female plants."}
+winter: {periods: [nov-1, mar-3], what: "Evergreen silhouette, blue-green needles."}
+pruning:
+  group: none
+  amount: "None. Shape lightly in the green growth only."
+  how: "Tie a column together loosely before winter if snow breaks it open."
+care:
+  - {task: winter-protect, when: [nov-1, nov-3], note: "Tie the columns against heavy snow."}
+cultivars:
+  - {name: Vemboö, note: "E-planta, very narrow, does not open under snow."}
+  - {name: Hibernica, note: "Narrow, may open under snow."}
+  - {name: Repanda, note: "Creeping."}
+drawn: {as: bush, species: column}
+guessed: [berries.periods, berries.note, winter.periods, pruning, care]
+sources:
+  - {name: "Essunga Plantskola: Juniperus communis", url: "https://essungaplantskola.se/katalog/barrvaxter/juniperus/juniperus-communis/", for: [size, hardiness, sun, moisture, berries]}
+  - {name: "E-planta: Juniperus communis vemboo e", url: "https://eplanta.com/vaxter_yrkesanvandar/juniperus-communis-vemboo-e/", for: [size, hardiness, sun, soil]}
+  - {name: "Splendor Plant: Juniperus communis hibernica", url: "https://www.splendorplant.se/sortiment/juniperus-communis-hibernica-juncomhi8195c050", for: [size, hardiness, sun, soil]}
+  - {name: "Blomsterlandet: Irlandsk pelar en hibernica", url: "https://www.blomsterlandet.se/vaxter/utomhus/barrvaxter/hoga-barrvaxter/irlandsk-pelar-en-hibernica-469548", for: [size, hardiness, sun, soil, berries]}

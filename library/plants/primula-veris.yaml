@@ -1,0 +1,24 @@
+# Cowslip. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: primula-veris
+names: {scientific: Primula veris, sv: Gullviva, en: Cowslip}
+type: perennial
+uses: [naturalising, pollinators, woodland, edging]
+size: {height: [0.1, 0.2], spread: [0.15, 0.25]}
+evergreen: false
+hardiness: {class: A}
+sun: [sun, part-shade]
+soil: {types: [humus-rich, well-drained], ph: alkaline, note: "Fresh to moist, with lime; most garden soils will do."}
+moisture: [medium, moist]
+bloom: {periods: [apr-3, may-3], colours: [yellow], scented: true, note: "Nodding yellow flowers. The nurseries print May to June, or April to May; the period follows the observations."}
+pruning: {group: none, amount: "Nothing needs cutting. Let the seed heads stand if it is to sow itself."}
+care:
+  - {task: divide, when: [jun-1, jun-3], every_years: 4, note: "Only when a clump is crowded: right after flowering."}
+cultivation: {spacing: 0.3}
+drawn: {as: bed, species: shrub}
+guessed: [size.spread, care]
+sources:
+  - {name: "Perennagruppen: Primula veris Gullviva", url: "https://perenner.se/vaxt/primula-veris-gullviva/", for: [size.height, hardiness, bloom.colours, sun, soil, cultivation.spacing, moisture]}
+  - {name: "Blomsterlandet: Gullviva", url: "https://www.blomsterlandet.se/vaxter/utomhus/perenner/laga-perenner/gullviva-12806", for: [size.height, hardiness, bloom.colours, sun, soil, pruning]}
+  - {name: "Essunga Plantskola: Primula veris", url: "https://essungaplantskola.se/katalog/perenner/alla-perenner/primula-veris/", for: [size.height, hardiness, bloom.colours]}
+  - {name: "Artportalen through GBIF: 2573 reports in flower at 58.5-60.5°N, as counted in library/plants-observed", url: "https://doi.org/10.15468/kllkyl", for: [bloom.periods]}

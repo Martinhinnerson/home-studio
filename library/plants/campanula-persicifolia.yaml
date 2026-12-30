@@ -1,0 +1,27 @@
+# Peach-leaved bellflower. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: campanula-persicifolia
+names: {scientific: Campanula persicifolia, sv: Stor blåklocka, en: Peach-leaved bellflower}
+type: perennial
+uses: [cut-flower, naturalising, pollinators]
+size: {height: [0.4, 0.8], spread: [0.3, 0.4]}
+evergreen: false
+hardiness: {class: A, note: "Very hardy; wild in Sweden."}
+sun: [sun, part-shade]
+soil: {types: [loam, well-drained], ph: alkaline, note: "Not too poor."}
+moisture: [medium]
+bloom: {periods: [jun-2, aug-2], colours: [blue, white], note: "Main show in late June and July; later flowers after cutting."}
+pruning: {group: cut-back, prefer: [[mar-3, apr-3]], amount: "The withered stems and leaves down to the ground."}
+care:
+  - {task: cut-back, when: [jul-3, aug-1], note: "After flowering: fresh leaves and new buds."}
+cultivation: {spacing: 0.35}
+cultivars:
+  - {name: Alba, note: "White."}
+drawn: {as: bed, species: shrub}
+guessed: [size.spread, bloom.colours, moisture]
+sources:
+  - {name: "Perennagruppen: Campanula persicifolia Stor blåklocka", url: "https://perenner.se/vaxt/campanula-persicifolia-stor-blaklocka/", for: [size.height, hardiness, bloom.colours, sun, soil, cultivation.spacing]}
+  - {name: "Blomsterlandet: Stor blåklocka", url: "https://www.blomsterlandet.se/vaxter/utomhus/perenner/hoga-perenner/stor-blaklocka-14672", for: [size.height, hardiness, sun, soil, pruning, care]}
+  - {name: "Essunga Plantskola: Campanula persicifolia", url: "https://essungaplantskola.se/katalog/perenner/alla-perenner/campanula-persicifolia/", for: [size.height, hardiness, bloom.colours]}
+  - {name: "Perennagruppen: Klippa perenner på våren eller hösten", url: "https://perenner.se/klippa-perenner-pa-varen-eller-hosten/", for: [pruning]}
+  - {name: "Artportalen through GBIF: 2307 reports in flower at 58.5-60.5°N, as counted in library/plants-observed", url: "https://doi.org/10.15468/kllkyl", for: [bloom.periods]}

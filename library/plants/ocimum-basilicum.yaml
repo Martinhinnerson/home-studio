@@ -1,0 +1,30 @@
+# Basil. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: ocimum-basilicum
+names: {scientific: "Ocimum basilicum", sv: Basilika, en: Basil}
+type: herb
+uses: [edible]
+size: {height: [0.2, 0.3], spread: [0.15, 0.25]}
+evergreen: false
+hardiness: {note: "Sown or planted anew every year, so it has no zone; the season has to be long enough."}
+sun: [sun]
+soil: {types: [loam, humus-rich]}
+moisture: [medium]
+pruning: {group: none}
+cultivation:
+  yearly: true
+  sow_indoors: [mar-3, apr-3]
+  plant_out: [jun-1, jun-2]
+  harvest: [jul-1, aug-3]
+  frost: tender
+  spacing: 0.2
+  depth: 0.005
+  days_to_harvest: 60
+  note: "Warm and sheltered; it stands no frost at all. Pinch the tops to make it bushy, and take a pot in for the autumn."
+drawn: {as: bed}
+guessed: [size.spread, sun, soil, moisture, cultivation.spacing, cultivation.depth, cultivation.days_to_harvest]
+sources:
+  - {name: "Koloniträdgårdsförbundet: Lätt om odling 7, Lättodlade grönsaker", url: "https://koloni.org/wp-content/uploads/2024/03/LOO-nr-07-KTF_Lattodlade-gronsaker_-webb.pdf", for: [cultivation.frost]}
+  - {name: "Koloniträdgårdsförbundet: Lätt om odling 1-56 (nr 5, 12, 14, 23 and 27)", url: "https://koloni.org/wp-content/uploads/2024/04/LOO_nr_01-56_ALLA.pdf", for: [cultivation.sow_indoors, cultivation.plant_out, size]}
+  - {name: "Impecta Fröhandel: seed catalogue 2016 (sowing and harvest months for Sweden as a whole)", url: "https://www.impecta.se/info/filer/Impecta2016_150px.pdf", for: [cultivation.sow_indoors, cultivation.harvest]}
+  - {name: "Plantagen: April, detta kan du så och odla", url: "https://plantagen.se/artiklar/tips-och-rad/sa-och-odla/april-detta-kan-du-sa-och-odla", for: [cultivation.sow_indoors]}

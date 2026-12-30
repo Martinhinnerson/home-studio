@@ -1,0 +1,25 @@
+# Late tulip. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: tulipa-tarda
+names: {scientific: Tulipa tarda, sv: Flocktulpan, en: Late tulip, also: [Botanisk tulpan]}
+type: bulb
+uses: [naturalising, edging, pollinators]
+size: {height: [0.1, 0.15], spread: [0.1, 0.15]}
+evergreen: false
+hardiness: {note: "Bulbs have no class. A wild tulip that comes back and spreads in a sunny, dry place."}
+sun: [sun, part-shade]
+soil: {types: [well-drained, sandy]}
+moisture: [dry, medium]
+bloom: {periods: [apr-3, may-2], colours: [yellow, white], note: "White stars with a large yellow middle, several to a bulb; they open only in full sun."}
+pruning:
+  group: bulb
+  avoid: [[may-3, jun-3]]
+  avoid_reason: "The leaves feed the bulb for next year: leave them until they have withered."
+care:
+  - {task: plant, when: [sep-1, nov-1]}
+cultivation: {depth: 0.1, spacing: 0.08}
+drawn: {as: bed}
+guessed: [hardiness, size.spread, soil, moisture, cultivation, pruning.avoid, bloom.colours]
+sources:
+  - {name: "Blomsterlandet: Flocktulpan", url: "https://www.blomsterlandet.se/vaxter/utomhus/blomsterlok/tulpaner/flocktulpan-40955", for: [size.height, sun, bloom.colours, care]}
+  - {name: "Artportalen through GBIF: 43 reports in flower at 58.5-60.5°N, as counted in library/plants-observed", url: "https://doi.org/10.15468/kllkyl", for: [bloom.periods]}

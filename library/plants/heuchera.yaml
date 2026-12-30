@@ -1,0 +1,29 @@
+# Coral bells as a genus. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: heuchera
+names: {scientific: Heuchera, sv: Alunrot, en: Coral bells, also: [Alumroot]}
+type: perennial
+uses: [edging, ground-cover, container, pollinators]
+size: {height: [0.2, 0.4], spread: [0.3, 0.45], note: "The flower stalks of 'Palace Purple' reach about 60 cm."}
+evergreen: true
+hardiness: {class: B, note: "B*: usually overwinters, in well-drained soil."}
+sun: [part-shade, sun]
+soil: {types: [humus-rich, well-drained], ph: alkaline}
+moisture: [medium]
+bloom: {periods: [jun-1, jul-3], colours: [white, pink, red], note: "Small bells on thin stalks; grown for the leaves. Heuchera sanguinea has the showier red flowers, mostly in June; cultivars of villosa flower on into August."}
+foliage: {periods: [may-1, nov-1], colours: [purple, bronze, red, green, silver, yellow], note: "The reason to grow it: keeps its colour far into the autumn."}
+winter: {periods: [nov-1, mar-2], what: "Partly evergreen in mild winters."}
+pruning: {group: evergreen-light, prefer: [[apr-1, may-1]], amount: "Only tattered leaves; not down to the ground."}
+care:
+  - {task: divide, when: [apr-3, may-2], every_years: 4, note: "When the woody stems lift out of the soil: replant deeper."}
+cultivation: {spacing: 0.35}
+cultivars:
+  - {name: Palace Purple, note: "Red-brown; perennial of the year in Sweden 2003."}
+  - {name: Black Pearl, note: "Nearly black."}
+  - {name: Marmalade, note: "Amber."}
+drawn: {as: bed, species: shrub}
+guessed: [size.spread, foliage.periods, winter.periods, care, cultivars, moisture]
+sources:
+  - {name: "Perennagruppen: Heuchera villosa 'Palace Purple' Lönnalunrot", url: "https://perenner.se/vaxt/heuchera-villosa-palace-purple-lonnalunrot/", for: [size.height, hardiness, bloom, sun, soil, cultivation.spacing]}
+  - {name: "Blomsterlandet: Alunrot 'Black Pearl'", url: "https://www.blomsterlandet.se/vaxter/utomhus/perenner/halvhoga-perenner/alunrot-black-pearl-14647", for: [size.height, hardiness, foliage.note, winter.what, pruning]}
+  - {name: "Essunga Plantskola: Heuchera 'Palace Purple'", url: "https://essungaplantskola.se/katalog/perenner/alla-perenner/heuchera-palace-purple/", for: [size.height, size.note, hardiness, evergreen]}

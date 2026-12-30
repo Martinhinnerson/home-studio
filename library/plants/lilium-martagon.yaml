@@ -1,0 +1,30 @@
+# Martagon lily. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: lilium-martagon
+names: {scientific: Lilium martagon, sv: Krollilja, en: Martagon lily, also: [Turk's cap lily]}
+type: bulb
+uses: [woodland, naturalising, specimen, pollinators]
+size: {height: [0.8, 1.2], spread: [0.2, 0.3]}
+evergreen: false
+hardiness: {note: "Bulbs have no class. Grown in Sweden since the 17th century and naturalised in many places."}
+sun: [part-shade, shade]
+soil: {types: [any, humus-rich], note: "Most soils that are not too dry."}
+moisture: [medium]
+bloom: {periods: [jun-2, jul-2], colours: [pink, purple, red, white, yellow], scented: true, note: "Hanging flowers with rolled-back petals. The hybrids are sold as June to August."}
+pruning:
+  group: bulb
+  avoid: [[jul-3, aug-3]]
+  avoid_reason: "The leaves feed the bulb for next year: leave them until they have withered."
+care:
+  - {task: plant, when: [sep-1, oct-2], note: "It may rest a year before it shows itself."}
+  - {task: pest-check, when: [may-1, jul-1], note: "The red lily beetle."}
+cultivation: {depth: 0.12, spacing: 0.25}
+cultivars:
+  - {name: Claude Shride, note: "Dark wine red."}
+  - {name: Pink Morning, note: "Pink and amber."}
+drawn: {as: bed}
+guessed: [size, cultivation, pruning.avoid, care, bloom.colours, moisture]
+sources:
+  - {name: "Blomsterlandet: Krollilja 'Claude Shride'", url: "https://www.blomsterlandet.se/vaxter/utomhus/blomsterlok/lilja/krollilja-claude-shride-134574", for: [hardiness.note, soil, bloom.scented, bloom.colours]}
+  - {name: "Blomsterlandet: Krollilja 'Pink Morning'", url: "https://www.blomsterlandet.se/vaxter/utomhus/blomsterlok/ovriga-blomsterlokar/krollilja-pink-morning-413240", for: [sun, soil, bloom.colours]}
+  - {name: "Artportalen through GBIF: 433 reports in flower at 58.5-60.5°N, as counted in library/plants-observed", url: "https://doi.org/10.15468/kllkyl", for: [bloom.periods]}

@@ -236,8 +236,8 @@ describe('the shipped table', () => {
     expect(rows.length).toBe(plants.length);
     for (const p of plants) {
       const row = observedRow(table, p), r = rows.find((x) => x.id === p.id)!;
-      if (row) expect(observedWindow(table, row.species, 59.5)).toBeDefined();
-      else if (p.bloom) expect(r.verdict).toBe('not-covered');
+      // a row may hold fruiting only, or no band near enough: then the check says other-band or not-covered
+      if (!row && p.bloom) expect(r.verdict).toBe('not-covered');
       expect(['agrees', 'differs', 'other-band', 'not-covered', 'no-bloom']).toContain(r.verdict);
     }
     expect(rows.filter((r) => r.observed).length).toBeGreaterThanOrEqual(10);

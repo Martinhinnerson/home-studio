@@ -6,6 +6,7 @@
 // [S] or [?] there makes the task guessed. Dates are the record's thirds of a month, which are for growing zone 3. They are
 // NOT moved to the garden's own zone: the research found no official figure for that (B1).
 import type { House, P2 } from './spec.ts';
+import { cropHow, cropHowFields, cropSteps, CROP_FIELD, frostCaution, type CropTask } from './garden-crops.ts';
 import { plantedThings, type PlantedThing } from './garden-planted.ts';
 import { findPlant, inPeriod, MONTHS, periodThirds, plantCertainty, REFERENCE_ZONE, type Certainty, type Period, type Plant, type PruningGroup, type Third } from './garden-plants.ts';
 import { EMPTY_JOURNAL, type GardenTaskKind, type Journal, type JournalTask } from './garden-journal.ts';
@@ -144,7 +145,8 @@ const PRUNING_NOTES: Partial<Record<PruningGroup, TaskNote[]>> = {
 
 /** D, first year: litres per plant for trees and shrubs, per square metre for perennials and roses, 40 for an apple. */
 function firstSeason(plant: Plant): { text: string; guessed: boolean } | null {
-  if (plant.pruning.group === 'rose' || SOFT.includes(plant.type)) return { text: '25-30 litres a square metre, once a week.', guessed: true };
+  // a strawberry is a berry that is watered like a perennial
+  if (plant.pruning.group === 'rose' || SOFT.includes(plant.type) || (plant.type === 'berry' && plant.drawn.as === 'bed')) return { text: '25-30 litres a square metre, once a week.', guessed: true };
   if (plant.id.startsWith('malus-')) return { text: 'At least 40 litres each time; about once a week in dry weather.', guessed: false };
   return WOODY.includes(plant.type) ? { text: '30-50 litres a plant, once a week.', guessed: true } : null;
 }
@@ -152,7 +154,11 @@ function firstSeason(plant: Plant): { text: string; guessed: boolean } | null {
 // ---- one thing's tasks --------------------------------------------------------------------------------------------------
 
 /** One time a year that a plant's record asks for something; `periods` more than one: any of them will do. */
-interface Job { task: GardenTaskKind; time: number; periods: Period[]; every?: number; instruction?: string; fields: string[]; rules: string[]; notes: TaskNote[] }
+interface Job { task: GardenTaskKind; time: number; periods: Period[]; every?: number; instruction?: string; fields: string[]; rules: string[]; notes: TaskNote[];
+  /** For the planting of what then stands for years: only while it waits to be planted. */
+  once?: boolean;
+  /** A crop's step in the year after it was sown or planted (garlic); a step that this other one makes needless. */
+  later?: boolean; instead?: CropTask }
 
 const overlap = (a: Period, b: Period) => periodThirds(a).some((t) => inPeriod(t, b));
 
@@ -173,7 +179,18 @@ function jobsOf(plant: Plant): Job[] {
     const notes: TaskNote[] = c.task === 'water' ? [RAIN] : [];
     // D "Evergreens" [R] (F16): in late autumn, if dry
     if (c.task === 'water' && plant.evergreen && WOODY.includes(plant.type) && when[0] >= 25) notes.push({ text: '50-60 litres a plant, if the autumn is dry.', source: 'D' });
-    out.push({ task: c.task, time, periods: [when], ...(c.every_years ? { every: c.every_years } : {}), ...(c.note ? { instruction: c.note } : {}), fields: ['care'], rules: [], notes });
+    out.push({ task: c.task, time, periods: [when], ...(c.every_years ? { every: c.every_years } : {}), ...(c.note ? { instruction: c.note } : {}), fields: ['care'], rules: [], notes, ...(c.task === 'plant' && !['annual', 'vegetable'].includes(plant.type) ? { once: true } : {}) });
+  }
+  // the kitchen garden's year (#1017, section C)
+  const crop = plant.cultivation;
+  for (const s of cropSteps(plant)) {
+    const time = (times.get(s.task) ?? 0) + 1, how = cropHow(plant, s.task), frost = frostCaution(plant, s.task), notes: TaskNote[] = [];
+    times.set(s.task, time);
+    if (frost) notes.push({ text: frost, source: 'B2', guessed: true });
+    if (s.task === 'sow-outdoors' && crop?.sow_every_weeks) notes.push({ text: `A little at a time: again every ${crop.sow_every_weeks} weeks. Note it done after the last sowing.`, source: 'C' });
+    if (s.instead) notes.push({ text: s.instead === 'sow-outdoors' ? 'Or sow it outdoors instead.' : 'Not needed if it was started indoors.', source: 'C' });
+    out.push({ task: s.task, time, periods: s.periods, ...(how ? { instruction: how } : {}), fields: [`cultivation.${CROP_FIELD[s.task]}`, ...cropHowFields(plant, s.task)], rules: [], notes,
+      ...(!crop?.yearly && s.task !== 'harvest' ? { once: true } : {}), ...(s.later ? { later: true } : {}), ...(s.instead ? { instead: s.instead } : {}) });
   }
   return out;
 }
@@ -208,6 +225,7 @@ function tasksOf(o: Owner, journal: Journal, first: number, last: number, today:
   const { x, plant, planted } = o, p = plant.pruning, base = jobsOf(plant), out: GardenTask[] = [];
   const wet = planted && firstSeason(plant), firstYear = planted && (planted.exact && planted.day > periodWindow(FIRST_SEASON, planted.year).to ? planted.year + 1 : planted.year);
   if (wet) base.push({ task: 'establish', time: 1, periods: [FIRST_SEASON], instruction: wet.text, fields: [], rules: wet.guessed ? ['rule D'] : [], notes: [RAIN] });
+  const yearly = !!plant.cultivation?.yearly;
   const entries = journal.tasks.filter((e) => about(e, o)).flatMap((e) => { const a = answers(e, base); return a ? [{ e, ...a }] : []; });
 
   for (let year = first; year <= last; year++) {
@@ -216,8 +234,11 @@ function tasksOf(o: Owner, journal: Journal, first: number, last: number, today:
       if (j.task === 'establish' && year !== firstYear) continue;
       // what stands in the garden is planted already; the record's planting time is for one that is not yet
       const waiting = !!planted && planted.day.slice(0, x.planted!.length) > today.slice(0, x.planted!.length);
-      if (j.task === 'plant' && !['annual', 'vegetable'].includes(plant.type) && !(waiting && year === planted!.year)) continue;
+      if (j.once && !(waiting && year === planted!.year)) continue;
       if (age !== null && age < 0) continue;
+      // a crop of one year has its tasks in that year only; from the day it is in the ground there is only the harvest left
+      if (yearly && planted && (age !== (j.later ? 1 : 0) || (planted.exact && !waiting && ['sow-indoors', 'sow-outdoors', 'plant-out'].includes(j.task)))) continue;
+      if (j.task === 'harvest' && !yearly && age === 0) continue;
       // the first season's watering says it all while it lasts
       if (j.task === 'water' && wet && year === firstYear && overlap(j.periods[0]!, FIRST_SEASON)) continue;
 
@@ -249,7 +270,9 @@ function tasksOf(o: Owner, journal: Journal, first: number, last: number, today:
         if (since === undefined) rules.push('last time not known');
         else if (year - since < j.every) whyNot = `About every ${j.every} years; ${before ? 'last done' : 'planted'} ${before ? before.e.date : x.planted}.`;
       }
-      const { state, now } = stateNow(windows, j.task, today);
+      const other = j.instead && entries.find((h) => h.e.task === j.instead && h.year === year && !h.e.skipped);
+      if (other) whyNot = `${TASK_WORDS[other.e.task]}: done ${other.e.date} instead.`;
+      const at = stateNow(windows, j.task, today), now = at.now, state = at.state === 'overdue' && j.instead ? 'passed' : at.state;
       const prune = j.task === 'prune', marks = j.fields.map((f) => [f, plantCertainty(plant, f)] as const);
       const guessed = [...marks.filter(([, c]) => c === 'guessed').map(([f]) => f), ...rules];
       const avoid = !prune ? [] : (p.avoid ?? []).flatMap((w) => [periodWindow(w, year - 1), periodWindow(w, year)]).filter((w) => touches(w, iso(year, 1, 1), iso(year, 12, 31)));
@@ -314,7 +337,9 @@ function ownersOf(things: PlantedThing[], plants: readonly Plant[]): Owner[] {
   return [...single.map((x) => ({ ...x, cultivars: x.cultivar ? [x.cultivar] : [] })), ...list].flatMap((x): Owner[] => {
     const plant = findPlant(plants, x.plant);
     if (!plant) return [];
-    const apart = x.kind === 'bed' && list.filter((y) => y.uid === x.uid && y.plant === x.plant).length > 1;
+    // a crop of one year is told apart by the year in its ref already
+    const yearOfRow = (y: PlantedThing) => (y.planted ?? '').slice(0, 4), yearly = !!plant.cultivation?.yearly;
+    const apart = x.kind === 'bed' && list.filter((y) => y.uid === x.uid && y.plant === x.plant && (!yearly || !y.planted || !x.planted || yearOfRow(y) === yearOfRow(x))).length > 1;
     const m = /^(\d{4})(-\d\d)?(-\d\d)?/.exec(x.planted ?? '');
     return [{ x, cultivars: [...new Set(x.cultivars)], plant, key: x.kind === 'bed' ? `${x.uid}/${x.plant}${apart ? `@${x.planted ?? ''}` : ''}` : x.uid,
       planted: m && { day: `${m[1]}${m[2] ?? '-01'}${m[3] ?? '-01'}`, year: Number(m[1]), exact: !!m[2] } }];
@@ -337,7 +362,7 @@ export function gardenTasks(house: House, o: TaskOptions): TaskList {
     if (!of.some((y) => y.uid === x.uid)) of.push({ uid: x.uid, name: x.name });
     unknown.set(x.plant, of);
   }
-  const zone = house.site.climate?.zone ?? null, undated = owners.filter((w) => !w.planted).length;
+  const zone = house.site.climate?.zone ?? null, undated = owners.filter((w) => !w.planted && !w.plant.cultivation?.yearly).length;
   const cautions = [`All times are for growing zone ${REFERENCE_ZONE} in an ordinary year.${zone !== null && zone !== REFERENCE_ZONE ? ` This garden is in zone ${zone}, and the times are not moved for that: expect them to be off.` : ''}`];
   if (undated) cautions.push(`${undated} of the plants do not say when they were planted, so nothing is adjusted to their age.`);
   return {

@@ -1,0 +1,30 @@
+# Juneberry. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: amelanchier-lamarckii
+names: {scientific: Amelanchier lamarckii, sv: Prakthäggmispel, en: Juneberry, also: [Häggmispel, Snowy mespilus, Serviceberry]}
+type: shrub
+uses: [specimen, hedge, screen, pollinators, edible]
+size: {height: [4, 8], spread: [4, 6], note: "A many-stemmed large shrub; can be lifted into a small tree."}
+evergreen: false
+hardiness: {zone: 5, note: "Zone 1-5."}
+sun: [sun, part-shade, shade]
+soil: {types: [any], note: "Stands wind, salt and poor soil."}
+moisture: [medium, dry]
+bloom: {periods: [may-1, may-3], colours: [white], scented: true, note: "Airy white clusters among copper-coloured new leaves. Short but among the best sights of May."}
+foliage: {periods: [may-1, may-3], colours: [bronze], autumn: {periods: [sep-3, oct-2], colours: [orange, red]}}
+berries: {periods: [jul-1, aug-1], colours: [purple, black], edible: true, note: "Sweet; the birds are quick."}
+pruning:
+  group: renewal
+  prefer: [[jun-1, jul-1]]
+  avoid: [[apr-1, may-1]]
+  avoid_reason: "Bud burst; and it flowers on older wood."
+  amount: "Two or three of the oldest stems at the base each year. An overgrown bush: a third of the old stems a year for three years."
+  how: "Never shorten the tips, where the flower buds sit."
+drawn: {as: bush, species: shrub}
+guessed: [foliage.periods, foliage.autumn.periods, pruning.prefer]
+sources:
+  - {name: "Essunga Plantskola: Amelanchier lamarckii fk ultuna", url: "https://essungaplantskola.se/katalog/trad-buskar/amelanchier/amelanchier-lamarckii-fk-ultuna/", for: [size, hardiness, sun, soil, moisture, bloom, foliage, berries]}
+  - {name: "Blomsterlandet: Prakthaggmispel", url: "https://www.blomsterlandet.se/vaxter/utomhus/prydnadstrad/hogstam/prakthaggmispel-1729594", for: [size, hardiness, sun, soil, bloom, foliage, berries]}
+  - {name: "Riksförbundet Svensk Trädgård: faktablad 33, Beskärning av buskar", url: "https://svensktradgard.se/media/qzqp3gbv/faktablad_33_beskarning_buskar.pdf", for: [pruning]}
+  - {name: "Riksförbundet Svensk Trädgård: Beskära buskar", url: "https://svensktradgard.se/tradgardsrad/beskarning/beskara-buskar/", for: [pruning.group]}
+  - {name: "Artportalen through GBIF: 194 reports in flower at 58.5-60.5°N, as counted in library/plants-observed", url: "https://doi.org/10.15468/kllkyl", for: [bloom.periods]}

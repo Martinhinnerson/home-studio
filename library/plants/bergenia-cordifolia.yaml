@@ -1,0 +1,29 @@
+# Heart-leaved bergenia. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: bergenia-cordifolia
+names: {scientific: Bergenia cordifolia, sv: Hjärtbergenia, en: Heart-leaved bergenia, also: [Elephant's ears]}
+type: perennial
+uses: [ground-cover, edging, pollinators, cut-flower]
+size: {height: [0.2, 0.5], spread: [0.4, 0.6]}
+evergreen: true
+hardiness: {class: A, note: "Two nurseries print A, one B."}
+sun: [sun, part-shade, shade]
+soil: {types: [any]}
+moisture: [dry, medium, moist]
+bloom: {periods: [apr-3, jun-1], colours: [pink, red], note: "Pink heads on reddish stalks. The nurseries print May to June."}
+foliage: {periods: [may-1, sep-3], colours: [green], autumn: {periods: [oct-1, nov-3], colours: [bronze, red]}, note: "Large, leathery, glossy leaves."}
+winter: {periods: [nov-1, mar-3], what: "Evergreen rosettes that turn red-brown in the cold."}
+pruning: {group: evergreen-light, prefer: [[apr-1, may-1]], amount: "Only torn and brown leaves, and the spent flower stalks."}
+care:
+  - {task: divide, when: [apr-3, may-2], every_years: 6, note: "When the bare stems show; plant the rosettes deeper."}
+cultivation: {spacing: 0.35}
+cultivars:
+  - {name: Rotblum}
+  - {name: Eroica}
+drawn: {as: bed, species: shrub}
+guessed: [size.spread, foliage.periods, foliage.autumn.periods, care]
+sources:
+  - {name: "Perennagruppen: Bergenia 'Rotblum' Hjärtbergenia", url: "https://perenner.se/vaxt/bergenia-rotblum-hjartbergenia/", for: [size.height, hardiness, bloom.colours, sun, soil, cultivation.spacing]}
+  - {name: "Blomsterlandet: Hjärtbergenia", url: "https://www.blomsterlandet.se/vaxter/utomhus/perenner/halvhoga-perenner/hjartbergenia-529476", for: [size.height, hardiness, evergreen, winter, moisture, pruning]}
+  - {name: "Essunga Plantskola: Bergenia cordifolia 'Rotblum'", url: "https://essungaplantskola.se/katalog/perenner/alla-perenner/bergenia-cordifolia-rotblum/", for: [size.height, hardiness, bloom.colours]}
+  - {name: "Artportalen through GBIF: 75 reports in flower at 58.5-60.5°N, as counted in library/plants-observed", url: "https://doi.org/10.15468/kllkyl", for: [bloom.periods]}

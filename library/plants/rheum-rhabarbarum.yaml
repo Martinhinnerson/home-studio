@@ -1,0 +1,29 @@
+# Rhubarb. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: rheum-rhabarbarum
+names: {scientific: "Rheum rhabarbarum", sv: Rabarber, en: Rhubarb}
+type: vegetable
+uses: [edible]
+size: {height: [0.7, 1.2], spread: [1, 1.5]}
+evergreen: false
+hardiness: {note: "Hardy over most of the country; the young leaves stand about -4 °C."}
+sun: [sun]
+soil: {types: [loam, humus-rich]}
+moisture: [moist]
+pruning: {group: none}
+care:
+  - {task: fertilise, when: [apr-1, apr-3], note: "Manure or compost: it is one of the hungriest plants in the garden."}
+  - {task: fertilise, when: [jun-3, jul-1], note: "After the harvest, not later than mid July."}
+cultivation:
+  plant_out: [apr-2, may-3]
+  harvest: [may-1, jun-3]
+  frost: hardy
+  spacing: 1.0
+  depth: 0.04
+  note: "No harvest the first year, a little the second, fully from the third. Stop about midsummer so that it can gather strength, and always leave some leaves. Pull the stalks, do not cut them. It can also be planted in autumn."
+drawn: {as: bed}
+guessed: [size, sun, moisture, cultivation.harvest, cultivation.plant_out]
+sources:
+  - {name: "Länsstyrelsen: Rabarber, odlingsbeskrivning", url: "https://catalog.lansstyrelsen.se/store/13/resource/2013_90", for: [cultivation.spacing, cultivation.depth, cultivation.frost, care, soil]}
+  - {name: "Bygghemma: Plantera och odla rabarber", url: "https://www.bygghemma.se/reportage-och-guider/plantera-odla-rabarber/", for: [cultivation.plant_out, cultivation.note]}
+  - {name: "Odlingsdagboken: Såkalender (a hobby site)", url: "https://odlingsdagboken.com/sakalender", for: [cultivation.plant_out]}

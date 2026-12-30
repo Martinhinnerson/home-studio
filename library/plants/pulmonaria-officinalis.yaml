@@ -1,0 +1,29 @@
+# Common lungwort. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: pulmonaria-officinalis
+names: {scientific: Pulmonaria officinalis, sv: Fläcklungört, en: Common lungwort, also: [Lungört]}
+type: perennial
+uses: [ground-cover, woodland, pollinators]
+size: {height: [0.2, 0.4], spread: [0.3, 0.45]}
+evergreen: false
+hardiness: {class: A}
+sun: [part-shade, shade]
+soil: {types: [humus-rich, well-drained], note: "Holds moisture without being wet; not too dry."}
+moisture: [moist, medium]
+bloom: {periods: [apr-2, may-2], colours: [pink, blue, white], note: "Pink buds that open blue; 'Sissinghurst White' is white. One of the best early plants for bumblebees."}
+foliage: {periods: [may-1, sep-2], colours: [green, white], note: "White-spotted leaves that light up the shade. One nursery calls it evergreen; in a normal winter in zone 3 it mostly dies down."}
+pruning: {group: cut-back, prefer: [[mar-2, apr-1]], amount: "Old leaves to the ground before the flower stems rise."}
+care:
+  - {task: divide, when: [aug-3, sep-3], every_years: 5}
+cultivation: {spacing: 0.35}
+cultivars:
+  - {name: Sissinghurst White, note: "White."}
+drawn: {as: bed, species: shrub}
+guessed: [size.spread, evergreen, foliage.periods, care, pruning.prefer, bloom.colours, cultivation]
+sources:
+  - {name: "Perennagruppen: Pulmonaria saccharata 'Mrs Moon' Broklungört", url: "https://perenner.se/vaxt/pulmonaria-saccharata-mrs-moon-broklungort/", for: [sun, soil, hardiness, moisture]}
+  - {name: "Blomsterlandet: Lungört 'Sissinghurst White'", url: "https://www.blomsterlandet.se/vaxter/utomhus/perenner/laga-perenner/lungort-sissinghurst-white-17640", for: [size.height, hardiness, bloom.colours, sun, soil, pruning]}
+  - {name: "Essunga Plantskola: Pulmonaria officinalis 'Sissinghurst White'", url: "https://essungaplantskola.se/katalog/perenner/alla-perenner/pulmonaria-officinalis-sissinghurst-white/", for: [size.height, hardiness, bloom.colours]}
+  - {name: "Perennagruppen: Tidigblommande perenner för vildbin", url: "https://perenner.se/tidigblommande-perenner-for-vildbin/", for: [bloom.note]}
+  - {name: "Perennagruppen: Klippa perenner på våren eller hösten", url: "https://perenner.se/klippa-perenner-pa-varen-eller-hosten/", for: [pruning]}
+  - {name: "Artportalen through GBIF: 42 reports in flower at 58.5-60.5°N, as counted in library/plants-observed", url: "https://doi.org/10.15468/kllkyl", for: [bloom.periods]}

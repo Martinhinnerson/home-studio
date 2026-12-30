@@ -1,0 +1,27 @@
+# Lesser periwinkle. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: vinca-minor
+names: {scientific: Vinca minor, sv: Vintergröna, en: Lesser periwinkle}
+type: perennial
+uses: [ground-cover, woodland]
+size: {height: [0.05, 0.15], spread: [0.5, 1], note: "Roots as it runs and spreads far."}
+evergreen: true
+hardiness: {class: A}
+sun: [part-shade, shade, sun]
+soil: {types: [any, humus-rich, well-drained]}
+moisture: [medium, moist]
+bloom: {periods: [apr-1, may-3], colours: [blue, purple, white], note: "The nurseries print May to June; the reports run from late March to the end of May, most of them in early May."}
+winter: {periods: [nov-1, mar-3], what: "A dark green, leathery carpet all winter."}
+pruning: {group: none, amount: "Nothing needs cutting; runners that go too far can be cut at any time."}
+cultivation: {spacing: 0.35}
+cultivars:
+  - {name: Alba, note: "White."}
+  - {name: Atropurpurea, note: "Wine purple."}
+drawn: {as: bed, species: shrub}
+guessed: [size.spread, bloom.colours, cultivars, moisture]
+sources:
+  - {name: "Perennagruppen: Vinca minor Vintergröna", url: "https://perenner.se/vaxt/vinca-minor-vintergrona/", for: [size.height, hardiness, bloom.colours, sun, soil, cultivation.spacing]}
+  - {name: "Blomsterlandet: Vintergröna", url: "https://www.blomsterlandet.se/vaxter/utomhus/perenner/laga-perenner/vintergrona-12897", for: [size.height, size.note, hardiness, evergreen, soil, pruning]}
+  - {name: "Essunga Plantskola: Vinca minor", url: "https://essungaplantskola.se/katalog/perenner/alla-perenner/vinca-minor/", for: [size.height, hardiness, bloom.colours]}
+  - {name: "Perennagruppen: Vintergröna marktäckande perenner", url: "https://perenner.se/vintergrona-marktackande-perenner/", for: [winter, bloom.colours]}
+  - {name: "Artportalen through GBIF: 664 reports in flower at 58.5-60.5°N, as counted in library/plants-observed", url: "https://doi.org/10.15468/kllkyl", for: [bloom.periods]}

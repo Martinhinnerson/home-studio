@@ -1,0 +1,31 @@
+# Yarrow: the garden cultivars of the wild plant. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: achillea-millefolium
+names: {scientific: Achillea millefolium, sv: Röllika, en: Yarrow}
+type: perennial
+uses: [cut-flower, pollinators, naturalising]
+size: {height: [0.6, 0.8], spread: [0.4, 0.6]}
+evergreen: false
+hardiness: {class: A, note: "A*: reliable, in well-drained soil. Wild all over Sweden."}
+sun: [sun]
+soil: {types: [well-drained, sandy, poor], ph: alkaline, note: "Too much feeding gives fewer flowers."}
+moisture: [dry, medium]
+bloom: {periods: [jun-2, sep-1], colours: [white, pink, red, orange, yellow], note: "Flat heads for most of the summer."}
+winter: {periods: [oct-1, jan-3], what: "Brown plates on stiff stems."}
+pruning: {group: cut-back, prefer: [[mar-3, apr-3]], amount: "The withered stems and leaves down to the ground."}
+care:
+  - {task: deadhead, when: [jul-1, aug-3], note: "For new buds."}
+  - {task: divide, when: [apr-2, may-1], every_years: 3}
+cultivation: {spacing: 0.35}
+cultivars:
+  - {name: Paprika, note: "Orange-red with a yellow eye."}
+  - {name: Red Velvet, note: "Red."}
+drawn: {as: bed, species: shrub}
+guessed: [size.spread, winter.periods, care, bloom.colours, moisture]
+sources:
+  - {name: "Perennagruppen: Achillea millefolium 'Red Velvet' Röllika", url: "https://perenner.se/vaxt/achillea-millefolium-red-velvet-rollika/", for: [size.height, hardiness, bloom.colours, sun, soil, cultivation.spacing]}
+  - {name: "Blomsterlandet: Röllika 'Paprika'", url: "https://www.blomsterlandet.se/vaxter/utomhus/perenner/halvhoga-perenner/rollika-paprika-2721", for: [size.height, hardiness, bloom.colours, sun, soil, pruning]}
+  - {name: "Essunga Plantskola: Achillea millefolium 'Paprika'", url: "https://essungaplantskola.se/katalog/perenner/alla-perenner/achillea-millefolium-paprika/", for: [size.height, hardiness, bloom.colours]}
+  - {name: "Perennagruppen: Vackra vinterrabatter", url: "https://perenner.se/vackra-vinterrabatter/", for: [winter.what]}
+  - {name: "Perennagruppen: Klippa perenner på våren eller hösten", url: "https://perenner.se/klippa-perenner-pa-varen-eller-hosten/", for: [pruning]}
+  - {name: "Artportalen through GBIF: 2639 reports in flower at 58.5-60.5°N, as counted in library/plants-observed", url: "https://doi.org/10.15468/kllkyl", for: [bloom.periods]}

@@ -1,0 +1,34 @@
+# Cucumber. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: cucumis-sativus
+names: {scientific: "Cucumis sativus", sv: Gurka, en: Cucumber, also: [Frilandsgurka]}
+type: vegetable
+uses: [edible]
+size: {height: [0.3, 0.5], spread: [0.8, 1.5]}
+evergreen: false
+hardiness: {note: "Sown or planted anew every year, so it has no zone; the season has to be long enough."}
+sun: [sun]
+soil: {types: [loam, humus-rich]}
+moisture: [moist]
+pruning: {group: none}
+cultivation:
+  yearly: true
+  sow_indoors: [apr-3, may-2]
+  sow_outdoors: [jun-1, jun-2]
+  plant_out: [jun-1, jun-2]
+  harvest: [aug-1, sep-2]
+  frost: tender
+  soil_temp: 10
+  spacing: 0.2
+  row_spacing: 1.0
+  depth: 0.015
+  days_to_harvest: 55
+  rotation: hungry
+  note: "Outdoor cucumber. The seed rots in cold soil: at least 10 °C, better 13-14 °C. Grow it under fleece the first weeks. Pre-grow for only three to four weeks: large plants take the move badly."
+drawn: {as: bed}
+guessed: [size, sun, soil, moisture, cultivation.frost, cultivation.days_to_harvest, cultivation.rotation]
+sources:
+  - {name: "Jordbruksverket: Ekologisk grönsaksodling på friland, odlingsbeskrivningar", url: "https://www2.jordbruksverket.se/download/18.6158fe7914f8dfce46a8f47c/1441265400554/p10_12.pdf", for: [cultivation.soil_temp, cultivation.spacing, cultivation.row_spacing, cultivation.depth]}
+  - {name: "Koloniträdgårdsförbundet: Lätt om odling 6, Från frö till planta", url: "https://koloni.org/wp-content/uploads/2024/02/LOO_nr6_fran_fro_till_planta_webb.pdf", for: [cultivation.sow_indoors, cultivation.sow_outdoors, cultivation.plant_out, cultivation.soil_temp]}
+  - {name: "Impecta Fröhandel: seed catalogue 2016 (sowing and harvest months for Sweden as a whole)", url: "https://www.impecta.se/info/filer/Impecta2016_150px.pdf", for: [cultivation.harvest]}
+  - {name: "Plantagen: Maj, detta kan du så och odla", url: "https://plantagen.se/se/artiklar/tips-och-rad/sa-och-odla/maj-detta-kan-du-sa-och-odla", for: [cultivation.plant_out]}

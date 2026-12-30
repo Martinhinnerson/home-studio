@@ -1,0 +1,32 @@
+# Beetroot. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: beta-vulgaris-conditiva
+names: {scientific: "Beta vulgaris (Conditiva Group)", sv: Rödbeta, en: Beetroot, also: [Rödbetor]}
+type: vegetable
+uses: [edible]
+size: {height: [0.25, 0.4], spread: [0.1, 0.2]}
+evergreen: false
+hardiness: {note: "Sown or planted anew every year, so it has no zone; the season has to be long enough."}
+sun: [sun]
+soil: {types: [loam, humus-rich]}
+moisture: [medium]
+pruning: {group: none}
+cultivation:
+  yearly: true
+  sow_outdoors: [may-1, jun-2]
+  harvest: [aug-1, oct-2]
+  frost: light
+  soil_temp: 10
+  spacing: 0.06
+  row_spacing: 0.25
+  depth: 0.025
+  days_to_harvest: 90
+  rotation: root
+  note: "Two sowings: May for summer, early to mid June for the winter store. A cold start makes it run to flower. Each seed gives several plants: thin them. It can be pre-grown indoors from mid April and planted out in late May."
+drawn: {as: bed}
+guessed: [size, sun, soil, moisture, cultivation.frost]
+sources:
+  - {name: "Impecta Fröhandel: seed catalogue 2016 (sowing and harvest months for Sweden as a whole)", url: "https://www.impecta.se/info/filer/Impecta2016_150px.pdf", for: [cultivation.sow_outdoors, cultivation.harvest]}
+  - {name: "Koloniträdgårdsförbundet: Lätt om odling 7, Lättodlade grönsaker", url: "https://koloni.org/wp-content/uploads/2024/03/LOO-nr-07-KTF_Lattodlade-gronsaker_-webb.pdf", for: [cultivation.sow_outdoors, cultivation.spacing, cultivation.row_spacing, cultivation.days_to_harvest]}
+  - {name: "Jordbruksverket: Ekologisk grönsaksodling på friland, odlingsbeskrivningar", url: "https://www2.jordbruksverket.se/download/18.6158fe7914f8dfce46a8f47c/1441265400554/p10_12.pdf", for: [cultivation.soil_temp, cultivation.depth]}
+  - {name: "Riksförbundet Svensk Trädgård: Växelbruk och växtföljd", url: "https://svensktradgard.se/tradgardsrad/hallbar-odling/odla-egen-mat/vaxelbruk-och-vaxtfoljd/", for: [cultivation.rotation]}

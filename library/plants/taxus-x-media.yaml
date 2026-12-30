@@ -1,0 +1,32 @@
+# Hybrid yew. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: taxus-x-media
+names: {scientific: Taxus × media, sv: Hybrididegran, en: Hybrid yew, also: [Idegran, Hillii, Yew]}
+type: hedge
+uses: [hedge, screen, specimen]
+size: {height: [2, 4], spread: [1.5, 4], note: "Sizes for 'Hillii', the usual hedge plant; about 35 cm apart. A clipped hedge is held at 1-2 m. The native Taxus baccata grows larger but is only zone 1-2 (3)."}
+evergreen: true
+hardiness: {zone: 4, note: "'Hillii': zone 1-4 at one nursery, 1-5 at two."}
+sun: [sun, part-shade, shade]
+soil: {types: [loam, humus-rich, well-drained], note: "Likes lime; never standing water."}
+moisture: [medium, moist]
+foliage: {periods: [may-3, jun-3], colours: [green], note: "Lime green new growth against the dark needles."}
+winter: {periods: [nov-1, mar-3], what: "Dark green, dense and evergreen. The whole plant is very poisonous."}
+pruning:
+  group: conifer-hedge
+  prefer: [[apr-2, may-3], [sep-1, sep-3]]
+  amount: "This year's growth. Make the hedge narrower at the top than at the base."
+  how: "A cut in spring gives most new shoots, which a young hedge needs. Let the top grow until the hedge is as tall as you want, or trim it lightly for a more even look."
+care:
+  - {task: water, when: [[may-1, aug-3], [oct-1, oct-3]], note: "The first years; an evergreen should go into winter well watered."}
+  - {task: winter-protect, when: [feb-2, apr-1], note: "Shade a young hedge from the spring sun while the ground is frozen."}
+cultivars:
+  - {name: Hillii, note: "Male, so hardly any berries; dense."}
+  - {name: Farmen, note: "Low and wide."}
+drawn: {as: hedge, species: shrub}
+guessed: [size.note, foliage.periods, winter, care, cultivars]
+sources:
+  - {name: "Essunga Plantskola: Taxus media hillii", url: "https://essungaplantskola.se/katalog/barrvaxter/taxus-idegran/taxus-media-hillii/", for: [size, hardiness, sun, moisture]}
+  - {name: "Splendor Plant: Taxus × media hillii", url: "https://www.splendorplant.se/sortiment/taxus-×-media-hillii-taxmedhil8232k", for: [size, hardiness, sun, soil]}
+  - {name: "Blomsterlandet: Hybrididegran hillii", url: "https://www.blomsterlandet.se/vaxter/utomhus/barrvaxter/hoga-barrvaxter/hybrididegran-hillii-189530", for: [size, hardiness, sun, soil, moisture, foliage]}
+  - {name: "Fritidsodlingens Riksorganisation: Beskära idegranshäck", url: "https://for.se/fragor-och-svar/beskara-idegranshack/", for: [pruning]}

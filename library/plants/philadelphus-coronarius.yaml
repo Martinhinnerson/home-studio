@@ -1,0 +1,34 @@
+# Mock orange. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: philadelphus-coronarius
+names: {scientific: Philadelphus coronarius, sv: Doftschersmin, en: Mock orange, also: [Schersmin, Oäkta jasmin]}
+type: shrub
+uses: [specimen, screen, hedge, cut-flower, pollinators]
+size: {height: [2, 4], spread: [2, 4]}
+evergreen: false
+hardiness: {zone: 4, note: "'Finn' E zone 1-4, the plain species 1-5."}
+sun: [sun, part-shade]
+soil: {types: [any, well-drained]}
+moisture: [medium]
+bloom: {periods: [jun-2, jul-1], colours: [white, cream], scented: true, note: "Plants raised from seed differ in scent; a named cultivar such as 'Finn' is sure to have it."}
+foliage: {autumn: {periods: [oct-1, oct-2], colours: [yellow]}}
+pruning:
+  group: renewal
+  prefer: [[jul-1, jul-3]]
+  avoid: [[apr-2, may-2]]
+  avoid_reason: "Bud burst; and it flowers on older wood, so shortened tips mean no flowers."
+  amount: "Two or three of the oldest stems at the base each year, from five or six years after planting. An overgrown bush: a third of the old stems a year for three years."
+  how: "Spread the cuts through the bush and never clip the top."
+cultivars:
+  - {name: Finn, note: "E-planta, strong scent, 2-3 m."}
+  - {name: Aureus, note: "Yellow leaves."}
+drawn: {as: bush, species: shrub}
+guessed: [moisture, foliage.autumn.periods, pruning.prefer, cultivars]
+sources:
+  - {name: "Essunga Plantskola: Philadelphus coronarius", url: "https://essungaplantskola.se/katalog/trad-buskar/philadelphus-schersmin/philadelphus-coronarius/", for: [size, hardiness, sun, bloom]}
+  - {name: "Essunga Plantskola: Philadelphus coronarius finn e", url: "https://essungaplantskola.se/katalog/trad-buskar/philadelphus-schersmin/philadelphus-coronarius-finn-e/", for: [size, hardiness, sun, bloom]}
+  - {name: "E-planta: Philadelphus coronarius finn e", url: "https://eplanta.com/vaxter_yrkesanvandar/philadelphus-coronarius-finn-e/", for: [size, hardiness, sun, soil]}
+  - {name: "Splendor Plant: Philadelphus coronarius finn e phicorfi", url: "https://www.splendorplant.se/sortiment/philadelphus-coronarius-finn-e-phicorfi-e4050c035", for: [size, hardiness, sun, soil, bloom]}
+  - {name: "Blomsterlandet: Doftschersmin", url: "https://www.blomsterlandet.se/vaxter/utomhus/prydnadsbuskar/schersmin/doftschersmin-45313", for: [size, hardiness, sun, soil, moisture, bloom, foliage.autumn]}
+  - {name: "Riksförbundet Svensk Trädgård: faktablad 33, Beskärning av buskar", url: "https://svensktradgard.se/media/qzqp3gbv/faktablad_33_beskarning_buskar.pdf", for: [pruning]}
+  - {name: "Artportalen through GBIF: 75 reports in flower at 58.5-60.5°N, as counted in library/plants-observed", url: "https://doi.org/10.15468/kllkyl", for: [bloom.periods]}

@@ -49,6 +49,15 @@ export const CARE_TASKS = ['plant', 'fertilise', 'mulch', 'water', 'deadhead', '
   'uncover', 'pest-check', 'lift', 'rake', 'clip', 'sow-indoors', 'sow-outdoors', 'prick-out', 'harden-off', 'plant-out', 'harvest'] as const;
 export type CareTask = (typeof CARE_TASKS)[number];
 
+/** The four beds of the usual Swedish crop rotation, in the order they follow each other in one bed (Riksförbundet Svensk Trädgård,
+ *  docs/garden-research.md C): legume: peas and beans, which leave nitrogen. hungry: cabbages, squash, leek, garlic. root: roots,
+ *  lettuce, onion, dill, parsley. potato. */
+export const ROTATION_GROUPS = ['legume', 'hungry', 'root', 'potato'] as const;
+export type RotationGroup = (typeof ROTATION_GROUPS)[number];
+/** hardy: stands frost. light: a few degrees below zero. tender: none. */
+export const FROST = ['hardy', 'light', 'tender'] as const;
+export type FrostTolerance = (typeof FROST)[number];
+
 /** What draws it today: a tree, a bush, a hedge, or only a row in a bed's `plants`. */
 export const DRAWN_AS = ['tree', 'bush', 'hedge', 'bed'] as const;
 
@@ -100,8 +109,14 @@ export interface Cultivation {
   depth?: number;
   /** Days from sowing or planting out to the first harvest. */
   days_to_harvest?: number;
-  /** The crop rotation group (brassica, legume, root, allium ...). */
-  rotation?: string;
+  rotation?: RotationGroup;
+  /** Sown or planted anew every year; left out: it stands for years, or for good. */
+  yearly?: boolean;
+  frost?: FrostTolerance;
+  /** The least soil temperature for sowing or setting it outdoors, °C. */
+  soil_temp?: number;
+  /** Sown a little at a time: again after so many weeks, while the time for sowing outdoors lasts. */
+  sow_every_weeks?: number;
   note?: string;
 }
 export interface Cultivar { name: string; note?: string }
@@ -369,13 +384,18 @@ export function checkPlant(raw: unknown): PlantResult {
     if (task && when) care.push(one);
   });
 
-  const cultivation = section<Cultivation>('cultivation', ['sow_indoors', 'sow_outdoors', 'plant_out', 'harvest', 'spacing', 'row_spacing', 'depth', 'days_to_harvest', 'rotation', 'note'], (v, o) => {
+  const cultivation = section<Cultivation>('cultivation', ['sow_indoors', 'sow_outdoors', 'plant_out', 'harvest', 'spacing', 'row_spacing', 'depth', 'days_to_harvest', 'rotation', 'yearly', 'frost', 'soil_temp', 'sow_every_weeks', 'note'], (v, o) => {
     for (const k of ['sow_indoors', 'sow_outdoors', 'plant_out', 'harvest'] as const) put(o, k, c.periods(v[k], `cultivation.${k}`, false));
     put(o, 'spacing', c.num(v.spacing, 'cultivation.spacing', 0.01, 30));
     put(o, 'row_spacing', c.num(v.row_spacing, 'cultivation.row_spacing', 0.01, 30));
     put(o, 'depth', c.num(v.depth, 'cultivation.depth', 0, 1));
     put(o, 'days_to_harvest', c.num(v.days_to_harvest, 'cultivation.days_to_harvest', 1, 400));
-    put(o, 'rotation', c.text(v.rotation, 'cultivation.rotation', false));
+    put(o, 'rotation', c.one(v.rotation, 'cultivation.rotation', ROTATION_GROUPS, false));
+    put(o, 'yearly', c.bool(v.yearly, 'cultivation.yearly'));
+    put(o, 'frost', c.one(v.frost, 'cultivation.frost', FROST, false));
+    put(o, 'soil_temp', c.num(v.soil_temp, 'cultivation.soil_temp', 0, 30));
+    put(o, 'sow_every_weeks', c.num(v.sow_every_weeks, 'cultivation.sow_every_weeks', 1, 12));
+    if (o.sow_every_weeks !== undefined && !o.sow_outdoors) c.err('cultivation.sow_every_weeks', 'is for a crop with sow_outdoors');
     put(o, 'note', c.text(v.note, 'cultivation.note', false));
   });
 

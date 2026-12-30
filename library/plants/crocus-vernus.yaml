@@ -1,0 +1,31 @@
+# Spring crocus. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: crocus-vernus
+names: {scientific: Crocus vernus, sv: Vårkrokus, en: Spring crocus, also: [Krokus, Dutch crocus]}
+type: bulb
+uses: [naturalising, pollinators, container]
+size: {height: [0.08, 0.15], spread: [0.05, 0.1]}
+evergreen: false
+hardiness: {note: "Bulbs have no class. Hardy in open ground; comes back and increases by offsets."}
+sun: [sun, part-shade]
+soil: {types: [well-drained, humus-rich]}
+moisture: [medium]
+bloom: {periods: [mar-2, apr-2], colours: [purple, white, yellow], note: "Opens in the sun; earliest in the warmest spot. The yellow ones are other species."}
+pruning:
+  group: bulb
+  avoid: [[apr-3, may-3]]
+  avoid_reason: "The leaves feed the bulb for next year: leave them until they have withered."
+care:
+  - {task: plant, when: [sep-1, oct-3], note: "Two to three times as deep as the corm is high; September is best, the corms dry out."}
+cultivation: {depth: 0.08, spacing: 0.08}
+cultivars:
+  - {name: Pickwick, note: "Lilac-striped."}
+  - {name: Jeanne d'Arc, note: "White."}
+drawn: {as: bed}
+guessed: [size, cultivation, pruning.avoid, bloom.colours, moisture]
+sources:
+  - {name: "Blomsterlandet: Vårkrokus 'Pickwick'", url: "https://www.blomsterlandet.se/vaxter/utomhus/blomsterlok/krokus/varkrokus-pickwick-134359", for: [sun, bloom.note]}
+  - {name: "Blomsterlandet: Krokus, Crocus vernus - plantera så här", url: "https://www.blomsterlandet.se/tips-rad/tradgard/blomsterlok/krokus-crocus-vernus", for: [care]}
+  - {name: "Impecta: Vårkrokus 'Jeanne d'Arc' 10 st", url: "https://www.impecta.se/lokar-och-knolar/varblommande-lokar-och-knolar/tidig-blomsterlok/varkrokus-jeanne-darc-10-st", for: [bloom.colours, care]}
+  - {name: "Odla.nu: Krokus", url: "https://www.odla.nu/blogs/vaextlexikon/krokus", for: [hardiness.note, sun, soil, care]}
+  - {name: "Artportalen through GBIF: 435 reports in flower at 58.5-60.5°N, as counted in library/plants-observed", url: "https://doi.org/10.15468/kllkyl", for: [bloom.periods]}

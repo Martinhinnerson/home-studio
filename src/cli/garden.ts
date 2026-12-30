@@ -13,6 +13,8 @@ the plants listed in each drawn bed (plants:) and the plantings. For each: which
 "no plant yet" means that the file does not say which plant it is: set it with item.set (trees, bushes, hedges,
 flowerbeds, planters), feature.set (drawn hedges: plant; beds: plants) or planting.set.
 --json: {version, plants: [{uid, src, kind, name, bed, plant, cultivar, planted, count, at}]}; null: not said or not known.
+The year of these plants and its gaps: home-studio garden calendar --help.
+Whether each plant fits its place: home-studio garden fit --help.
 Exit codes: 0 done, 1 wrong usage, 2 the house cannot be read.`;
 
 /** The list as lines: what stands in no bed first, then bed by bed. */
@@ -34,8 +36,15 @@ export function gardenText(list: PlantedThing[], bedName: (uid: string) => strin
 }
 
 export async function runGarden(argv: string[]): Promise<number> {
+  if (argv[0] === 'calendar' || argv[0] === 'gaps') {      // the year chart and its gaps (#1014): garden-calendar.ts
+    const { runGardenCalendar, CALENDAR_HELP } = await import('./garden-calendar.ts');
+    if (argv.includes('--help') || argv.includes('-h')) { console.log(CALENDAR_HELP); return 0; }
+    return runGardenCalendar(argv);
+  }
+  if (argv[0] === 'fit') return (await import('./garden-fit.ts')).runGardenFit(argv.slice(1));   // #1015: its own help
+  if (argv[0] === 'kitchen' || argv[0] === 'sow') return (await import('./garden-kitchen.ts')).runGardenKitchen(argv[0], argv.slice(1));   // #1017: its own help
   if (argv[0] === 'check-plants') return (await import('./garden-observed.ts')).runCheckPlants(argv.slice(1));   // #1022: its own help
-  if (argv.includes('--help') || argv.includes('-h')) { console.log(`${HELP}\n\n${TASKS_HELP}\n\nusage: home-studio garden check-plants [--json]   the plant library's bloom periods against open observations (--help)`); return 0; }
+  if (argv.includes('--help') || argv.includes('-h')) { console.log(`${HELP}\n\n${TASKS_HELP}\n\nusage: home-studio garden check-plants [--json]   the plant library's bloom periods against open observations (--help)\nusage: home-studio garden kitchen <house.yaml> | garden sow   the kitchen garden's year, and what can be sown now (--help)`); return 0; }
   if (argv[0] === 'tasks' || argv[0] === 'done' || argv[0] === 'observe') return runGardenTasks(argv[0], argv.slice(1));
   const json = argv.includes('--json'), odd = argv.find((a) => a.startsWith('-') && a !== '--json');
   const [what, path, ...more] = argv.filter((a) => !a.startsWith('-'));

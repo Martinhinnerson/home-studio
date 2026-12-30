@@ -1,0 +1,30 @@
+# Bee balm: the garden hybrids. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: monarda
+names: {scientific: Monarda, sv: Temynta, en: Bee balm, also: [Bergamot, Oswego tea]}
+type: perennial
+uses: [pollinators, cut-flower]
+size: {height: [0.6, 0.8], spread: [0.4, 0.6]}
+evergreen: false
+hardiness: {class: B}
+sun: [sun, part-shade]
+soil: {types: [humus-rich, loam, well-drained], note: "Neither summer drought nor winter wet."}
+moisture: [medium]
+bloom: {periods: [jul-1, aug-3], colours: [pink, red, purple, white], note: "Shaggy whorls."}
+foliage: {note: "Smells of mint and spice; hares and deer leave it alone."}
+winter: {periods: [oct-1, jan-3], what: "Round seed heads on straight stems."}
+pruning: {group: cut-back, prefer: [[mar-3, apr-3]], amount: "The withered stems and leaves down to the ground."}
+care:
+  - {task: divide, when: [apr-2, may-1], every_years: 3, note: "When the middle thins out, renew it from the edges."}
+cultivation: {spacing: 0.35}
+cultivars:
+  - {name: Beauty of Cobham, note: "Pink."}
+  - {name: Cambridge Scarlet, note: "Red."}
+drawn: {as: bed, species: shrub}
+guessed: [size.spread, winter.periods, bloom.colours, cultivars]
+sources:
+  - {name: "Perennagruppen: Monarda 'Beauty of Cobham' Temynta", url: "https://perenner.se/vaxt/monarda-beauty-of-cobham-temynta/", for: [size.height, hardiness, bloom, sun, soil, cultivation.spacing, moisture]}
+  - {name: "Blomsterlandet: Temynta 'Beauty of Cobham'", url: "https://www.blomsterlandet.se/vaxter/utomhus/perenner/hoga-perenner/temynta-beauty-of-cobham-16865", for: [size.height, hardiness, bloom, foliage, care, soil, pruning]}
+  - {name: "Essunga Plantskola: Monarda 'Beauty of Cobham'", url: "https://essungaplantskola.se/katalog/perenner/alla-perenner/monarda-beauty-of-cobham/", for: [size.height, hardiness, bloom]}
+  - {name: "Perennagruppen: Vackra vinterrabatter", url: "https://perenner.se/vackra-vinterrabatter/", for: [winter.what]}
+  - {name: "Perennagruppen: Klippa perenner på våren eller hösten", url: "https://perenner.se/klippa-perenner-pa-varen-eller-hosten/", for: [pruning]}

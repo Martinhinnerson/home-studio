@@ -1,0 +1,37 @@
+# Lettuce. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: lactuca-sativa
+names: {scientific: "Lactuca sativa", sv: Sallat, en: Lettuce, also: [Plocksallat, Huvudsallat]}
+type: vegetable
+uses: [edible]
+size: {height: [0.15, 0.3], spread: [0.2, 0.3]}
+evergreen: false
+hardiness: {note: "Sown or planted anew every year, so it has no zone; the season has to be long enough."}
+sun: [sun, part-shade]
+soil: {types: [loam, humus-rich]}
+moisture: [moist]
+pruning: {group: none}
+cultivation:
+  yearly: true
+  sow_indoors: [apr-1, may-1]
+  sow_outdoors: [apr-2, jun-3]
+  plant_out: [may-1, jun-1]
+  harvest: [jun-1, sep-3]
+  frost: light
+  soil_temp: 5
+  sow_every_weeks: 3
+  spacing: 0.25
+  row_spacing: 0.3
+  depth: 0.01
+  days_to_harvest: 60
+  rotation: root
+  note: "Sow a little at a time. Leaf lettuce is picked leaf by leaf and one sowing lasts long; head lettuce is cut whole. It does not germinate in soil warmer than 20-25 °C. It also fits between potatoes."
+drawn: {as: bed}
+guessed: [size, sun, soil, moisture, cultivation.frost, cultivation.days_to_harvest]
+sources:
+  - {name: "Impecta Fröhandel: seed catalogue 2016 (sowing and harvest months for Sweden as a whole)", url: "https://www.impecta.se/info/filer/Impecta2016_150px.pdf", for: [cultivation.sow_outdoors, cultivation.harvest]}
+  - {name: "Jordbruksverket: Ekologisk grönsaksodling på friland, odlingsbeskrivningar", url: "https://www2.jordbruksverket.se/download/18.6158fe7914f8dfce46a8f47c/1441265400554/p10_12.pdf", for: [cultivation.spacing, cultivation.row_spacing, cultivation.depth, cultivation.plant_out]}
+  - {name: "Koloniträdgårdsförbundet: Lätt om odling 1-56 (nr 5, 12, 14, 23 and 27)", url: "https://koloni.org/wp-content/uploads/2024/04/LOO_nr_01-56_ALLA.pdf", for: [cultivation.sow_every_weeks]}
+  - {name: "Plantagen: April, detta kan du så och odla", url: "https://plantagen.se/artiklar/tips-och-rad/sa-och-odla/april-detta-kan-du-sa-och-odla", for: [cultivation.sow_indoors, cultivation.sow_outdoors]}
+  - {name: "Land: Så lyckas du med vårsådden", url: "https://www.land.se/tradgard/sa-lyckas-du-med-varsadden", for: [cultivation.soil_temp]}
+  - {name: "Riksförbundet Svensk Trädgård: Växelbruk och växtföljd", url: "https://svensktradgard.se/tradgardsrad/hallbar-odling/odla-egen-mat/vaxelbruk-och-vaxtfoljd/", for: [cultivation.rotation]}

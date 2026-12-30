@@ -1,0 +1,31 @@
+# Climbing rose 'Flammentanz'. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: rosa-flammentanz
+names: {scientific: Rosa (Kordesii-gruppen) 'Flammentanz', sv: Klätterros 'Flammentanz', en: Climbing rose 'Flammentanz', also: [Klätterros, Korflata]}
+type: climber
+uses: [screen, specimen]
+size: {height: [3, 6], spread: [2, 4]}
+evergreen: false
+hardiness: {zone: 6, note: "Zone 1-6: the red climber for cold gardens."}
+sun: [sun, part-shade]
+soil: {types: [humus-rich, loam, well-drained]}
+moisture: [medium, dry]
+bloom: {periods: [jun-3, jul-3], colours: [red], scented: true, note: "Once, in great masses; the scent is faint. One nursery says it repeats into September."}
+berries: {periods: [sep-1, nov-1], colours: [orange, red], edible: false, note: "Hips 2.5-3.5 cm long."}
+pruning:
+  group: renewal
+  prefer: [[apr-1, may-1]]
+  avoid: [[aug-1, mar-3]]
+  avoid_reason: "It flowers on older shoots, and late cuts freeze back."
+  amount: "Lightly: dead and frozen wood, very long shoots a little shorter, and one of the oldest canes now and then. Never down to the ground."
+  how: "In spring when the hard frosts are over."
+care:
+  - {task: tie-in, when: [[apr-2, may-1], [jul-3, aug-3]], note: "Bend the shoots towards the horizontal: they flower along their whole length."}
+  - {task: fertilise, when: [apr-3, jun-2], note: "Never later than July."}
+drawn: {as: bed, note: "No climber is drawn yet: record it as a row in a bed, or on the bush or wall it climbs."}
+guessed: [berries.periods, berries.edible, pruning.avoid, care, bloom.periods]
+sources:
+  - {name: "Essunga Plantskola: Rosa flammentanz", url: "https://essungaplantskola.se/katalog/rosor/klatterrosor/storblommiga-klatterros-gruppen/rosa-flammentanz/", for: [size, hardiness, sun, soil, moisture]}
+  - {name: "Splendor Plant: Rosa (kordesii) flammentanz ( korflata )", url: "https://www.splendorplant.se/sortiment/rosa-(kordesii)-flammentanz-(-korflata-)-roskorfl2020c", for: [size, hardiness, sun, soil, bloom]}
+  - {name: "Blomsterlandet: Kordesii ros flammentanz", url: "https://www.blomsterlandet.se/vaxter/utomhus/rosor/klatterrosor/kordesii-ros-flammentanz-19129", for: [size, hardiness, sun, soil, bloom, berries]}
+  - {name: "Riksförbundet Svensk Trädgård: faktablad 17, Rosor", url: "https://svensktradgard.se/media/ci1nfg1u/faktablad_17_rosor.pdf", for: [pruning, care]}

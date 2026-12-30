@@ -780,11 +780,11 @@ site:
 | `plant` | The plant's id: lower case letters a to z, digits and hyphens, most simply its botanical name (`syringa-vulgaris`). Any id of that form is valid, also for a plant that Home Studio does not know. |
 | `cultivar` | The variety, as text. |
 | `planted` | When it was planted: a year, `YYYY-MM` or `YYYY-MM-DD`. A placed tree, bush or hedge, and a planting, also grows from then in a simulated season. |
-| `plants` | Beds only: a list of `{plant, count, cultivar, planted}`, one per kind of plant in the bed. Only `plant` is required; `count` is a whole number from 1. |
+| `plants` | Beds only: a list of `{plant, count, cultivar, planted}`, one per kind of plant in the bed. Only `plant` is required; `count` is a whole number from 1. A vegetable has an entry for each year it is grown there, with that year as `planted`; the entries of earlier years stay, as crop rotation is worked out from them (`garden kitchen`, #1017). |
 
 `plant`, `cultivar` and `planted` go on a `tree`, `bush`, `hedge`, `flowerbed` or `planter` in `site.outdoor`, on a drawn `hedge` and on a planting; a drawn `bed` has `plants` instead. A tree, bush, hedge or planting whose middle lies inside a drawn bed counts as standing in it, and needs no entry in the bed's list. A `plant` or `cultivar` of the wrong form is an error that names the place. A `planted` that cannot be read is an error on a drawn hedge, in a bed's list and on a planting; on a thing in `site.outdoor` it is a warning in `check`, and the thing does not grow.
 
-**Commands.** `item.add` and `item.set` (`plant`, `cultivar`, `planted`), `feature.add` and `feature.set` (the same on a hedge; `plants`, the whole list, on a bed), `planting.add` and `planting.set`; null removes a key. `item.replace` drops them, since another piece is another plant. In the editor they are in Properties, under **Which plant** and, for a bed, **What grows here**; a name typed as "Syringa vulgaris" becomes its id. `home-studio garden list house.yaml [--json]` lists everything planted, bed by bed.
+**Commands.** `item.add` and `item.set` (`plant`, `cultivar`, `planted`), `feature.add` and `feature.set` (the same on a hedge; `plants`, the whole list, on a bed), `planting.add` and `planting.set`; null removes a key. `item.replace` drops them, since another piece is another plant. In the editor they are in Properties, under **Which plant** and, for a bed, **What grows here**; a name typed as "Syringa vulgaris" becomes its id. `home-studio garden list house.yaml [--json]` lists everything planted, bed by bed. `home-studio garden calendar` and `garden gaps` show the year of the named plants (docs/garden-plan.md, The year chart).
 
 ### The garden journal
 

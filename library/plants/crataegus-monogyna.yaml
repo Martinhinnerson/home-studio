@@ -1,0 +1,29 @@
+# Common hawthorn. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: crataegus-monogyna
+names: {scientific: Crataegus monogyna, sv: Trubbhagtorn, en: Common hawthorn, also: [Hagtorn]}
+type: tree
+uses: [hedge, screen, specimen, pollinators]
+size: {height: [6, 10], spread: [3, 6], note: "A thorny large shrub or small tree; as a hedge plant about 50 cm apart."}
+evergreen: false
+hardiness: {zone: 3, note: "Nurseries disagree: zone 1-3 or 1-5. It grows wild in the south and up to Mälardalen."}
+sun: [sun, part-shade]
+soil: {types: [loam, clay, any], note: "Best in rich soil."}
+moisture: [medium, dry]
+bloom: {periods: [may-3, jun-2], colours: [white], scented: true}
+foliage: {autumn: {periods: [oct-1, oct-3], colours: [yellow]}}
+berries: {periods: [sep-1, nov-3], colours: [red], edible: true, note: "Haws with one stone; mealy, but thrushes live on them."}
+pruning:
+  group: hedge
+  prefer: [[jun-3, jul-2], [aug-1, sep-1]]
+  avoid: [[apr-2, may-3]]
+  avoid_reason: "Bud burst, and birds nest in it."
+  amount: "As a hedge: this year's growth, once at midsummer and again in late summer if it grows strongly. As a tree: next to nothing."
+  how: "A hedge gone bare below is cut down to 10-20 cm in February or March."
+drawn: {as: tree, species: tree}
+guessed: [hardiness.note, soil.types, bloom.scented, foliage.autumn.periods, berries.periods, berries.edible, pruning.avoid]
+sources:
+  - {name: "Essunga Plantskola: Crataegus monogyna", url: "https://essungaplantskola.se/katalog/trad-buskar/crataegus-hagtorn/crataegus-monogyna/", for: [size, hardiness, sun, soil, moisture, bloom, foliage.autumn, berries]}
+  - {name: "Splendor Plant: Crataegus monogyna stricta", url: "https://www.splendorplant.se/sortiment/crataegus-monogyna-stricta-cramonst5533k", for: [size, hardiness, sun, soil, bloom, foliage.autumn, berries]}
+  - {name: "Blomsterlandet: Beskära och klippa häck", url: "https://www.blomsterlandet.se/tips-rad/tradgard/hackvaxter/beskara-och-klippa-hack", for: [pruning]}
+  - {name: "Artportalen through GBIF: 146 reports in flower at 58.5-60.5°N, as counted in library/plants-observed", url: "https://doi.org/10.15468/kllkyl", for: [bloom.periods]}

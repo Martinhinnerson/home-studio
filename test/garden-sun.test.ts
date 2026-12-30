@@ -104,8 +104,37 @@ test('south of the equator the growing season and the leaves turn', () => {
   expect(r.sun_up[0]!).toBeGreaterThan(r.sun_up[6]!);
 });
 
-test('the classes: six hours and three', () => {
-  expect([6, 5.9, 3, 2.9, 0].map(sunClass)).toEqual(['full_sun', 'part_shade', 'part_shade', 'shade', 'shade']);
+test('the classes: six hours, two of them in the middle of the day, and three', () => {
+  expect([6, 5.9, 3, 2.9, 0].map((h) => sunClass(h, 2))).toEqual(['full_sun', 'part_shade', 'part_shade', 'shade', 'shade']);
+  expect([sunClass(9, 1.9), sunClass(9, 2), sunClass(2.9, 0)]).toEqual(['part_shade', 'full_sun', 'shade']);
+});
+
+test('the north side of a low house: over six hours of low sun, and still part shade; the other sides are full sun', () => {
+  const bed = (name: string, x0: number, y0: number, x1: number, y1: number) => `    - {type: bed, name: ${name}, points: [[${x0}, ${y0}], [${x1}, ${y0}], [${x1}, ${y1}], [${x0}, ${y1}]]}`;
+  const text = HOUSE('', [bed('North', 1, 6.2, 7, 7.2), bed('East', 8.2, 1, 9.2, 5), bed('West', -1.2, 1, -0.2, 5), bed('South', 1, -1, 7, -0.2)].join('\n'));
+  const r = study(text), by = (n: string) => r.places.find((p) => p.name === n)!;
+  expect(by('North').season).toBeGreaterThanOrEqual(6);
+  expect(by('North')).toMatchObject({ midday: 0, class: 'part_shade' });
+  for (const n of ['East', 'West', 'South', 'Border']) expect(by(n).class).toBe('full_sun');
+  expect(by('East').midday).toBeWithin(3, 4.5);        // half of the middle of the day, well clear of the limit
+  expect(by('Border').midday).toBeLessThanOrEqual(6);
+  // where the clock is far from the sun the middle of the day is still when the sun is highest
+  expect(gardenSun(loadHouse(HOUSE()).house, { latitude: 59.3, longitude: 175, north: 0 }, { year: 2026 }).places[0]!.midday).toBeCloseTo(by('Border').midday, 0);
+});
+
+test('single plants: nothing shades itself or its equals, a tree and a high hedge do, and the beds are as without them', () => {
+  const things = '{id: a, type: bush, at: [3, -12], r: 0.5}, {id: b, type: bush, at: [3.4, -12], r: 0.5}, {id: t, type: tree, at: [-10, -12], r: 2.5, trunk: 2}';
+  const text = HOUSE(things, '    - {id: high, type: hedge, points: [[10, -14], [20, -14]], height: 3}');
+  const patch = (id: string, x: number, y: number) => ({ id, points: [[x, y]] as P2[], mid: 0.4, top: 0.75 });
+  const r = study(text, { patches: [patch('a', 3, -12), patch('t', -10, -12), patch('x', -10, -11), patch('y', 15, -13.4)] }), by = new Map(r.patches!.map((p) => [p.id, p]));
+  const alone = (id: string, x: number, y: number) => study(HOUSE(), { patches: [patch(id, x, y)] }).patches![0]!;
+  expect(by.get('a')!.season).toBeGreaterThan(alone('a', 3, -12).season - 1);      // the tree and the hedge far off take a little low sun
+  expect(study(HOUSE('{id: a, type: bush, at: [3, -12], r: 0.5}, {id: b, type: bush, at: [3.4, -12], r: 0.5}'), { patches: [patch('a', 3, -12)] }).patches![0]).toEqual(alone('a', 3, -12));
+  expect(study(HOUSE('{id: t, type: tree, at: [-10, -12], r: 2.5, trunk: 2}'), { patches: [patch('t', -10, -12)] }).patches![0]!.plants_take).toBe(0);
+  expect(by.get('x')!.plants_take).toBeGreaterThan(2);
+  expect(by.get('y')!.season).toBeLessThan(by.get('a')!.season - 3);
+  expect(r.places).toEqual(study(text).places);
+  expect(study(text).patches).toBeUndefined();
 });
 
 test('points over an outline, a bent one too, and a hedge without its gates', () => {
@@ -136,8 +165,10 @@ test('home-studio sun --beds: a table that says it is modelled, and --json', () 
     expect(text).toContain('modelled under a clear sky from what is drawn, not measured');
     expect(text).toMatch(/Border .*full sun.*trees, bushes and hedges take/);
     expect(text).toContain('in the way: walls, roofs, trees');
+    expect(text).toMatch(/Border .*full sun; \d\.\d h of it round noon/);
+    expect(text).toContain('at least 2 of them in the 6 hours round noon by the sun');
     const j = JSON.parse(run('--year', '2026', '--json').stdout.toString());
-    expect(j).toMatchObject({ version: 1, basis: 'modelled', year: 2026, season: [5, 6, 7, 8], full_sun: 6, part_shade: 3, places: [{ id: 'site:bed:border', class: 'full_sun' }] });
+    expect(j).toMatchObject({ version: 1, basis: 'modelled', year: 2026, season: [5, 6, 7, 8], full_sun: 6, part_shade: 3, midday_full_sun: 2, midday: 6, places: [{ id: 'site:bed:border', class: 'full_sun' }] });
     expect(run('--year', 'soon').exitCode).toBe(2);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });

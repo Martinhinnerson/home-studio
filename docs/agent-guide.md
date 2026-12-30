@@ -80,6 +80,22 @@ opens it as an unsaved new house. Both say what was brought in, what was changed
   Code: `src/io/livehome.ts` (the format is described at its top), `src/io/xml-read.ts`, `unpackOne` in `src/io/archive.ts`,
   `src/cli/import.ts`, `src/app/livehome-open.ts`.
 
+**A kitchen from an online kitchen planner (#1025).** `hs import kitchen.bmproj --into <house> [--floor ID] [--near X,Y] [--replace] [--prefix P] [--material M] [--worktop M] [--handle H] [--front flat|framed]`
+prints edit ops (pipe them to `edit --write --expect REV`, or `alt edit … --ops`); what was fitted and left out goes to stderr.
+The project file is the planner's own JSON (`core.buildingDocument.buildings[0].levels[0]`: walls as centre lines in mm,
+`furnitures` with a column-major 4x4 `transfo` in mm and width/depth/height in `parametersConfig`). Each cabinet becomes a
+`kitchen_unit` by its own options, never a product name: sink, hob, dishwasher, fridge, oven (tall), blind corner, drawers
+(their push openers), wall cabinets (above 1 m); fillers 40 mm and wider are `panel`, a corner filler is a worktop piece over
+the dead corner, accessories and the worktop and plinth runs are left out (each cabinet draws its own). Base cabinets get
+the 20 mm of front and the worktop's thickness in their size (60 cm deep, 80 + 8 legs + 2.8 cm: [w, 0.62, 0.91]).
+The kitchen is turned (by quarters) and moved so that the most cabinet backs touch the floor's walls without a cabinet in a
+wall; `--near` keeps it within 2.5 m of a point. Code: `src/io/kitchen-planner.ts`, `src/cli/kitchen-import.ts`.
+In the editor (#1028) File > Open file or a drop with the project (`.bmproj`, or a `.json` that is one) while a house is
+open starts the Kitchen tool on the ground floor: the kitchen is shown where it fits without changing the house, the bar
+turns it by quarters (the best place for each turn), Replace (on) leaves out the kitchen units it covers, it can be dragged
+or moved with the arrow keys (Shift: 10 cm), and Put it in is one step of undo; Escape ends with no change. Pieces are named
+in the editor's language. Code: `src/app/tool-kitchen.ts`; browser suite `kitchen-import`.
+
 **A room scan in the editor (#389).** File > Open file, or a drop on the page, takes an Apple RoomPlan scan saved as JSON (or the
 `room-scan` JSON of `capture`, below). It is read on this computer and sent nowhere; no path is stored.
 - With no house open it becomes an unsaved new house named after the file (the only place its name is used), turned so that its walls run straight, with a report of what came in.
@@ -756,7 +772,7 @@ Code: `src/core/solar.ts` (NOAA position, sunrise/sunset, time zones), `src/core
 
 ## Sun on beds and lawns (`sun --beds`, #1015)
 
-`bun src/cli/main.ts sun <house.yaml> --beds [--year YYYY] [--lat N --lon E] [--north DEG] [--json]` prints for each `bed` and `lawn` in `site.features` the hours of direct sun a day in each month, and its class in the growing season (May to August; November to February in the south): **full sun** from 6 h a day, **part shade** from 3 h, **shade** below. The limits are the RHS's for midsummer; here they are held against the season's average.
+`bun src/cli/main.ts sun <house.yaml> --beds [--year YYYY] [--lat N --lon E] [--north DEG] [--json]` prints for each `bed` and `lawn` in `site.features` the hours of direct sun a day in each month, and its class in the growing season (May to August; November to February in the south): **full sun** from 6 h a day with at least 2 h of them in the middle of the day, **part shade** from 3 h, **shade** below. The hours are the RHS's for midsummer; here they are held against the season's average. The middle of the day is the 6 hours round the time the sun stands highest: `midday` on each place says how much of `season` falls there. The north side of a low house gets 6 h and more of low morning and evening sun in a Swedish summer and none at midday: that is part shade. Sources: docs/garden-plan.md, Sun classes.
 
 **Modelled under a clear sky from what is drawn, not measured.** JSON says `basis: modelled`; say so when you pass the numbers on.
 
@@ -942,6 +958,8 @@ Read-only (but for `layouts --pick N --write|--keep`): ops are proposed, never a
 In the editor (#462, `src/app/fits.ts`): a room's "Fit an island…", a door's "Make it wider…", and a table beside each alternative in "Renovation and timeline…".
 `hs feasible house.yaml layouts --room <key|floor/key|name> [--alternative NAME] [--limit 3] [--json]` (#394) suggests up to three ways to stand the furniture the room already has. Only `move` and `turn` ops: nothing is added, resized or deleted, and the same house gives the same answer. A table goes with its chairs, a bed with its bedside tables, a sofa with its coffee table and rug, and everything with what stands on it; a group that finds no place whole is tried piece by piece. These stay, each with its reason in `stays`: built-in things (kitchen, island, closet, fridge, oven, fireplace, radiator), plumbing, what hangs on a wall, lamps and devices, a confirmed position or turn, a thing in a `gap` rule, a rug nothing stands on. Every suggestion is staged and must pass the checks of `--compare` plus overlaps, walls and rooms, for everything that may be moved; what is wrong among things that stay is listed in `remaining`. A thing that finds no place is in `left` ("LEFT OVER") and stays where it stands in the file, so say so to the owner: that layout passes only without it. Ranked by how much is used, then by how little moves; `reason` and `notes` say what is less good (a sofa that no longer faces the TV, a piece out from its wall, little room in front, less than 0.6 m to walk between the doors). Exit 6 with `why` when there is none: `nothing-to-move`, `no-room`, `no-other`.
 `--pick N` prints suggestion N's ops and writes nothing; `--pick N --write [--expect REV]` writes it through the same path as `edit` (rules, confirmed marks, revision check: exit 3 when stale); `--pick N --keep NAME` keeps it as a design alternative. With `--alternative NAME` it works on that alternative and can only be kept as a new one. It checks measurements, not load-bearing walls or building rules. Code: `src/core/layout-suggest.ts` (pure).
+New furniture for a room instead of moving what it has: `hs style furnish house.yaml <style> --room KEY [--replace] [--json]` (#977, docs/home-styles.md).
+
 In the editor: a room's **Suggest layouts…** (`src/app/fits-layouts.ts`) draws one at a time on the plan (old places dashed, new ones blue, left over red); ‹ › or the arrow keys step, **Use this layout** is one undo step, **Keep as an alternative…** leaves the house as it is, Escape leaves nothing behind.
 Not yet: load-bearing/structure checks, multi-room quantities.
 ## Design alternatives and comparison (`alt`, H1 #260, first slice)
@@ -1132,6 +1150,24 @@ A floor's `hidden:` list holds runs of `kind` wire|pipe|heating|drain|stud|insul
 Not yet: runs across floors (a riser), wall-to-wall routing, a clash check with new openings, moving `path` runs with a moved building, photo handling beyond `hs records`.
 ## What is planted (`garden list`, #1014)
 `hs garden list house.yaml [--json]`: read-only, everything planted, bed by bed: the plant, its variety, when it was planted, how many and the thing's uid. "no plant yet": the file does not say which plant it is. JSON rows: `{uid, src, kind, name, bed, plant, cultivar, planted, count, at}`, null for what is not said or not known. `kind: bed` is a plant listed under a drawn bed's `plants`, and its `uid` is the bed's. A thing whose middle lies inside a drawn bed has that bed.
+
+## Does each plant fit its place (`garden fit`, #1015)
+`hs garden fit house.yaml [--bed <name|uid>] [--json]`: read-only. Each plant with a record in `library/plants` against its place, bed by bed, problems first: `problem` (not expected to do well there), `caution` (look at it), `note` (worth knowing). It is advice, not a fault, and moves nothing.
+- **hardiness**: the plant's zone against `site.climate.zone`. No zone on the plot: one note, and hardiness is not judged; ask the owner for it, never work it out. A perennial's letter (A to D) is no zone and is judged only for C and D whose record names a zone. **sun**: as `sun --beds`, also for each tree, bush, hedge and planting where it stands; without `site.geo` it is left out and one line says so. **soil**: the bed's, else the plot's. **moisture**: only where the bed says it. **space**: nearer a building, fence or plot edge than half the grown width, two woody plants nearer than half their widths together, a bed whose listed plants need more than its area.
+- A finding that rests on a guess in the plant record has `certainty: guessed` and says so: pass that on. `record_note` is what the record says besides; read it when a cultivar is named, as it may differ from its species.
+- JSON v1: `{version, zone, sun, garden: [finding], groups: [{bed, name, plants, findings}], counts: {problem, caution, note}, judged, unknown: [{plant, count}], no_plant}`; a finding is `{level, kind: hardiness|sun|soil|moisture|space, uid, src, bed, plant, who, what, text, used, certainty, record_note?}`. `text` is the whole sentence, `used` the numbers it was judged by, `bed: null` in no bed, `plant: null` about a whole bed or the garden. Exit 4: no such bed.
+Code: `src/core/garden-fit.ts` (`gardenFit`, `fitSun`, pure).
+
+## The garden's year and its gaps (`garden calendar`, `garden gaps`, #1014)
+`hs garden calendar house.yaml [--bed <name|uid>] [--json]`: read-only. One line per plant per drawn bed with 36 characters, one for each third of a month from early January: `*` in bloom, `o` berries, `a` autumn colour, `f` leaves, `w` winter interest, `.` nothing. What stands in no bed is "elsewhere in the garden". Under each bed and for the whole garden: how many plants are in bloom, and how many offer anything, in each third (`.`, 1-9, `+`), the gaps and the peak. `hs garden gaps house.yaml [--json]` prints only the gaps and peaks, in sentences ("Front border: nothing in bloom from late June to mid August").
+- **Gaps**: at least two thirds with nothing in bloom (looked for April to September) or nothing at all to look at (April to October; said once, not also as no bloom), and whether there is anything in winter (November to February; March is in neither question). For beds and the whole garden, not for "elsewhere in the garden".
+- **Peaks**: at least 3 plants and 60% of those that flower are in bloom at the same time, for at most three months, while the same bed has a bloom gap and flowers in at most half of April to September (`kind: together`); or at least 3 and 80% do all their flowering within two months (`kind: span`). At most one for a bed or the garden, none for "elsewhere in the garden". The sentence says when the bed lacks bloom; it names no plant to add.
+- **Zone**: every period is the plant library's, for zone 3. It is not moved to the plot's zone yet; `reference` (`{zone, site_zone, differs, note}`) and the last line of the text say so. Pass that on when the plot is in another zone.
+- **Unknown plants** (`known: false`, `????` in the text, listed in `unknown`) are not counted: the house may name a plant that `library/plants` lacks. Do not invent its dates; say that the library has no record (docs/garden-plants.md says how to add one).
+- **Not planted yet** (`planned: true` on a row): every thing of it is in a planned part or has a `planted` date after today. It counts in the sums.
+- JSON gaps: `{bed, name, kind: bloom|interest|winter, from, to, thirds, text}`; peaks: `{bed, name, kind: together|span, from, to, thirds, plants: [id], of, gap: {from, to}|null, text}` (`plants`: those that peak; `of`: how many flower at all; `gap`: the longest without bloom). `calendar --json` has `gaps` and `peaks` on each bed and, for the whole garden, at the top; `gaps --json` is `{version, reference, gaps, peaks, unknown}` with all of them in one list each. `bed: null` is the whole garden.
+- JSON rows: `{plant, known, names, type, count, cultivars, planned, strip, bloom|foliage|autumn|berries|winter: {periods, colours, what, guessed}, things}`; thirds are written `may-3`. Exit 4: no such bed.
+Code: `src/core/garden-calendar.ts` (`gardenCalendar`, pure). The editor shows the same as **Studies ▸ Garden year**.
 Say which plant something is with `hs edit` (docs/format.md, Which plant it is); it never changes how the thing is drawn, and null clears a key:
 ```
 [{"op":"item.set","id":"site:bush:bush-3","plant":"syringa-vulgaris","cultivar":"Mme Lemoine","planted":2019},
@@ -1147,6 +1183,14 @@ JSON v1: `{version, from, to, today, reference_zone, zone, cautions, tasks, unkn
 `hs garden done house.yaml <ref> [--date DATE] [--note TEXT] [--skip] [--dry-run]` notes a task as done, or skipped for that year. A ref is `<id>:<task>:<year>` (`.2`: the second time that year), or `<bed id>/<plant>:<task>:<year>` for a plant in a bed, and is the same from run to run.
 `hs garden observe house.yaml <thing|plant> <what> [--date DATE] [--note TEXT] [--dry-run]` notes something seen (`bloom_start`, `harvest`, `lost` ...); a plant in a bed's list is `<bed>/<plant>`. Only note what the owner says was done or seen.
 Both write the private `<house>.garden.yaml` only (docs/format.md, The garden journal), never the house file. Exit codes: 0 done, 1 wrong usage or no such task, 2 a file cannot be read. Code: `src/core/garden-tasks.ts` (rules, with their source), `src/core/garden-journal.ts`.
+
+## The kitchen garden (`garden kitchen`, `garden sow`, #1017)
+`hs garden kitchen house.yaml [--year YYYY] [--bed NAME|ID] [--json]`: read-only. Per vegetable bed (a drawn bed with a crop in its `plants`) and crop: the days to sow indoors, sow outdoors, plant out and harvest, when to sow again, depth and distances, frost, and crop rotation. `hs garden sow [--date DATE] [--json]`: what of the library can be sown or planted out that day, and what comes next; takes no house.
+- **Which year.** A crop that is sown every year has one row per year in the bed: `{plant: pisum-sativum, planted: 2027}`. Add next year's row and keep the old ones: they are the bed's history, and rotation is worked out from them. Without `planted` it counts as sown there every year and not in rotation (`undated`). Garlic is `planted` the autumn before its harvest. Rhubarb, strawberries and berry bushes have one row with the year they were planted.
+- **Rotation**: `warnings` when a group (`legume`, `hungry`, `root`, `potato`) comes back within four years; `next` is the group that fits (`fits: false`: every group was there too lately).
+- Dates are for growing zone 3 and are not moved; `guessed` steps rest on hobby calendars or nobody: say so. `frost` is a caution, not a date. Exit codes: 0, 1 wrong usage, 2 a file cannot be read, 4 no such vegetable bed.
+- The same sowing, planting and harvest times are tasks in `garden tasks`, and `garden done` works on them. A crop sown in rounds is one task: note it done after the last round. Where a crop can be started indoors or outdoors, noting one as done closes the other.
+Code: `src/core/garden-kitchen.ts`, `src/core/garden-crops.ts` (a record's steps, shared with the tasks).
 
 ## Bloom periods against what was seen (`garden check-plants`, #1022)
 `hs garden check-plants [--json]`: read-only, takes no house. Compares each plant record's bloom in `library/plants` with the days the species was reported in flower in Sweden at 58.5-60.5°N (`library/plants-observed/flowering.json`, 10th to 90th percentile) and lists those more than one third of a month apart, with both values and the number of records. The reports are days of sightings of mostly wild plants, a little after the real start and with long late tails: a difference is a question for the owner, never a reason to change a record or a certainty mark yourself. See docs/garden-observed.md.

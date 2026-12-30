@@ -1,0 +1,29 @@
+# English oak. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: quercus-robur
+names: {scientific: Quercus robur, sv: Skogsek, en: English oak, also: [Ek, Stjälkek]}
+type: tree
+uses: [specimen, woodland]
+size: {height: [20, 35], spread: [15, 25], years_to_maturity: 100, note: "For large plots only. 'Fastigiata' (pelarek) is the narrow form."}
+evergreen: false
+hardiness: {zone: 5, note: "Zone 1-5."}
+sun: [sun, part-shade]
+soil: {types: [loam, clay, any]}
+moisture: [medium, dry]
+foliage: {autumn: {periods: [oct-2, nov-1], colours: [yellow, brown]}}
+berries: {periods: [sep-1, oct-2], colours: [green, brown], edible: false, note: "Acorns."}
+winter: {periods: [nov-1, apr-3], what: "The heavy, crooked branches of an old tree."}
+pruning:
+  group: none
+  amount: "None. Dead limbs in an old oak are worth keeping; large work is a job for an arborist."
+care:
+  - {task: plant, when: [apr-1, may-2], note: "Slow to establish: plant in spring, with a root ball. Nurseries disagree about autumn."}
+cultivars:
+  - {name: Fastigiata, note: "Pelarek, a narrow column."}
+drawn: {as: tree, species: tree}
+guessed: [size.years_to_maturity, foliage.autumn.periods, berries, winter, pruning]
+sources:
+  - {name: "Essunga Plantskola: Quercus robur", url: "https://essungaplantskola.se/katalog/trad-buskar/quercus-ek/quercus-robur/", for: [size, hardiness, sun, soil, moisture, foliage.autumn, care]}
+  - {name: "E-planta: Quercus robur e", url: "https://eplanta.com/vaxter_yrkesanvandar/quercus-robur-e/", for: [size, hardiness, sun, soil, berries]}
+  - {name: "Splendor Plant: Quercus robur fk ultuna e querobul", url: "https://www.splendorplant.se/sortiment/quercus-robur-fk-ultuna-e-querobul-e5580k", for: [size, hardiness, sun, soil, foliage.autumn]}
+  - {name: "Stångby Plantskola: Quercus robur fk ultuna e", url: "https://stangby.nu/sortiment/quercus-robur-fk-ultuna-e/", for: [size, hardiness]}

@@ -1,0 +1,24 @@
+# Mezereon. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: daphne-mezereum
+names: {scientific: Daphne mezereum, sv: Tibast, en: Mezereon}
+type: shrub
+uses: [specimen, woodland, pollinators]
+size: {height: [0.8, 1.2], spread: [0.4, 1]}
+evergreen: false
+hardiness: {zone: 7, note: "Zone 1-7."}
+sun: [part-shade, shade, sun]
+soil: {types: [humus-rich], ph: alkaline}
+moisture: [medium, moist]
+bloom: {periods: [mar-2, apr-3], colours: [pink, purple], scented: true, note: "On bare twigs, with a scent that carries far."}
+foliage: {autumn: {periods: [oct-1, oct-3], colours: [yellow]}}
+berries: {periods: [jul-1, aug-2], colours: [red], edible: false, note: "Deadly poisonous, and so is the rest of the plant: not where small children play."}
+pruning:
+  group: none
+  amount: "None. It does not like being cut; take only a dead twig."
+drawn: {as: bush, species: shrub}
+guessed: [foliage.autumn.periods, berries.periods, pruning]
+sources:
+  - {name: "Essunga Plantskola: Daphne mezereum", url: "https://essungaplantskola.se/katalog/trad-buskar/daphne-tibast/daphne-mezereum/", for: [size, hardiness, sun, soil, moisture, bloom]}
+  - {name: "Splendor Plant: Daphne mezereum rubra", url: "https://www.splendorplant.se/sortiment/daphne-mezereum-rubra-dapmezru4159k", for: [size, hardiness, sun, soil, moisture, foliage.autumn]}
+  - {name: "Artportalen through GBIF: 2422 reports in flower at 58.5-60.5°N, as counted in library/plants-observed", url: "https://doi.org/10.15468/kllkyl", for: [bloom.periods]}

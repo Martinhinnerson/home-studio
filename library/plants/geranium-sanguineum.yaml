@@ -1,0 +1,28 @@
+# Bloody cranesbill. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: geranium-sanguineum
+names: {scientific: Geranium sanguineum, sv: Blodnäva, en: Bloody cranesbill}
+type: perennial
+uses: [ground-cover, edging, pollinators, container]
+size: {height: [0.1, 0.3], spread: [0.4, 0.6]}
+evergreen: false
+hardiness: {class: A, note: "A*: reliable, in well-drained soil. Wild in Sweden; stands salt wind."}
+sun: [sun, part-shade]
+soil: {types: [well-drained, sandy], ph: alkaline}
+moisture: [dry, medium]
+bloom: {periods: [may-3, jul-3], colours: [pink, purple], note: "Thinner flowering goes on into August."}
+foliage: {autumn: {periods: [sep-2, oct-2], colours: [red]}}
+pruning: {group: cut-back, prefer: [[mar-3, apr-3]], amount: "The withered stems and leaves down to the ground."}
+care:
+  - {task: deadhead, when: [jun-3, jul-3], note: "Cut away what has flowered: more buds and a longer season."}
+cultivation: {spacing: 0.3}
+cultivars:
+  - {name: Max Frei, note: "Low, red-violet; perennial of the year in Sweden 2002."}
+drawn: {as: bed, species: shrub}
+guessed: [size.spread, foliage.autumn.periods]
+sources:
+  - {name: "Perennagruppen: Geranium sanguineum Blodnäva", url: "https://perenner.se/vaxt/geranium-sanguineum-blodnava/", for: [size.height, hardiness, bloom.colours, foliage.autumn, sun, soil, cultivation.spacing, moisture]}
+  - {name: "Blomsterlandet: Blodnäva 'Max Frei'", url: "https://www.blomsterlandet.se/vaxter/utomhus/perenner/laga-perenner/blodnava-max-frei-12989", for: [size.height, hardiness, pruning, care]}
+  - {name: "Essunga Plantskola: Geranium sanguineum 'Max Frei'", url: "https://essungaplantskola.se/katalog/perenner/alla-perenner/geranium-sanguineum-max-frei/", for: [size.height, hardiness, bloom.colours]}
+  - {name: "Perennagruppen: Klippa perenner på våren eller hösten", url: "https://perenner.se/klippa-perenner-pa-varen-eller-hosten/", for: [pruning]}
+  - {name: "Artportalen through GBIF: 989 reports in flower at 58.5-60.5°N, as counted in library/plants-observed", url: "https://doi.org/10.15468/kllkyl", for: [bloom.periods]}

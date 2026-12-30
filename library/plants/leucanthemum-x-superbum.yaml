@@ -1,0 +1,29 @@
+# Shasta daisy. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: leucanthemum-x-superbum
+names: {scientific: Leucanthemum × superbum, sv: Jätteprästkrage, en: Shasta daisy}
+type: perennial
+uses: [cut-flower, pollinators]
+size: {height: [0.4, 1], spread: [0.4, 0.6], note: "By cultivar: 'Becky' about 80 cm, the old 'Bröllopsgåvan' 1 m."}
+evergreen: false
+hardiness: {class: A}
+sun: [sun, part-shade]
+soil: {types: [loam, humus-rich, well-drained], note: "Rich; dislikes winter wet."}
+moisture: [medium]
+bloom: {periods: [jun-3, oct-1], colours: [white], note: "Yellow-eyed daisies. A single cultivar flowers for about two months in July and August and thinly afterwards; the period covers early and late ones."}
+pruning: {group: cut-back, prefer: [[mar-3, apr-3]], amount: "The withered stems and leaves down to the ground."}
+care:
+  - {task: deadhead, when: [jul-2, sep-2]}
+  - {task: divide, when: [apr-2, may-1], every_years: 3, note: "Short-lived unless it is split."}
+cultivation: {spacing: 0.4}
+cultivars:
+  - {name: Becky}
+  - {name: Bröllopsgåvan, note: "An old Swedish garden plant from Skåne, kept as Grönt kulturarv."}
+drawn: {as: bed, species: shrub}
+guessed: [size.spread, care]
+sources:
+  - {name: "Perennagruppen: Leucanthemum superbum 'Bröllopsgåvan' GK Jätteprästkrage", url: "https://perenner.se/vaxt/leucanthemum-superbum-brollopsgavan-gk-jatteprastkrage/", for: [size.height, hardiness, bloom.colours, sun, soil, cultivation.spacing, moisture]}
+  - {name: "Blomsterlandet: Jätteprästkrage 'Becky'", url: "https://www.blomsterlandet.se/vaxter/utomhus/perenner/hoga-perenner/jatteprastkrage-becky-14355", for: [size.height, hardiness, bloom.colours, sun, soil, pruning]}
+  - {name: "Essunga Plantskola: Leucanthemum superbum 'Becky'", url: "https://essungaplantskola.se/katalog/perenner/alla-perenner/leucanthemum-superbum-becky/", for: [hardiness, bloom.colours]}
+  - {name: "Perennagruppen: Klippa perenner på våren eller hösten", url: "https://perenner.se/klippa-perenner-pa-varen-eller-hosten/", for: [pruning]}
+  - {name: "Artportalen through GBIF: 36 reports in flower at 58.5-60.5°N, as counted in library/plants-observed", url: "https://doi.org/10.15468/kllkyl", for: [bloom.periods]}

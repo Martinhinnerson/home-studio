@@ -1,0 +1,33 @@
+# Norway spruce. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: picea-abies
+names: {scientific: Picea abies, sv: Gran, en: Norway spruce, also: [Rödgran]}
+type: tree
+uses: [screen, hedge, specimen]
+size: {height: [20, 30], spread: [6, 10], note: "A forest tree. As a clipped hedge it is held at 1.5-3 m; the dwarf 'Nidiformis' stays under 1 m."}
+evergreen: true
+hardiness: {zone: 8, note: "The species 1-8. 'Nidiformis' is given as zone 1-4 or 1-7."}
+sun: [sun, part-shade]
+soil: {types: [humus-rich, loam], ph: acid}
+moisture: [moist, medium]
+foliage: {periods: [may-3, jun-2], colours: [green], note: "Bright green new shoots."}
+winter: {periods: [nov-1, mar-3], what: "Evergreen, and the shelter birds use in snow."}
+pruning:
+  group: conifer-hedge
+  prefer: [[jun-2, jul-3]]
+  avoid: [[oct-1, feb-3]]
+  avoid_reason: "Hard frost browns fresh cuts."
+  amount: "Half of this year's shoots, every year. Never more than a third of the branches at once."
+  how: "Start young and leave the top until it is as tall as you want. It does not shoot from old wood: always leave green behind the cut."
+care:
+  - {task: water, when: [may-1, aug-3], note: "Newly planted trees and hedges: spruce does not stand drought."}
+cultivars:
+  - {name: Nidiformis, note: "Fågelbogran, a flat dwarf, 0.8-1 m."}
+drawn: {as: tree, species: conifer}
+guessed: [size.note, foliage, winter, pruning.avoid, care]
+sources:
+  - {name: "Essunga Plantskola: Picea abies excelsa", url: "https://essungaplantskola.se/katalog/barrvaxter/abies/picea-abies-excelsa/", for: [size, hardiness, sun, soil, moisture]}
+  - {name: "Essunga Plantskola: Picea abies nidiformis", url: "https://essungaplantskola.se/katalog/barrvaxter/abies/picea-abies-nidiformis/", for: [size, hardiness, sun, moisture]}
+  - {name: "Splendor Plant: Picea abies fk emmaboda", url: "https://www.splendorplant.se/sortiment/picea-abies-fk-emmaboda-picabiem8238k", for: [size, hardiness, soil]}
+  - {name: "Blomsterlandet: Fagelbogran nidiformis", url: "https://www.blomsterlandet.se/vaxter/utomhus/barrvaxter/laga-barrvaxter/fagelbogran-nidiformis-469563", for: [hardiness, sun, soil, moisture, foliage]}
+  - {name: "Fritidsodlingens Riksorganisation: Beskära gran", url: "https://for.se/fragor-och-svar/beskara-gran/", for: [pruning]}

@@ -1,0 +1,28 @@
+# Dahlias as a group, grown from tubers. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: dahlia
+names: {scientific: Dahlia, sv: Dahlia, en: Dahlia}
+type: bulb
+uses: [cut-flower, container, pollinators]
+size: {height: [0.4, 1.2], spread: [0.4, 0.7], note: "By cultivar; bedding dahlias are lowest."}
+evergreen: false
+hardiness: {note: "TENDER: does not overwinter outdoors in Sweden. The tubers are lifted before the first hard frost and kept frost-free at 4-6 °C."}
+sun: [sun]
+soil: {types: [humus-rich, well-drained, loam], note: "Rich, warm and out of the wind."}
+moisture: [medium, moist]
+bloom: {periods: [jul-3, oct-1], colours: [red, pink, orange, yellow, white, purple], note: "Until the first frost; started indoors it begins in July. Cutting makes more flowers."}
+pruning: {group: none, amount: "In autumn the stalks are cut a few centimetres above the ground when the tubers are lifted."}
+care:
+  - {task: plant, when: [apr-1, apr-3], note: "In pots indoors, for earlier flowers."}
+  - {task: plant-out, when: [may-3, jun-1], note: "After the last night frost."}
+  - {task: stake, when: [jun-1, jun-3], note: "Tall cultivars."}
+  - {task: fertilise, when: [jun-3, aug-3], note: "Every other week, without too much nitrogen."}
+  - {task: deadhead, when: [jul-3, sep-3]}
+  - {task: lift, when: [sep-3, oct-2], note: "Before hard frost. Dry the tubers for a couple of days, pack them in dry peat or shavings and look at them now and then."}
+cultivation: {depth: 0.08, spacing: 0.45, note: "Tubers with 5-10 cm of soil above them; 30-60 cm apart by size."}
+drawn: {as: bed, species: shrub}
+guessed: [size, bloom.colours, moisture, pruning]
+sources:
+  - {name: "Blomsterlandet: Dekorativdahlia 'Labyrinth'", url: "https://www.blomsterlandet.se/vaxter/utomhus/sommarblommande-lok-knol/dahlia/dekorativdahlia-labyrinth-150378", for: [sun, bloom, care, hardiness.note]}
+  - {name: "Blomsterlandet: Dela och vinterförvara dahliaknölar - gör så här", url: "https://www.blomsterlandet.se/tips-rad/tradgard/blomsterlok/dela-och-vinterforvara-dahliaknolar-gor-sa-har", for: [hardiness.note, care]}
+  - {name: "Odla.nu: Dahlia", url: "https://www.odla.nu/blogs/vaextlexikon/dahlia", for: [sun, soil, care, cultivation]}

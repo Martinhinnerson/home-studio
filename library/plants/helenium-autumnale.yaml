@@ -1,0 +1,27 @@
+# Sneezeweed. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: helenium-autumnale
+names: {scientific: Helenium autumnale, sv: Solbrud, en: Sneezeweed, also: [Trädgårdssolbrud, Helen's flower]}
+type: perennial
+uses: [cut-flower, pollinators]
+size: {height: [0.8, 1], spread: [0.4, 0.6]}
+evergreen: false
+hardiness: {class: A}
+sun: [sun]
+soil: {types: [loam, humus-rich, well-drained]}
+moisture: [medium, moist]
+bloom: {periods: [jul-2, aug-3], colours: [red, orange, yellow, bronze], note: "Velvety daisies with a dark knob. Late cultivars go on into September."}
+pruning: {group: cut-back, prefer: [[mar-3, apr-3]], amount: "The withered stems and leaves down to the ground."}
+care:
+  - {task: divide, when: [apr-2, may-1], every_years: 3, note: "Regularly, or it flowers less and less."}
+  - {task: water, when: [jul-1, aug-2], note: "It does not stand drought."}
+cultivation: {spacing: 0.4}
+cultivars:
+  - {name: Moerheim Beauty, note: "Brown-red."}
+drawn: {as: bed, species: shrub}
+guessed: [size.spread, care, bloom.note, bloom.colours]
+sources:
+  - {name: "Perennagruppen: Helenium Autumnale-Gr. 'Moerheim Beauty' Solbrud", url: "https://perenner.se/vaxt/helenium-autumnale-gr-moerheim-beauty-solbrud/", for: [size.height, hardiness, bloom, sun, soil, cultivation.spacing, moisture]}
+  - {name: "Blomsterlandet: Trädgårdssolbrud 'Moerheim Beauty'", url: "https://www.blomsterlandet.se/vaxter/utomhus/perenner/hoga-perenner/tradgardssolbrud-moerheim-beauty-16437", for: [size.height, hardiness, bloom, sun, soil, pruning]}
+  - {name: "Essunga Plantskola: Helenium autumnale 'Moerheim Beauty'", url: "https://essungaplantskola.se/katalog/perenner/alla-perenner/helenium-autumnale-moerheim-beauty/", for: [size.height, hardiness, bloom.colours]}
+  - {name: "Perennagruppen: Klippa perenner på våren eller hösten", url: "https://perenner.se/klippa-perenner-pa-varen-eller-hosten/", for: [pruning]}

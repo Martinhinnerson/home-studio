@@ -1,0 +1,30 @@
+# Daylilies as a genus. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: hemerocallis
+names: {scientific: Hemerocallis, sv: Daglilja, en: Daylily}
+type: perennial
+uses: [ground-cover, specimen, edging, edible]
+size: {height: [0.25, 0.8], spread: [0.4, 0.7], note: "From 'Stella de Oro' at 25-30 cm to 'Pink Damask' and Hemerocallis citrina at 70-80 cm."}
+evergreen: false
+hardiness: {class: A, note: "Overwinters well in the whole country; among the easiest of all perennials."}
+sun: [sun, part-shade]
+soil: {types: [any, humus-rich, well-drained], note: "Slightly moist; not waterlogged."}
+moisture: [medium, moist]
+bloom: {periods: [jun-3, aug-2], colours: [yellow, orange, red, pink, white], note: "Each flower lasts a day. The yellow species Hemerocallis lilioasphodelus opens in early June, 'Stella de Oro' goes on into September. Buds and flowers can be eaten."}
+foliage: {periods: [apr-3, jun-2], colours: [green], note: "Fresh arching leaves early in spring, good at hiding withering bulbs."}
+pruning: {group: cut-back, prefer: [[mar-3, apr-3]], amount: "The withered stems and leaves down to the ground."}
+care:
+  - {task: divide, when: [apr-2, may-1], every_years: 6, note: "With a sharp spade in spring."}
+cultivation: {spacing: 0.4}
+cultivars:
+  - {name: Stella de Oro, note: "Low, yellow, very long flowering."}
+  - {name: Frans Hals, note: "Red and yellow."}
+  - {name: Pink Damask, note: "Pink."}
+drawn: {as: bed, species: shrub}
+guessed: [size.spread, foliage.periods, bloom.colours, cultivars]
+sources:
+  - {name: "Perennagruppen: Hemerocallis 'Frans Hals' Daglilja", url: "https://perenner.se/vaxt/hemerocallis-frans-hals-daglilja/", for: [size.height, hardiness, bloom, sun, soil, cultivation.spacing, moisture]}
+  - {name: "Blomsterlandet: Daglilja 'Stella de Oro'", url: "https://www.blomsterlandet.se/vaxter/utomhus/perenner/laga-perenner/daglilja-stella-de-oro-29052", for: [size.height, hardiness, bloom.note, foliage.note, sun, soil, care, pruning]}
+  - {name: "Essunga Plantskola: Hemerocallis 'Stella d'Oro'", url: "https://essungaplantskola.se/katalog/perenner/alla-perenner/hemerocallis-stella-doro/", for: [size.height, hardiness, bloom]}
+  - {name: "Perennagruppen: Daglilja, Hemerocallis", url: "https://perenner.se/daglilja-hemerocallis/", for: [size.note, hardiness.note, bloom.note, bloom.colours, foliage.note]}
+  - {name: "Perennagruppen: Klippa perenner på våren eller hösten", url: "https://perenner.se/klippa-perenner-pa-varen-eller-hosten/", for: [pruning]}

@@ -1,0 +1,32 @@
+# Kale. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: brassica-oleracea-sabellica
+names: {scientific: "Brassica oleracea var. sabellica", sv: Grönkål, en: Kale}
+type: vegetable
+uses: [edible]
+size: {height: [0.5, 0.9], spread: [0.4, 0.6]}
+evergreen: false
+hardiness: {note: "Sown or planted anew every year, so it has no zone; the season has to be long enough."}
+sun: [sun]
+soil: {types: [loam, humus-rich]}
+moisture: [moist]
+pruning: {group: none}
+cultivation:
+  yearly: true
+  sow_indoors: [apr-1, apr-3]
+  plant_out: [jun-1, jun-2]
+  harvest: [sep-1, dec-3]
+  frost: hardy
+  spacing: 0.45
+  row_spacing: 0.5
+  depth: 0.01
+  days_to_harvest: 90
+  rotation: hungry
+  note: "Can stand out all winter behind a net against hares and deer. Water it in early summer or it stops growing. It can also be sown outdoors in May when the soil is 10 °C. Days to harvest count from planting out."
+drawn: {as: bed}
+guessed: [size, sun, soil, moisture, cultivation.depth, cultivation.days_to_harvest]
+sources:
+  - {name: "Koloniträdgårdsförbundet: Lätt om odling 7, Lättodlade grönsaker", url: "https://koloni.org/wp-content/uploads/2024/03/LOO-nr-07-KTF_Lattodlade-gronsaker_-webb.pdf", for: [cultivation.sow_indoors, cultivation.plant_out, cultivation.frost, cultivation.spacing]}
+  - {name: "Preppbox Fröer: odlingsbeskrivningar", url: "https://cdn.shopify.com/s/files/1/0593/6159/1487/files/Froer_WWW_svartvit.pdf", for: [cultivation.spacing, cultivation.row_spacing, cultivation.frost]}
+  - {name: "Impecta Fröhandel: seed catalogue 2016 (sowing and harvest months for Sweden as a whole)", url: "https://www.impecta.se/info/filer/Impecta2016_150px.pdf", for: [cultivation.harvest]}
+  - {name: "Riksförbundet Svensk Trädgård: Växelbruk och växtföljd", url: "https://svensktradgard.se/tradgardsrad/hallbar-odling/odla-egen-mat/vaxelbruk-och-vaxtfoljd/", for: [cultivation.rotation]}

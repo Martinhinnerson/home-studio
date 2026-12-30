@@ -1,0 +1,33 @@
+# Carrot. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: daucus-carota
+names: {scientific: "Daucus carota subsp. sativus", sv: Morot, en: Carrot}
+type: vegetable
+uses: [edible]
+size: {height: [0.25, 0.4], spread: [0.05, 0.1]}
+evergreen: false
+hardiness: {note: "Sown or planted anew every year, so it has no zone; the season has to be long enough."}
+sun: [sun]
+soil: {types: [sandy, humus-rich]}
+moisture: [medium]
+pruning: {group: none}
+cultivation:
+  yearly: true
+  sow_outdoors: [apr-3, jun-3]
+  harvest: [jul-3, oct-2]
+  frost: light
+  soil_temp: 5
+  spacing: 0.04
+  row_spacing: 0.3
+  depth: 0.01
+  days_to_harvest: 90
+  rotation: root
+  note: "Two sowings: a summer cultivar as early as the soil allows, a winter one in June. Germinates at 5 °C but takes weeks; about ten days at 10 °C. Thin winter carrots to 8-10 cm. Fleece from sowing keeps the carrot fly off."
+drawn: {as: bed}
+guessed: [size, sun, moisture]
+sources:
+  - {name: "Riksförbundet Svensk Trädgård: Odla morötter", url: "https://svensktradgard.se/tradgardsrad/hallbar-odling/odla-egen-mat/odla-morotter/", for: [cultivation.frost, cultivation.soil_temp, cultivation.spacing, cultivation.row_spacing, cultivation.depth, soil]}
+  - {name: "Koloniträdgårdsförbundet: Lätt om odling 7, Lättodlade grönsaker", url: "https://koloni.org/wp-content/uploads/2024/03/LOO-nr-07-KTF_Lattodlade-gronsaker_-webb.pdf", for: [cultivation.sow_outdoors, cultivation.days_to_harvest]}
+  - {name: "Impecta Fröhandel: seed catalogue 2016 (sowing and harvest months for Sweden as a whole)", url: "https://www.impecta.se/info/filer/Impecta2016_150px.pdf", for: [cultivation.sow_outdoors, cultivation.harvest]}
+  - {name: "Jordbruksverket: Ekologisk grönsaksodling på friland, odlingsbeskrivningar", url: "https://www2.jordbruksverket.se/download/18.6158fe7914f8dfce46a8f47c/1441265400554/p10_12.pdf", for: [cultivation.depth]}
+  - {name: "Riksförbundet Svensk Trädgård: Växelbruk och växtföljd", url: "https://svensktradgard.se/tradgardsrad/hallbar-odling/odla-egen-mat/vaxelbruk-och-vaxtfoljd/", for: [cultivation.rotation]}

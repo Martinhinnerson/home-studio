@@ -1,0 +1,32 @@
+# Leek. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: allium-porrum
+names: {scientific: "Allium porrum", sv: Purjolök, en: Leek, also: [Purjo]}
+type: vegetable
+uses: [edible]
+size: {height: [0.4, 0.7], spread: [0.1, 0.2]}
+evergreen: false
+hardiness: {note: "Sown or planted anew every year, so it has no zone; the season has to be long enough."}
+sun: [sun]
+soil: {types: [loam, humus-rich]}
+moisture: [medium]
+pruning: {group: none}
+cultivation:
+  yearly: true
+  sow_indoors: [feb-2, mar-3]
+  plant_out: [may-2, jun-1]
+  harvest: [sep-1, nov-3]
+  frost: hardy
+  spacing: 0.12
+  row_spacing: 0.4
+  depth: 0.05
+  days_to_harvest: 110
+  rotation: hungry
+  note: "Eight to ten weeks indoors. Plant deep and earth up for long white stems. Winter cultivars can stand in the ground into the winter. Days to harvest count from planting out. Not after onion."
+drawn: {as: bed}
+guessed: [size, sun, soil, moisture, cultivation.days_to_harvest]
+sources:
+  - {name: "Koloniträdgårdsförbundet: Lätt om odling 7, Lättodlade grönsaker", url: "https://koloni.org/wp-content/uploads/2024/03/LOO-nr-07-KTF_Lattodlade-gronsaker_-webb.pdf", for: [cultivation.sow_indoors, cultivation.spacing, cultivation.row_spacing, cultivation.depth, cultivation.frost]}
+  - {name: "Jordbruksverket: Ekologisk grönsaksodling på friland, odlingsbeskrivningar", url: "https://www2.jordbruksverket.se/download/18.6158fe7914f8dfce46a8f47c/1441265400554/p10_12.pdf", for: [cultivation.sow_indoors, cultivation.plant_out, cultivation.frost]}
+  - {name: "Impecta Fröhandel: seed catalogue 2016 (sowing and harvest months for Sweden as a whole)", url: "https://www.impecta.se/info/filer/Impecta2016_150px.pdf", for: [cultivation.harvest]}
+  - {name: "Riksförbundet Svensk Trädgård: Växelbruk och växtföljd", url: "https://svensktradgard.se/tradgardsrad/hallbar-odling/odla-egen-mat/vaxelbruk-och-vaxtfoljd/", for: [cultivation.rotation]}

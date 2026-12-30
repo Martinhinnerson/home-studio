@@ -1,0 +1,31 @@
+# Birch-leaved spirea. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: spiraea-betulifolia
+names: {scientific: Spiraea betulifolia, sv: Björkspirea, en: Birch-leaved spirea}
+type: shrub
+uses: [hedge, edging, ground-cover, pollinators]
+size: {height: [0.8, 1.2], spread: [1, 2], note: "'Tor' E, which this record describes. It does not sucker."}
+evergreen: false
+hardiness: {zone: 7, note: "'Tor' zone 1-7: one of the hardiest spireas."}
+sun: [sun, part-shade]
+soil: {types: [any, well-drained], note: "Stands salt, wind and snow load."}
+moisture: [medium, dry]
+bloom: {periods: [jun-1, jun-2], colours: [white]}
+foliage: {autumn: {periods: [sep-3, oct-2], colours: [red, orange]}, note: "The autumn colour is its best season."}
+pruning:
+  group: renewal
+  prefer: [[jun-3, jul-2]]
+  avoid: [[apr-2, may-2]]
+  avoid_reason: "Bud burst."
+  amount: "A few of the oldest stems at the base each year. It can be rejuvenated by cutting it down to 10-15 cm in late winter, at the price of that year's flowers."
+cultivars:
+  - {name: Tor, note: "E-planta, white, red in autumn."}
+  - {name: Tor Gold, note: "Yellow leaves."}
+drawn: {as: bush, species: boxwood}
+guessed: [foliage.autumn.periods, pruning.prefer, cultivars, bloom.periods]
+sources:
+  - {name: "Essunga Plantskola: Spiraea betulifolia tor e", url: "https://essungaplantskola.se/katalog/trad-buskar/spiraea-betulifolia-tor-e/", for: [size, hardiness, sun, moisture, bloom, foliage.autumn]}
+  - {name: "E-planta: Spiraea betulifolia tor e", url: "https://eplanta.com/vaxter_yrkesanvandar/spiraea-betulifolia-tor-e/", for: [size, hardiness, sun, moisture, foliage.autumn]}
+  - {name: "Splendor Plant: Spiraea betulifolia tor e spibetto", url: "https://www.splendorplant.se/sortiment/spiraea-betulifolia-tor-e-spibetto-e4050c035", for: [size, hardiness, sun, soil, moisture, bloom, foliage.autumn]}
+  - {name: "Blomsterlandet: Bjorkspirea tor", url: "https://www.blomsterlandet.se/vaxter/utomhus/prydnadsbuskar/spirea/bjorkspirea-tor-4465", for: [size, hardiness, sun, soil, moisture, bloom, foliage.autumn]}
+  - {name: "Riksförbundet Svensk Trädgård: faktablad 33, Beskärning av buskar", url: "https://svensktradgard.se/media/qzqp3gbv/faktablad_33_beskarning_buskar.pdf", for: [pruning]}

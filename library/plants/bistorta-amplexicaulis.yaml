@@ -1,0 +1,25 @@
+# Red bistort. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: bistorta-amplexicaulis
+names: {scientific: Bistorta amplexicaulis, sv: Blodormrot, en: Red bistort, also: [Persicaria amplexicaulis]}
+type: perennial
+uses: [ground-cover, pollinators, woodland]
+size: {height: [0.9, 1], spread: [0.7, 0.9]}
+evergreen: false
+hardiness: {class: C, note: "C*: sometimes overwinters, in well-drained soil. Doubtful in zone 3: a sheltered place and a winter cover."}
+sun: [sun, part-shade]
+soil: {types: [humus-rich, loam, well-drained], note: "Moist by preference; not dry."}
+moisture: [moist, medium]
+bloom: {periods: [jul-2, oct-1], colours: [red, pink], note: "Thin red spikes without a pause until the frost."}
+pruning: {group: cut-back, prefer: [[apr-1, apr-3]], amount: "The withered stems, once the worst cold is over."}
+care:
+  - {task: winter-protect, when: [nov-1, nov-3], note: "Leaves over the roots."}
+cultivation: {spacing: 0.4}
+cultivars:
+  - {name: Blackfield, note: "Dark red."}
+  - {name: Speciosa, note: "Red."}
+drawn: {as: bed, species: shrub}
+guessed: [pruning, bloom.colours]
+sources:
+  - {name: "Perennagruppen: Bistorta amplexicaulis 'Blackfield' 2L Blodormrot", url: "https://perenner.se/vaxt/bistorta-amplexicaulis-blackfield-2l-blodormrot/", for: [size.height, hardiness, bloom, sun, soil, cultivation.spacing, moisture]}
+  - {name: "Blomsterlandet: Blodormrot 'Speciosa'", url: "https://www.blomsterlandet.se/vaxter/utomhus/perenner/hoga-perenner/blodormrot-speciosa-12931", for: [size.height, size.spread, hardiness, bloom, sun, soil, care]}

@@ -1,0 +1,38 @@
+# Sour cherry. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: prunus-cerasus
+names: {scientific: Prunus cerasus, sv: Surkörsbär, en: Sour cherry, also: [Körsbär, Klarbär, Morell, Skuggmorell]}
+type: fruit
+uses: [edible, specimen, pollinators]
+size: {height: [2, 5], spread: [2, 4], note: "Nurseries give anything from 1-2 m to 3-5 m, by rootstock."}
+evergreen: false
+hardiness: {zone: 5, note: "'Skuggmorell' and 'Stort Klarbär' zone 1-5: much hardier than sweet cherry."}
+sun: [sun]
+soil: {types: [loam, well-drained], ph: neutral, note: "Rich, with some lime; not compacted or wet."}
+moisture: [medium, dry]
+bloom: {periods: [may-1, may-3], colours: [white], note: "Self-fertile."}
+berries: {periods: [aug-1, aug-3], colours: [red], edible: true}
+pruning:
+  group: stone-fruit
+  prefer: [[apr-1, apr-2]]
+  avoid: [[oct-1, mar-2]]
+  avoid_reason: "Wounds made in winter heal slowly and let disease in."
+  amount: "Thin out a few branches from the trunk, so that new shoots replace the bare ones."
+  how: "Just before bud burst. Dead twigs from blossom wilt go in summer, and thick branches of an old tree in July to September."
+care:
+  - {task: pest-check, when: [may-3, jun-3], note: "Twigs that wilt after flowering have blossom wilt: cut them out."}
+cultivation: {harvest: [aug-1, aug-3]}
+cultivars:
+  - {name: Skuggmorell, note: "Dark red, late; also for a wall in part shade."}
+  - {name: Stort Klarbär, note: "Clear red."}
+drawn: {as: tree, species: tree}
+guessed: [size.spread, berries.periods, pruning.prefer, pruning.avoid, care, cultivars]
+sources:
+  - {name: "Essunga Plantskola: Prunus cerasus skuggmorell", url: "https://essungaplantskola.se/katalog/frukt-bar/korsbar/prunus-cerasus-skuggmorell/", for: [size, hardiness, sun, soil, moisture, bloom, berries, cultivation]}
+  - {name: "Essunga Plantskola: Prunus cerasus stort klarbar", url: "https://essungaplantskola.se/katalog/frukt-bar/korsbar/prunus-cerasus-stort-klarbar/", for: [size, hardiness, sun, soil, moisture, bloom, berries, cultivation]}
+  - {name: "E-planta: Prunus cerasus skuggmorell e morello", url: "https://eplanta.com/vaxter_yrkesanvandar/prunus-cerasus-skuggmorell-e-morello/", for: [hardiness, berries, cultivation]}
+  - {name: "Splendor Plant: Prunus cerasus skuggmorell ( morello ) skug", url: "https://www.splendorplant.se/sortiment/prunus-cerasus-skuggmorell-(-morello-)-skug-paa0190c", for: [size, hardiness, sun, soil, berries]}
+  - {name: "Blomsterlandet: Surkorsbar skuggmorell", url: "https://www.blomsterlandet.se/vaxter/utomhus/frukttrad/korsbarstrad/surkorsbar-skuggmorell-52962", for: [size, hardiness, sun, soil, berries, cultivation]}
+  - {name: "Riksförbundet Svensk Trädgård: faktablad 50, Beskärning av plommon och körsbär", url: "https://svensktradgard.se/media/4grn0qm4/50-prunusbesk%C3%A4rning_-2026_utskrift-a4.pdf", for: [pruning]}
+  - {name: "Riksförbundet Svensk Trädgård: faktablad 35, Beskärning av fruktträd", url: "https://svensktradgard.se/media/nnzpothk/faktablad_35_beskarning_trad.pdf", for: [pruning.how]}
+  - {name: "Artportalen through GBIF: 77 reports in flower at 58.5-60.5°N, as counted in library/plants-observed", url: "https://doi.org/10.15468/kllkyl", for: [bloom.periods]}

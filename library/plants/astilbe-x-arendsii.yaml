@@ -1,0 +1,29 @@
+# Astilbe. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: astilbe-x-arendsii
+names: {scientific: Astilbe × arendsii, sv: Trädgårdsastilbe, en: Astilbe, also: [Astilbe, False goat's beard]}
+type: perennial
+uses: [cut-flower, woodland]
+size: {height: [0.4, 0.7], spread: [0.4, 0.6]}
+evergreen: false
+hardiness: {class: A}
+sun: [part-shade, sun]
+soil: {types: [humus-rich, loam], note: "Rich and always holding moisture."}
+moisture: [moist]
+bloom: {periods: [jul-1, aug-2], colours: [red, pink, white], note: "Feathery plumes."}
+foliage: {periods: [may-1, jun-3], colours: [green, bronze], note: "Glossy, ferny leaves; red-leaved cultivars are bronze when young."}
+pruning: {group: cut-back, prefer: [[mar-3, apr-3]], amount: "The withered stems and leaves down to the ground."}
+care:
+  - {task: water, when: [jun-1, aug-3], note: "The leaves scorch when it dries out."}
+  - {task: divide, when: [apr-2, may-1], every_years: 5, note: "Spring or autumn, when the clump is too large."}
+cultivation: {spacing: 0.4}
+cultivars:
+  - {name: Fanal, note: "Dark red."}
+  - {name: Brautschleier, note: "White."}
+drawn: {as: bed, species: shrub}
+guessed: [size.spread, foliage, bloom.colours]
+sources:
+  - {name: "Perennagruppen: Astilbe Arendsii-Gr. 'Fanal' Astilbe", url: "https://perenner.se/vaxt/astilbe-arendsii-gr-fanal-astilbe/", for: [size.height, hardiness, bloom, sun, soil, cultivation.spacing, moisture]}
+  - {name: "Blomsterlandet: Astilbe 'Brautschleier'", url: "https://www.blomsterlandet.se/vaxter/utomhus/perenner/halvhoga-perenner/astilbe-brautschleier-12915", for: [size.height, hardiness, bloom, sun, soil, care, pruning]}
+  - {name: "Essunga Plantskola: Astilbe arendsii 'Fanal'", url: "https://essungaplantskola.se/katalog/perenner/alla-perenner/astilbe-arendsii-fanal/", for: [size.height, hardiness, bloom]}
+  - {name: "Perennagruppen: Klippa perenner på våren eller hösten", url: "https://perenner.se/klippa-perenner-pa-varen-eller-hosten/", for: [pruning]}

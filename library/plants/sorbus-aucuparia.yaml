@@ -1,0 +1,29 @@
+# Rowan. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: sorbus-aucuparia
+names: {scientific: Sorbus aucuparia, sv: Rönn, en: Rowan, also: [Mountain ash]}
+type: tree
+uses: [specimen, pollinators, woodland, edible]
+size: {height: [10, 15], spread: [4, 6]}
+evergreen: false
+hardiness: {zone: 6, note: "'fk Västeråker' E: zone 1-6."}
+sun: [sun, part-shade]
+soil: {types: [any, well-drained]}
+moisture: [medium, dry]
+bloom: {periods: [may-2, jun-1], colours: [cream, white], scented: true}
+foliage: {autumn: {periods: [sep-2, oct-2], colours: [orange, red]}}
+berries: {periods: [aug-2, oct-3], colours: [orange, red], edible: true, note: "Sour and bitter raw; made into jelly. Birds take them, thrushes and waxwings first."}
+pruning:
+  group: none
+  amount: "Hardly any: dead and crossing branches."
+  how: "Any cut is best made in July to September."
+cultivars:
+  - {name: Fastigiata, note: "Narrow column."}
+  - {name: var. edulis, note: "Larger, milder berries."}
+drawn: {as: tree, species: tree}
+guessed: [bloom.scented, foliage.autumn.periods, berries.periods, berries.edible, pruning, cultivars]
+sources:
+  - {name: "Essunga Plantskola: Sorbus aucuparia fk vasteraker e", url: "https://essungaplantskola.se/katalog/trad-buskar/sorbus-medelstora-trad-essunga-plantskola/sorbus-aucuparia-fk-vasteraker-e/", for: [size, hardiness, sun, soil, moisture, bloom, foliage.autumn, berries]}
+  - {name: "E-planta: Sorbus aucuparia fk vasteraker e", url: "https://eplanta.com/vaxter_yrkesanvandar/sorbus-aucuparia-fk-vasteraker-e/", for: [size, hardiness, sun, soil, foliage.autumn, berries]}
+  - {name: "Splendor Plant: Sorbus aucuparia fk vasteraker e soraucva", url: "https://www.splendorplant.se/sortiment/sorbus-aucuparia-fk-vasteraker-e-soraucva-e5533rcb", for: [size, hardiness, sun, soil, bloom, foliage.autumn]}
+  - {name: "Artportalen through GBIF: 273 reports in flower at 58.5-60.5°N, as counted in library/plants-observed", url: "https://doi.org/10.15468/kllkyl", for: [bloom.periods]}

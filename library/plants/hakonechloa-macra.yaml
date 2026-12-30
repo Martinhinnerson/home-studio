@@ -1,0 +1,27 @@
+# Hakone grass. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: hakonechloa-macra
+names: {scientific: Hakonechloa macra, sv: Hakonegräs, en: Hakone grass, also: [Japanese forest grass]}
+type: grass
+uses: [edging, ground-cover, woodland, container]
+size: {height: [0.2, 0.4], spread: [0.4, 0.6]}
+evergreen: false
+hardiness: {class: B, note: "B*: usually overwinters, in well-drained soil; one source advises a winter cover."}
+sun: [part-shade, sun]
+soil: {types: [humus-rich, well-drained]}
+moisture: [medium, moist]
+bloom: {periods: [aug-1, sep-2], colours: [green], note: "Fine and hardly noticed."}
+foliage: {periods: [may-3, sep-3], colours: [green, yellow], autumn: {periods: [oct-1, oct-3], colours: [orange, bronze]}, note: "Leans over like water; 'Aureola' is striped in yellow."}
+pruning: {group: cut-back, prefer: [[mar-3, apr-3]], amount: "The withered stems and leaves down to the ground."}
+care:
+  - {task: winter-protect, when: [nov-1, nov-3], note: "Leaves or spruce twigs."}
+cultivation: {spacing: 0.3}
+cultivars:
+  - {name: Aureola, note: "Yellow-striped."}
+drawn: {as: bed, species: grass}
+guessed: [size.spread, bloom.colours, foliage.periods, foliage.autumn, cultivars]
+sources:
+  - {name: "Perennagruppen: Hakonechloa macra Hakonegräs", url: "https://perenner.se/vaxt/hakonechloa-macra-hakonegras/", for: [size.height, hardiness, bloom.periods, foliage.note, sun, soil, cultivation.spacing, moisture]}
+  - {name: "Blomsterlandet: Hakonegräs", url: "https://www.blomsterlandet.se/vaxter/utomhus/perenner/halvhoga-perenner/hakonegras-19053", for: [size.height, hardiness, bloom.periods, sun, soil, care, pruning]}
+  - {name: "Essunga Plantskola: Hakonechloa macra", url: "https://essungaplantskola.se/katalog/perenner/gras/hakonechloa-macra/", for: [size.height, hardiness]}
+  - {name: "Perennagruppen: Klippa perenner på våren eller hösten", url: "https://perenner.se/klippa-perenner-pa-varen-eller-hosten/", for: [pruning]}

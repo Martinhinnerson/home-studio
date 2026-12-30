@@ -1,0 +1,31 @@
+# Purple coneflower. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: echinacea-purpurea
+names: {scientific: Echinacea purpurea, sv: Röd solhatt, en: Purple coneflower}
+type: perennial
+uses: [pollinators, cut-flower]
+size: {height: [0.8, 1], spread: [0.4, 0.5]}
+evergreen: false
+hardiness: {class: B, note: "B*: usually overwinters, in well-drained soil. Many of the new coloured hybrids live for a few years only; 'Magnus' is one of the hardiest."}
+sun: [sun]
+soil: {types: [humus-rich, well-drained], note: "Winter wet kills it."}
+moisture: [medium]
+bloom: {periods: [aug-1, sep-3], colours: [pink, purple, white, green], note: "The nurseries print July to September; the reports are few and late (24, from 20 August)."}
+winter: {periods: [oct-1, feb-3], what: "Dark cones on stiff stems; small birds take the seeds."}
+pruning: {group: cut-back, prefer: [[mar-3, apr-3]], amount: "The withered stems and leaves down to the ground."}
+care:
+  - {task: winter-protect, when: [nov-1, nov-3], note: "A light cover in cold places."}
+cultivation: {spacing: 0.3}
+cultivars:
+  - {name: Magnus, note: "Perennial of the year in Sweden 1998."}
+  - {name: Alba, note: "White."}
+  - {name: Green Jewel, note: "Green."}
+drawn: {as: bed, species: shrub}
+guessed: [size.spread, winter.periods, bloom.colours, cultivars, moisture]
+sources:
+  - {name: "Perennagruppen: Echinacea purpurea 'Magnus' Solhatt", url: "https://perenner.se/vaxt/echinacea-purpurea-magnus-solhatt/", for: [size.height, hardiness, bloom.colours, sun, soil, cultivation.spacing]}
+  - {name: "Blomsterlandet: Röd solhatt 'Magnus'", url: "https://www.blomsterlandet.se/vaxter/utomhus/perenner/hoga-perenner/rod-solhatt-magnus-152565", for: [size.height, hardiness, bloom.colours, winter.what, care, pruning]}
+  - {name: "Essunga Plantskola: Echinacea purpurea 'Magnus'", url: "https://essungaplantskola.se/katalog/perenner/alla-perenner/echinacea-purpurea-magnus/", for: [size.height, hardiness, bloom.colours]}
+  - {name: "Perennagruppen: Vackra vinterrabatter", url: "https://perenner.se/vackra-vinterrabatter/", for: [winter.what]}
+  - {name: "Perennagruppen: Klippa perenner på våren eller hösten", url: "https://perenner.se/klippa-perenner-pa-varen-eller-hosten/", for: [pruning]}
+  - {name: "Artportalen through GBIF: 24 reports in flower at 58.5-60.5°N, as counted in library/plants-observed", url: "https://doi.org/10.15468/kllkyl", for: [bloom.periods]}

@@ -1,0 +1,39 @@
+# Gooseberry. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: ribes-uva-crispa
+names: {scientific: Ribes uva-crispa, sv: Krusbär, en: Gooseberry}
+type: berry
+uses: [edible]
+size: {height: [1, 1.2], spread: [0.8, 1.2], note: "Thorny; also sold on a stem."}
+evergreen: false
+hardiness: {zone: 4, note: "'Invicta' E zone 1-4, 'Hinnonmäki Röd' 1-6."}
+sun: [sun]
+soil: {types: [loam, humus-rich, well-drained], ph: neutral, note: "An airy place, against mildew."}
+moisture: [medium]
+bloom: {periods: [apr-3, may-2], colours: [green, white], note: "Early food for bumblebees; frost can take it."}
+berries: {periods: [jul-2, aug-3], colours: [red, green, yellow], edible: true}
+pruning:
+  group: renewal
+  prefer: [[mar-1, apr-1], [oct-3, nov-3]]
+  amount: "Old branches and those that lie down, so that the bush is airy; not every year."
+  how: "Right down at the base, no stubs. In the north in spring."
+care:
+  - {task: pest-check, when: [may-1, jun-3], note: "Sawfly larvae strip the leaves; white felt on shoots and berries is mildew."}
+cultivation:
+  plant_out: [[apr-1, apr-3], [sep-3, nov-1]]
+  harvest: [jul-3, aug-3]
+  spacing: 1.75
+  note: "Plant in autumn or early in spring; a potted bush at any time."
+cultivars:
+  - {name: Hinnonmäki Röd, note: "Red, healthy, zone 1-6."}
+  - {name: Hinnonmäki Gul, note: "Yellow."}
+  - {name: Invicta, note: "Green, large, resists mildew."}
+drawn: {as: bush, species: shrub}
+guessed: [care]
+sources:
+  - {name: "Essunga Plantskola: Ribes grossularia hinnonmaki rod", url: "https://essungaplantskola.se/katalog/frukt-bar/vinbar/ribes-grossularia-hinnonmaki-rod/", for: [size, hardiness, sun, bloom, berries]}
+  - {name: "E-planta: Ribes grossularia gruppen invicta e", url: "https://eplanta.com/vaxter_yrkesanvandar/ribes-grossularia-gruppen-invicta-e/", for: [size, hardiness, sun, soil, berries, pruning]}
+  - {name: "Splendor Plant: Ribes (grossularia) hinnonmaki gul ribgrohg", url: "https://www.splendorplant.se/sortiment/ribes-(grossularia)-hinnonmaki-gul-ribgrohg-a1339c050", for: [size, hardiness, soil, berries]}
+  - {name: "Blomsterlandet: Krusbar hinnonmaki rod", url: "https://www.blomsterlandet.se/vaxter/utomhus/barbuskar/krusbar/krusbar-hinnonmaki-rod-22862", for: [size, hardiness, sun, soil, moisture, bloom, berries]}
+  - {name: "Riksförbundet Svensk Trädgård: faktablad 15, Bär", url: "https://svensktradgard.se/media/jftj3ozw/faktablad_15_bar.pdf", for: [pruning, cultivation, soil]}
+  - {name: "Artportalen through GBIF: 255 reports in flower at 58.5-60.5°N, as counted in library/plants-observed", url: "https://doi.org/10.15468/kllkyl", for: [bloom.periods]}

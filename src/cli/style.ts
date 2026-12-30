@@ -16,6 +16,8 @@ const HELP = `usage:
   home-studio style list [--json]
   home-studio style show <style> [--json]
   home-studio style apply <house.yaml> <style> [--rooms KEY,KEY] [--keep ID,ID] [--write --expect REV | --alt "Name"] [--json]
+  home-studio style furnish <house.yaml> <style> --room KEY [--kind K] [--replace] [--keep ID,ID] [--look] [--layout N]
+                            [--write --expect REV | --alt "Name"] [--json]
 A home style (library/styles, docs/home-styles.md) is a set of colours and materials by room kind, kitchen, textiles,
 one metal, one or two woods, window coverings, lamps and furniture models.
 'apply' recolours what the house has: walls, floors and ceilings by room kind (from the room's name, key or area), the
@@ -24,7 +26,13 @@ and nothing is removed; a room's walls are one colour, never an accent wall. Thi
 Home Assistant, screens, appliances, devices and lamps keep their look, as does every id in --keep; the reply names
 them. It is a dry run unless --write --expect REV (the revision from inspect): one edit batch, one undo step. --alt
 "Name" saves the result as a look alternative (alt create --look) and leaves the house as it is. --rooms limits it to
-those rooms (the house-wide trim is then left alone). Applying a style twice changes nothing the second time.`;
+those rooms (the house-wide trim is then left alone). Applying a style twice changes nothing the second time.
+'furnish' works out up to 5 different layouts for one room (living, dining, bedroom, child, office or hall; --kind when
+its name does not tell) with the style's furniture, rug, lamps, curtains, plants and small things, and lists what found no
+room. The furniture there is stays, and what is missing is added round it; --replace takes the loose furniture away for a
+whole new layout. Built-in, plumbed, hung, connected and confirmed things, things under a rule and every id in --keep
+always stay, and the layout turns to them. --look puts the style's colours on the room as well. Without --write or --alt it
+only shows the layouts; --layout N (from the list, default 1) is the one that is written or saved.`;
 
 const label = (m: StyleMaterial | undefined) => (m === undefined ? '-' : typeof m === 'string' ? m : `${m.name ?? ''} ${m.color}${m.paint ? ` (${m.paint.vendor} ${m.paint.code})` : ''}`.trim());
 
@@ -56,12 +64,14 @@ export async function runStyle(argv: string[]): Promise<number> {
   const [sub, ...rest] = argv;
   if (!sub || sub === '--help' || sub === '-h') { console.log(HELP); return sub ? 0 : 1; }
   const flags: Record<string, string> = {}, pos: string[] = [];
-  let json = false, write = false;
+  let json = false, write = false, replace = false, look = false;
   for (let i = 0; i < rest.length; i++) {
     const a = rest[i]!;
     if (a === '--json') json = true;
     else if (a === '--write') write = true;
-    else if (['--rooms', '--keep', '--expect', '--alt'].includes(a)) { const v = rest[++i]; if (v === undefined) { console.error(`${a} needs a value`); return 2; } flags[a.slice(2)] = v; }
+    else if (sub === 'furnish' && a === '--replace') replace = true;
+    else if (sub === 'furnish' && a === '--look') look = true;
+    else if (['--keep', '--expect', '--alt', ...(sub === 'furnish' ? ['--room', '--kind', '--layout'] : ['--rooms'])].includes(a)) { const v = rest[++i]; if (v === undefined) { console.error(`${a} needs a value`); return 2; } flags[a.slice(2)] = v; }
     else if (a.startsWith('--')) { console.error(`unknown flag ${a}\n${HELP}`); return 2; }
     else pos.push(a);
   }
@@ -79,7 +89,7 @@ export async function runStyle(argv: string[]): Promise<number> {
       console.log(json ? JSON.stringify(s, null, 2) : showText(s));
       return 0;
     }
-    if (sub !== 'apply') { console.error(`unknown style command '${sub}'\n${HELP}`); return 2; }
+    if (sub !== 'apply' && sub !== 'furnish') { console.error(`unknown style command '${sub}'\n${HELP}`); return 2; }
     if (pos.length !== 2) { console.error(HELP); return 2; }
     const [file, id] = pos as [string, string];
     if (write && !flags.expect) throw new Error('--write needs --expect REV from inspect');
@@ -91,6 +101,10 @@ export async function runStyle(argv: string[]): Promise<number> {
     const doc = HouseDocument.parse(bytes.toString('utf8'));
     const roles = new Map(libraryModels().map((m) => [m.id, Object.keys(m.roles ?? {})]));
     const raw = doc.raw();
+    if (sub === 'furnish') {
+      const { furnish } = await import('./furnish.ts');
+      return await furnish({ file, source: bytes.toString('utf8'), revision, style, roles, room: flags.room, kind: flags.kind, keep: list(flags.keep), layout: flags.layout, alt: flags.alt, expect: flags.expect, replace, look, write, json });
+    }
     // normalize itself, not doc.house(): that gives a copy, and a copy's openings no longer say where in the file they are
     const plan = planStyle(raw, normalize(raw), style, { rooms: list(flags.rooms), keep: list(flags.keep), modelRoles: roles });
     if (flags.alt !== undefined) {

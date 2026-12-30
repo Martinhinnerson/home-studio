@@ -1,0 +1,12 @@
+# 1034 (woody half) — 74 records committed, 4 held back
+- Goal: plant records for trees, shrubs, hedges, climbers, shrub and climbing roses and fruit bushes common in Swedish gardens (zone 3 first, some for 4-5 and colder). No code, no existing record changed.
+- Owner: claude-woody. Files: 74 new `library/plants/*.yaml` and this note. Perennials, bulbs, grasses and annuals belong to claude-perennials.
+- Facts from nursery and retailer pages that were opened, and fact sheets of Svensk Trädgård, FOR, Husqvarna and Blomsterlandet; each record cites its pages.
+- `guessed` marks: thirds of a month for bloom without observations, autumn colour, berries and winter periods, most care, cultivars named from general knowledge.
+- Zone: the cautious figure where nurseries differ, the range in the note.
+- `library/plants/index.json` is not committed: regenerate with `bun run library:plants` when landing.
+- Held back, uncommitted in the worktree's `library/plants/`, because existing tests assume otherwise (tests were out of scope):
+  - `acer-platanoides`: test/garden-tasks.test.ts and test/garden-fit.test.ts use it as the plant the library does not know (fixtures garden/house.yaml, garden/fit.yaml). Give those fixtures another unknown id.
+  - `aronia-melanocarpa`, `carpinus-betulus`, `physocarpus-opulifolius`: their rows in plants-observed have fruiting only, and test/garden-observed.test.ts ("every library plant has an observed window") wants a flowering window for every row.
+- Checks: with a fresh index, 150 pass, 0 fail in the garden plants, observed, calendar, tasks and kitchen tests; typecheck passes. With the committed (stale) index only the two index tests fail. `garden check-plants`: no new record differs. Not run: whole suite, checkpoint, browser.
+- Next action: lead adapts those tests, adds the four files, lands `1034-claude-woody`, runs `bun run library:plants` and the full suite.

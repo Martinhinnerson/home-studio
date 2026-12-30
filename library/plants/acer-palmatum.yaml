@@ -1,0 +1,38 @@
+# Japanese maple. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: acer-palmatum
+names: {scientific: Acer palmatum, sv: Japansk lönn, en: Japanese maple, also: [Japansk blodlönn, Solfjäderslönn]}
+type: tree
+uses: [specimen, container, woodland]
+size: {height: [2, 6], spread: [2, 6], note: "Slow. 2-5 m in most gardens; the cut-leaved 'Dissectum' forms stay a low dome."}
+evergreen: false
+hardiness: {zone: 3, note: "Zone 1-3 (4) at best: give it shelter from wind and from the midday sun."}
+sun: [part-shade, sun]
+soil: {types: [humus-rich, well-drained], ph: acid, note: "Not chalky."}
+moisture: [moist, medium]
+foliage:
+  periods: [may-1, sep-2]
+  colours: [red, purple, green]
+  autumn: {periods: [oct-1, oct-3], colours: [red, orange]}
+  note: "Grown for its leaves: wine red all summer in 'Atropurpureum', green and then flaming red in 'Osakazuki'."
+pruning:
+  group: bleeder
+  prefer: [[jul-1, sep-2]]
+  avoid: [[feb-1, jun-2]]
+  avoid_reason: "Maples bleed when they are cut in late winter and spring."
+  amount: "None as a rule: only dead and crossing twigs."
+care:
+  - {task: water, when: [jun-1, aug-3], note: "Suffers quickly in drought; the leaf edges scorch."}
+  - {task: mulch, when: [may-1, may-3]}
+cultivars:
+  - {name: Atropurpureum, note: "Wine red leaves, 2-5 m."}
+  - {name: Osakazuki, note: "Green leaves, the most brilliant red in autumn."}
+  - {name: Dissectum, note: "Finely cut leaves, low and wide."}
+drawn: {as: tree, species: tree}
+guessed: [foliage.periods, foliage.autumn.periods, care]
+sources:
+  - {name: "Essunga Plantskola: Acer palmatum atropurpureum", url: "https://essungaplantskola.se/katalog/trad-buskar/acer-palmatum-atropurpureum/", for: [size, hardiness, sun, soil, moisture, foliage.autumn]}
+  - {name: "Essunga Plantskola: Acer palmatum osakazuki", url: "https://essungaplantskola.se/katalog/trad-buskar/acer-palmatum-osakazuki/", for: [size, hardiness, sun, soil, moisture, foliage.autumn]}
+  - {name: "Splendor Plant: Acer palmatum atropurpureum", url: "https://www.splendorplant.se/sortiment/acer-palmatum-atropurpureum-acepalat4211c120", for: [size, hardiness, sun, soil, moisture, foliage.autumn]}
+  - {name: "Blomsterlandet: Japansk lonn atropurpureum", url: "https://www.blomsterlandet.se/vaxter/utomhus/prydnadsbuskar/ovriga-prydnadsbuskar/japansk-lonn-atropurpureum-48551", for: [size, hardiness, sun, soil, foliage.autumn]}
+  - {name: "Riksförbundet Svensk Trädgård: faktablad 33, Beskärning av buskar", url: "https://svensktradgard.se/media/qzqp3gbv/faktablad_33_beskarning_buskar.pdf", for: [pruning.group]}

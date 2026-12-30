@@ -1,0 +1,35 @@
+# Highbush blueberry. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: vaccinium-corymbosum
+names: {scientific: Vaccinium corymbosum, sv: Amerikanskt blåbär, en: Highbush blueberry, also: [Trädgårdsblåbär, Blåbär]}
+type: berry
+uses: [edible, hedge, container, pollinators]
+size: {height: [0.8, 2], spread: [0.8, 1.2]}
+evergreen: false
+hardiness: {zone: 3, note: "'Bluecrop' and 'Pelle' E zone 1-3, 'Alfred' E 1-4 (5). The low hybrids 'Emil' and 'Putte' are other plants, and hardier."}
+sun: [sun, part-shade]
+soil: {types: [humus-rich, well-drained], ph: acid, note: "pH 4-5: a bed of peat or rhododendron soil."}
+moisture: [moist, medium]
+bloom: {periods: [may-2, jun-1], colours: [white]}
+foliage: {autumn: {periods: [sep-3, oct-3], colours: [red, orange]}, note: "Autumn colour good enough for an ornamental hedge."}
+berries: {periods: [jul-3, sep-2], colours: [blue], edible: true, note: "Two cultivars that flower together give more and larger berries."}
+pruning:
+  group: renewal
+  prefer: [[mar-1, apr-1]]
+  amount: "Damaged, crossing and inward branches; from some years on an old stem at the base."
+care:
+  - {task: water, when: [may-3, aug-3], note: "Evenly moist, with rain water where the tap water is hard."}
+  - {task: mulch, when: [may-1, may-3], note: "Pine bark or needles."}
+  - {task: fertilise, when: [apr-3, may-3], note: "Rhododendron fertiliser, no lime."}
+cultivation: {harvest: [jul-3, sep-2]}
+cultivars:
+  - {name: Pelle, note: "E-planta, very large berries, August to September."}
+  - {name: Alfred, note: "E-planta, hardier, 0.8-1.5 m."}
+  - {name: Bluecrop, note: "July to August."}
+drawn: {as: bush, species: shrub}
+guessed: [bloom.periods, foliage.autumn.periods, size.spread, care]
+sources:
+  - {name: "E-planta: Vaccinium corymbosum pelle e bva", url: "https://eplanta.com/vaxter_yrkesanvandar/vaccinium-corymbosum-pelle-e-bva-1046/", for: [size, hardiness, sun, soil, berries, cultivation]}
+  - {name: "E-planta: Vaccinium corymbosum alfred e cosmopolitan", url: "https://eplanta.com/vaxter_yrkesanvandar/vaccinium-corymbosum-alfred-e-cosmopolitan/", for: [size, hardiness, soil, moisture, foliage.autumn, berries, cultivation]}
+  - {name: "Splendor Plant: Vaccinium corymbosum pelle® e vaccorpe", url: "https://www.splendorplant.se/sortiment/vaccinium-corymbosum-pelle®-e-vaccorpe-ce1050c035", for: [size, hardiness, sun, soil, foliage.autumn, berries, cultivation]}
+  - {name: "Blomsterlandet: Amerikanskt blabar bluecrop", url: "https://www.blomsterlandet.se/vaxter/utomhus/barbuskar/blabar/amerikanskt-blabar-bluecrop-52117", for: [size, hardiness, sun, soil, moisture, bloom, foliage.autumn, berries, cultivation]}

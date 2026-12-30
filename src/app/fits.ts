@@ -65,15 +65,18 @@ export interface Card { root: HTMLElement; body: HTMLElement; out: HTMLElement; 
 let current: Card | null = null;
 export const isOpen = (c: Card): boolean => current === c;
 
-/** A small floating panel for one question about the selected thing. It goes when the selection or the house changes. */
+/** A small floating panel for one question about the selected thing. It goes when the selection or the house changes
+ *  ('furnish' has the room in the card itself, so only the house). */
 export function card(ed: Editor, kind: string, title: string, closing?: () => void): Card {
   current?.close();
-  const anchor = ed.selection ? refOf(ed.selection) : '', revision = ed.revision;
+  const anchor = ed.selection ? refOf(ed.selection) : '', revision = ed.revision, text = kind === 'furnish' ? ed.doc?.toString() : '';
   const x = h('button', { type: 'button', class: 'fits-close', 'aria-label': t('Close') }, '×');
   const body = h('div', { class: 'fits-fields' }), out = h('div', { class: 'fits-out', 'aria-live': 'polite' });
   const root = h('div', { id: 'fits', role: 'dialog', 'aria-label': title, 'data-kind': kind, tabindex: '-1' },
-    h('header', {}, h('h3', {}, title), x), h('div', { class: 'fits-scroll' }, body, out, kind === 'layouts' ? limits() : disclaimer()));
-  const watch = () => { if (ed.revision !== revision || ed.alternative !== null || !ed.selection || refOf(ed.selection) !== anchor) c.close(); };
+    h('header', {}, h('h3', {}, title), x), h('div', { class: 'fits-scroll' }, body, out, kind === 'layouts' || kind === 'furnish' ? limits() : disclaimer()));
+  // 'furnish' draws its layouts as a trial, which counts as another build: there the house itself has to be another
+  const other = (what?: string) => (kind === 'furnish' ? what === 'doc' && ed.doc?.toString() !== text : ed.revision !== revision || !ed.selection || refOf(ed.selection) !== anchor);
+  const watch = (what?: string) => { if (other(what) || ed.alternative !== null) c.close(); };
   const c: Card = {
     root, body, out,
     close: () => {

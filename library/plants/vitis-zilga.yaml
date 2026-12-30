@@ -1,0 +1,32 @@
+# Outdoor grape 'Zilga'. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: vitis-zilga
+names: {scientific: Vitis (Labrusca-gruppen) 'Zilga', sv: Vindruva 'Zilga', en: Grape 'Zilga', also: [Vinranka, Labruskavin, Zilga, Vin]}
+type: climber
+uses: [edible, screen]
+size: {height: [2, 4], spread: [2, 4]}
+evergreen: false
+hardiness: {zone: 5, note: "Zone 1-5: one of the hardiest grapes, for a warm and sheltered place."}
+sun: [sun]
+soil: {types: [humus-rich, well-drained], ph: acid, note: "Not chalky."}
+moisture: [medium]
+berries: {periods: [aug-3, sep-3], colours: [blue], edible: true, note: "Small, sweet, with pips."}
+pruning:
+  group: renewal
+  prefer: [[nov-1, jan-3]]
+  avoid: [[mar-1, jun-1]]
+  avoid_reason: "A vine bleeds from cuts made once the sap has started to rise."
+  amount: "This year's shoots back to one or two buds above last year's cut."
+  how: "In December, on a permanent framework of stems."
+care:
+  - {task: thin, when: [jul-1, jul-3], note: "Take away about half of the young bunches, so that the rest ripen in time."}
+  - {task: tie-in, when: [may-2, jul-3]}
+  - {task: plant, when: [may-1, jun-1], note: "Spring planting gives it time to root before winter."}
+cultivation: {harvest: [aug-3, sep-3]}
+drawn: {as: bed, note: "No climber is drawn yet: record it as a row in a bed, or on the bush or wall it climbs."}
+guessed: [size.spread, moisture, pruning.prefer, pruning.avoid, care]
+sources:
+  - {name: "Essunga Plantskola: Vitis labrusca zilga", url: "https://essungaplantskola.se/katalog/frukt-bar/ovriga-frukttrad-barbuskar/ovriga-barbuskar/vindruvor/vitis-labrusca-zilga/", for: [size, hardiness, sun, soil, berries, cultivation]}
+  - {name: "E-planta: Vitis labrusca gruppen zilga e", url: "https://eplanta.com/vaxter_yrkesanvandar/vitis-labrusca-gruppen-zilga-e/", for: [hardiness, soil, berries, cultivation]}
+  - {name: "Splendor Plant: Vitis (labrusca) zilga", url: "https://www.splendorplant.se/sortiment/vitis-(labrusca)-zilga-vitlabzi1020cp020", for: [size, hardiness, sun, soil, cultivation]}
+  - {name: "Blomsterlandet: Labruskavin zilga", url: "https://www.blomsterlandet.se/vaxter/utomhus/barbuskar/vindruva/labruskavin-zilga-19759", for: [size, hardiness, sun, soil, berries, pruning, care]}

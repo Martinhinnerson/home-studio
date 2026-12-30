@@ -121,6 +121,7 @@ import { SplitView, splitOpen } from './split-view.ts';
 import type { CameraPane } from './camera-moves.ts';
 import { wallsNow } from './cutaway.ts';
 import { ScanTool } from './tool-scan.ts';
+import { KitchenTool } from './tool-kitchen.ts';
 import type { ScanFile } from './scan-open.ts';
 import { UnderlayTool } from './underlay.ts';
 import { keepUnderlayImages } from './underlay-save.ts';
@@ -219,6 +220,8 @@ tools.underlay = underlay;
 const scanTool = new ScanTool(ed, { done: () => { setTool('select'); panel.render(); }, show: (id) => goToFloor(ed.raw.floors.findIndex((f: any) => String(f.id) === id)), panel: () => panel.render(),
   asHouse: (scan) => void openScanAsHouse(scan, true).catch((e) => showFileProblem(scan.name, e)) });   // a room scan against the house (#389)
 tools.scan = scanTool;
+const kitchenTool = new KitchenTool(ed, { done: () => { if (tool === kitchenTool) setTool('select'); }, options: () => { if (tool === kitchenTool) kitchenTool.options($('#tool-options')); } });
+tools.kitchen = kitchenTool;      // a kitchen planner's project put into the house (#1028)
 let tool: Tool = tools.select;
 const panel = new Panel($('#properties'), ed, {
   remove: removeSelection,
@@ -1683,6 +1686,7 @@ async function openFile(): Promise<void> {
 /** A Live Home 3D project (#504), picked or dropped: an unsaved new house, and what became of the drawing. It is read
  *  and checked before the open house is replaced. */
 async function openForeign(file: File, ask = false): Promise<void> {
+  if (/\.bmproj$/i.test(file.name) || (/\.json$/i.test(file.name) && (await file.slice(0, 4096).text()).includes('"buildingDocument"'))) return openKitchen(file);
   if (!/\.lhzd$/i.test(file.name)) return openScan(file);
   const { readForeign, foreignReport } = await import('./livehome-open.ts');
   const made = await readForeign(file);
@@ -1690,6 +1694,23 @@ async function openForeign(file: File, ask = false): Promise<void> {
   if (!loadText(made.text, { name: 'house.yaml', label: made.name, handle: null, readFile: async (p) => { throw new Error(`no file ${p}`); } }, 'plan', true)) return;
   ed.drafts.update(ed.doc!.toString(), ed.source, ed.base);   // closing the tab keeps it
   foreignReport(made);
+}
+/** A kitchen planner's project (#1028): into the open house, shown where it fits before anything changes. */
+async function openKitchen(file: File): Promise<void> {
+  if (!ed.doc || ed.error) { ed.toast(t('A kitchen goes into a house: open the house first, then open the kitchen planner file.')); return; }
+  if (ed.lookOnly()) return;
+  if (file.size > 64 * 1048576) throw new Error(t('{name} is too large for a kitchen planner project.', { name: file.name }));
+  const lib = await import('../io/kitchen-planner.ts');
+  const kitchen = lib.readPlannerProject(await file.text());
+  if (!kitchen.units.length) { ed.toast(t('{name} has no cabinets in it.', { name: file.name })); return; }
+  cancelPointer();
+  render.leave();
+  exitRoom(ed);
+  if (vp.site || vp.roof) setFloor(Math.max(0, ed.raw.floors.findIndex((f: any) => !f.building && Math.abs(Number(f.z ?? 0)) < 0.5)));      // the ground floor
+  setView('plan');
+  ed.select(null);
+  kitchenTool.start(lib, kitchen, file.name, vp.floor);
+  setTool('kitchen');
 }
 /** A room scan (#389): with a house open its review beside the house, else a new house of it. */
 async function openScan(file: File): Promise<void> {
@@ -2047,6 +2068,15 @@ async function showQuantities(part?: 'rooms' | 'shopping'): Promise<void> {
   } }, part);
 }
 $('#menu-quantities').onclick = () => void showQuantities();
+// Garden year (#1014): the chart, its styles and the plant library come with this import()
+$('#menu-garden-year').onclick = () => {
+  if (!panel.commitPending()) return;
+  if (!ed.doc) return ed.toast(t('Open a house first.'));
+  void import('./garden-year.ts').then(async (m) => { await m.plantsReady(); return m; }).then((m) => m.openGardenYear(ed, { pick: (things) => {
+    const [first, ...rest] = things.flatMap((x) => ed.selectionFrom(x.kind === 'planting' ? { src: x.src } : { uid: x.uid }) ?? []);
+    if (first) showInHouse(first, rest);
+  } }));
+};
 /** Go to where an element is (its floor, the site or the roof), select and frame it. */
 function showInHouse(s: Selection, others: Selection[] = []): void {
   if (s.path[0] === 'site') setSite(); else if (s.path[0] === 'floors') goToFloor(Number(s.path[1])); else setRoof();

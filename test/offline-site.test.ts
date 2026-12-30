@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { gzipSync, inflateSync } from 'node:zlib';
 import { cachePrefix, editorTabs, hashOf, laterCache, modelOf, OfflineSite, overLimit, route, shellCache, type FromOffline, type Listed, type SiteFiles } from '../src/app/sw-logic.ts';
 import { check } from '../src/core/validate.ts';
-import { bareIndex, bareSchema, bareThumbs, buildSite, LATER_LIMIT, MANIFEST } from '../tools/site.ts';
+import { bareIndex, bareSchema, bareThumbs, buildSite, isLaterScript, LATER_LIMIT, MANIFEST } from '../tools/site.ts';
 import { holdsSwedish, startFiles, withImports } from '../src/app/first-scripts.ts';
 import { iconPng } from '../tools/site-icons.ts';
 import { shareRuntime } from '../src/share/bundle.ts';
@@ -67,7 +67,13 @@ test('every file is listed once with its own hash: the shell at once, library an
     expect([p, await hashOf(b), b.length]).toEqual([p, hash, bytes]);
   }
   for (const p of ['index.html', 'pwa.js', 'build-worker.js', 'manifest.webmanifest', 'api/examples', 'examples/small-villa/house.yaml']) expect(shell[p]).toBeDefined();
-  for (const p of all.filter((x) => /^chunk-.*\.(js|css)$/.test(x))) expect(shell[p]).toBeDefined();
+  // every script is there offline from the first visit, but those of Furnish a room (#977) and the garden's
+  // year (#1014, no use without the plant library, which is fetched then too), kept when they are first opened
+  const opened = all.filter((x) => isLaterScript(x, () => readFileSync(join(dir, x), 'utf8')));
+  expect(opened.length).toBe(3);
+  expect(opened.reduce((n, p) => n + later[p]![1], 0)).toBeLessThan(110_000);
+  for (const p of opened) expect(firstScripts(dir)).not.toContain(p);
+  for (const p of all.filter((x) => /^chunk-.*\.(js|css)$/.test(x) && !opened.includes(x))) expect(shell[p]).toBeDefined();
   expect(later['pdfjs/pdf.min.mjs']).toBeDefined();
   // an example's README is for people, not the editor (#1023)
   expect(later['examples/hillside-house/README.md']).toBeDefined();
@@ -119,6 +125,11 @@ test('what a first visit fetches before the house is on the screen stays small (
   // and the home styles (#978): their cards and the code that puts one on come with an import() of their own
   // and the chat, the measuring session, and what a click with Paint does
   for (const word of ['render-live-why', 'home-studio-automation', 'styles-panel-css', 'chat-connect', 'measure-body', 'Painted the gable']) expect([word, holding(word, first), holding(word, scripts).length > 0]).toEqual([word, [], true]);
+  // so does the garden's year chart (#1014); the plant records it is drawn from are in no script, but a file of the
+  // library that is fetched when the chart is first opened and kept from then on (#1026)
+  expect(holding('Syringa vulgaris', scripts)).toEqual([]);
+  expect(listOf(dir).later['library/plants/index.json']).toBeDefined();
+  for (const word of ['gy-strip']) expect([word, holding(word, first), holding(word, scripts).length > 0]).toEqual([word, [], true]);
   // the build worker's script is the page's own files, so opening a house fetches next to nothing more
   const html = readFileSync(join(dir, 'build-worker.js'), 'utf8');
   const worker = [...html.matchAll(/(?:\bfrom|\bimport)\s*"\.\/([^"]+\.js)"/g)].map((m) => m[1]!);

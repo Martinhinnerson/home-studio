@@ -1,0 +1,34 @@
+# Norway maple. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: acer-platanoides
+names: {scientific: Acer platanoides, sv: Skogslönn, en: Norway maple, also: [Lönn]}
+type: tree
+uses: [specimen, pollinators]
+size: {height: [15, 20], spread: [8, 14], note: "A park tree: too large for most plots. 'Globosum' (klotlönn) is the small, round-headed form."}
+evergreen: false
+hardiness: {zone: 4, note: "Swedish seed sources are given as zone 1-4 (5), the plain species as 1-5."}
+sun: [sun, part-shade]
+soil: {types: [well-drained, loam], note: "Not waterlogged, not very dry."}
+moisture: [medium, dry]
+bloom: {periods: [apr-2, may-2], colours: [yellow, green], note: "Yellow-green clusters on bare twigs, before the leaves: good for early bees."}
+foliage: {autumn: {periods: [sep-3, oct-2], colours: [yellow, orange, red]}}
+pruning:
+  group: bleeder
+  prefer: [[jul-1, sep-2]]
+  avoid: [[feb-1, jun-2]]
+  avoid_reason: "The sap rises from late winter and runs from the cuts. A few small branches can be taken in spring if the tree grows well; larger work waits for late summer."
+  amount: "As little as possible. Keep cuts under 10 cm across and away from the trunk."
+  how: "Late summer, when the tree has most strength to close the wounds."
+cultivars:
+  - {name: Globosum, note: "Small round crown on a stem."}
+  - {name: Royal Red, note: "Dark red leaves all summer."}
+drawn: {as: tree, species: tree}
+guessed: [foliage.autumn.periods, cultivars]
+sources:
+  - {name: "Essunga Plantskola: Acer platanoides", url: "https://essungaplantskola.se/katalog/trad-buskar/acer/acer-platanoides/", for: [size, hardiness, sun, moisture, bloom, foliage.autumn]}
+  - {name: "Essunga Plantskola: Acer platanoides fk ultuna e", url: "https://essungaplantskola.se/katalog/trad-buskar/acer/acer-platanoides-fk-ultuna-e/", for: [size, hardiness, sun, moisture, bloom, foliage.autumn]}
+  - {name: "E-planta: Acer platanoides fk ultuna e", url: "https://eplanta.com/vaxter_yrkesanvandar/acer-platanoides-fk-ultuna-e/", for: [size, hardiness, sun, soil, foliage.autumn]}
+  - {name: "Stångby Plantskola: Acer platanoides fk ultuna e", url: "https://stangby.nu/sortiment/acer-platanoides-fk-ultuna-e/", for: [size, hardiness]}
+  - {name: "Riksförbundet Svensk Trädgård: faktablad 33, Beskärning av buskar", url: "https://svensktradgard.se/media/qzqp3gbv/faktablad_33_beskarning_buskar.pdf", for: [pruning.group]}
+  - {name: "Fritidsodlingens Riksorganisation: Beskära blödande träd på våren", url: "https://for.se/fragor-och-svar/beskara-blodande-trad-pa-varen/", for: [pruning]}
+  - {name: "Artportalen through GBIF: 245 reports in flower at 58.5-60.5°N, as counted in library/plants-observed", url: "https://doi.org/10.15468/kllkyl", for: [bloom.periods]}

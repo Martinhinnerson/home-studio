@@ -1,0 +1,25 @@
+# Japanese tree lilac. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: syringa-reticulata
+names: {scientific: Syringa reticulata, sv: Ligustersyren, en: Japanese tree lilac}
+type: tree
+uses: [specimen, pollinators]
+size: {height: [4, 7], spread: [2, 5], note: "A large shrub or a small tree with several stems."}
+evergreen: false
+hardiness: {zone: 5, note: "'fk Enskede' E: zone 1-5 (6)."}
+sun: [sun, part-shade]
+soil: {types: [humus-rich, well-drained, loam]}
+moisture: [medium, dry]
+bloom: {periods: [jun-3, jul-2], colours: [cream, white], scented: true, note: "Large plumes smelling of honey, weeks after the common lilac."}
+foliage: {autumn: {periods: [oct-1, oct-3], colours: [yellow, orange]}}
+winter: {periods: [nov-1, mar-3], what: "Smooth, glossy grey-brown stems."}
+pruning:
+  group: none
+  amount: "Hardly any; thin out an old branch here and there."
+  how: "Any cut is best made in July to September."
+drawn: {as: tree, species: tree}
+guessed: [foliage.autumn.periods, winter.periods, bloom.periods]
+sources:
+  - {name: "Essunga Plantskola: Syringa reticulata fk enskede e", url: "https://essungaplantskola.se/katalog/trad-buskar/syringa-syren/syringa-reticulata-fk-enskede-e/", for: [size, hardiness, sun, moisture, bloom, foliage.autumn]}
+  - {name: "E-planta: Syringa reticulata fkenskede e", url: "https://eplanta.com/vaxter_yrkesanvandar/syringa-reticulata-fkenskede-e/", for: [size, hardiness, sun, foliage.autumn, winter]}
+  - {name: "Blomsterlandet: Ligustersyren fk enskede", url: "https://www.blomsterlandet.se/vaxter/utomhus/prydnadsbuskar/syren/ligustersyren-fk-enskede-27939", for: [size, hardiness, sun, soil, bloom, foliage.autumn]}

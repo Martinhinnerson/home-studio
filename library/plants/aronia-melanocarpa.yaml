@@ -1,0 +1,33 @@
+# Black chokeberry. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: aronia-melanocarpa
+names: {scientific: Aronia melanocarpa, sv: Svartaronia, en: Black chokeberry, also: [Aronia]}
+type: shrub
+uses: [hedge, ground-cover, pollinators, edible]
+size: {height: [1, 1.5], spread: [0.8, 1.5]}
+evergreen: false
+hardiness: {zone: 5, note: "'Hugin' E zone 1-5 (6)."}
+sun: [sun, part-shade]
+soil: {types: [any, well-drained], note: "Stands salt."}
+moisture: [medium, dry]
+bloom: {periods: [may-3, jun-1], colours: [white]}
+foliage: {autumn: {periods: [sep-3, oct-2], colours: [red, orange]}, note: "Glossy leaves; one of the best red autumn colours for a cold garden."}
+berries: {periods: [aug-3, oct-1], colours: [black], edible: true, note: "Sharp and dry raw; for juice, jam and drying."}
+pruning:
+  group: renewal
+  prefer: [[mar-1, apr-1]]
+  avoid: [[apr-2, may-2]]
+  avoid_reason: "Bud burst."
+  amount: "Two or three of the oldest stems at the base each year."
+cultivation: {harvest: [aug-3, sep-3]}
+cultivars:
+  - {name: Hugin, note: "E-planta, dense, 1-1.5 m."}
+  - {name: Glorie, note: "E-planta, low."}
+drawn: {as: bush, species: shrub}
+guessed: [foliage.autumn.periods, berries.periods, pruning.prefer, cultivars, bloom.periods]
+sources:
+  - {name: "Essunga Plantskola: Aronia melanocarpa hugin e", url: "https://essungaplantskola.se/katalog/trad-buskar/aronia/aronia-melanocarpa-hugin-e/", for: [size, hardiness, sun, soil, moisture, bloom, foliage.autumn, berries]}
+  - {name: "E-planta: Aronia melanocarpa hugin e", url: "https://eplanta.com/vaxter_yrkesanvandar/aronia-melanocarpa-hugin-e/", for: [size, hardiness, sun, soil, moisture, foliage.autumn]}
+  - {name: "Splendor Plant: Aronia melanocarpa hugin e aromelhu", url: "https://www.splendorplant.se/sortiment/aronia-melanocarpa-hugin-e-aromelhu-e3020c010", for: [size, hardiness, sun, soil, bloom, foliage.autumn, berries]}
+  - {name: "Blomsterlandet: Svartaronia hugin", url: "https://www.blomsterlandet.se/vaxter/utomhus/prydnadstrad/svartaronia-hugin-45568", for: [hardiness, sun, soil, bloom, foliage.autumn, berries, cultivation]}
+  - {name: "Riksförbundet Svensk Trädgård: faktablad 33, Beskärning av buskar", url: "https://svensktradgard.se/media/qzqp3gbv/faktablad_33_beskarning_buskar.pdf", for: [pruning]}

@@ -1,0 +1,33 @@
+# Red-barked dogwood 'Sibirica'. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: cornus-alba-sibirica
+names: {scientific: Cornus alba 'Sibirica', sv: Korallkornell, en: Red-barked dogwood, also: [Sibirica, Siberian dogwood]}
+type: shrub
+uses: [screen, specimen, hedge, pollinators]
+size: {height: [2, 3], spread: [2, 3], note: "Kept at 1-1.5 m where it is cut down often."}
+evergreen: false
+hardiness: {zone: 7, note: "Zone 1-7."}
+sun: [sun, part-shade]
+soil: {types: [any, humus-rich]}
+moisture: [medium, moist]
+bloom: {periods: [may-3, jun-2], colours: [white, cream]}
+foliage: {autumn: {periods: [sep-3, oct-2], colours: [red, purple]}}
+berries: {periods: [aug-1, sep-3], colours: [white, blue], edible: false}
+winter: {periods: [nov-1, apr-2], what: "Coral red twigs, brightest on young shoots and against snow."}
+pruning:
+  group: renewal
+  prefer: [[mar-1, apr-1]]
+  avoid: [[jul-3, sep-3]]
+  avoid_reason: "New shoots after a hard summer cut do not ripen before winter."
+  amount: "Take the old grey-brown stems at the base so that the bush is mostly young shoots: those have the colour."
+  how: "Late winter, when the red twigs have done their work. It stands being cut right down."
+cultivars:
+  - {name: Elegantissima, note: "White-edged leaves."}
+  - {name: Kesselringii, note: "Blodkornell, almost black twigs."}
+drawn: {as: bush, species: shrub}
+guessed: [size.note, foliage.autumn.periods, berries.periods, berries.edible, winter.periods, pruning.prefer, cultivars, bloom.periods]
+sources:
+  - {name: "Essunga Plantskola: Cornus alba sibirica", url: "https://essungaplantskola.se/katalog/trad-buskar/cornus-kornell/cornus-alba-sibirica/", for: [size, hardiness, sun, soil, moisture]}
+  - {name: "Splendor Plant: Cornus alba sibirica", url: "https://www.splendorplant.se/sortiment/cornus-alba-sibirica-conalbsi4550rcc700", for: [size, hardiness, sun, soil, bloom, foliage.autumn, berries]}
+  - {name: "Blomsterlandet: Korallkornell sibirica", url: "https://www.blomsterlandet.se/vaxter/utomhus/prydnadsbuskar/ovriga-prydnadsbuskar/korallkornell-sibirica-10430", for: [size, hardiness, sun, soil, bloom, foliage.autumn, berries, winter]}
+  - {name: "Riksförbundet Svensk Trädgård: faktablad 33, Beskärning av buskar", url: "https://svensktradgard.se/media/qzqp3gbv/faktablad_33_beskarning_buskar.pdf", for: [pruning]}

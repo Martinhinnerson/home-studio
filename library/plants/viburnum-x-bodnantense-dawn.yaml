@@ -1,0 +1,24 @@
+# Bodnant viburnum 'Dawn'. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: viburnum-x-bodnantense-dawn
+names: {scientific: Viburnum × bodnantense 'Dawn', sv: Hybridkejsarolvon, en: Bodnant viburnum, also: [Dawn, Kejsarolvon]}
+type: shrub
+uses: [specimen, cut-flower, pollinators]
+size: {height: [2, 4], spread: [2, 4]}
+evergreen: false
+hardiness: {zone: 3, note: "Zone 1-3, in some shelter."}
+sun: [sun, part-shade]
+soil: {types: [humus-rich, loam, well-drained]}
+moisture: [medium, moist]
+bloom: {periods: [mar-1, apr-3], colours: [pink, white], scented: true, note: "On bare twigs. In mild winters and in the south already in midwinter."}
+foliage: {autumn: {periods: [sep-3, oct-2], colours: [red, purple]}}
+pruning:
+  group: renewal
+  prefer: [[may-1, jun-1]]
+  amount: "None needed; take an old or crossing stem at the base now and then."
+  how: "Right after flowering."
+drawn: {as: bush, species: shrub}
+guessed: [foliage.autumn.periods, bloom.periods]
+sources:
+  - {name: "Essunga Plantskola: Viburnum x bodnantense dawn", url: "https://essungaplantskola.se/katalog/trad-buskar/viburnum-olvon/viburnum-x-bodnantense-dawn/", for: [size, hardiness, sun, bloom, foliage.autumn]}
+  - {name: "Blomsterlandet: Hybridkejsarolvon dawn", url: "https://www.blomsterlandet.se/vaxter/utomhus/prydnadsbuskar/ovriga-prydnadsbuskar/hybridkejsarolvon-dawn-31994", for: [size, hardiness, sun, soil, moisture, bloom, foliage.autumn]}

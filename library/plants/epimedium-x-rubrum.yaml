@@ -1,0 +1,24 @@
+# Red barrenwort. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: epimedium-x-rubrum
+names: {scientific: Epimedium × rubrum, sv: Röd sockblomma, en: Red barrenwort}
+type: perennial
+uses: [ground-cover, woodland, edging]
+size: {height: [0.15, 0.4], spread: [0.3, 0.45]}
+evergreen: false
+hardiness: {class: A}
+sun: [part-shade, shade]
+soil: {types: [humus-rich, well-drained]}
+moisture: [medium, moist]
+bloom: {periods: [may-1, jun-1], colours: [red], note: "Small cherry-red flowers on wiry stalks."}
+foliage: {periods: [may-1, jun-1], colours: [green, red], autumn: {periods: [sep-3, nov-1], colours: [red]}, note: "Young leaves edged with red."}
+winter: {periods: [nov-1, mar-2], what: "The coloured leaves stay on through the winter."}
+pruning: {group: cut-back, prefer: [[mar-2, apr-1]], amount: "Last year's leaves, before the flower stalks come up."}
+cultivation: {spacing: 0.3}
+drawn: {as: bed, species: shrub}
+guessed: [size.spread, foliage.periods, foliage.autumn.periods]
+sources:
+  - {name: "Perennagruppen: Epimedium rubrum Röd sockblomma", url: "https://perenner.se/vaxt/epimedium-rubrum-rod-sockblomma/", for: [size.height, hardiness, bloom, foliage.autumn, sun, soil, cultivation.spacing, moisture]}
+  - {name: "Blomsterlandet: Röd sockblomma", url: "https://www.blomsterlandet.se/vaxter/utomhus/perenner/laga-perenner/rod-sockblomma-15237", for: [size.height, hardiness, bloom, foliage.note, winter, pruning]}
+  - {name: "Essunga Plantskola: Epimedium x rubrum", url: "https://essungaplantskola.se/katalog/perenner/alla-perenner/epimedium-x-rubrum/", for: [size.height, hardiness, bloom]}
+  - {name: "Perennagruppen: Klippa perenner på våren eller hösten", url: "https://perenner.se/klippa-perenner-pa-varen-eller-hosten/", for: [pruning]}

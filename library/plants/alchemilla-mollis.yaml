@@ -1,0 +1,27 @@
+# Lady's mantle. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: alchemilla-mollis
+names: {scientific: Alchemilla mollis, sv: Jättedaggkåpa, en: Lady's mantle}
+type: perennial
+uses: [ground-cover, edging, cut-flower]
+size: {height: [0.3, 0.6], spread: [0.4, 0.6]}
+evergreen: false
+hardiness: {class: A, note: "Sows itself freely."}
+sun: [sun, part-shade]
+soil: {types: [any]}
+moisture: [medium, moist]
+bloom: {periods: [jun-1, jul-3], colours: [green, yellow], scented: true, note: "Froth of lime yellow; faint scent."}
+foliage: {periods: [may-1, sep-2], colours: [green], note: "Pleated blue-green leaves that hold drops of dew."}
+pruning: {group: cut-back, prefer: [[mar-3, apr-3]], amount: "The withered stems and leaves down to the ground."}
+care:
+  - {task: cut-back, when: [jul-2, aug-1], note: "After flowering, before the seed falls: fresh leaves, and it may flower again."}
+  - {task: divide, when: [apr-2, may-1], every_years: 6, note: "When it has grown too large."}
+cultivation: {spacing: 0.35}
+drawn: {as: bed, species: shrub}
+guessed: [size.spread, foliage.periods]
+sources:
+  - {name: "Perennagruppen: Alchemilla mollis Jättedaggkåpa", url: "https://perenner.se/vaxt/alchemilla-mollis-jattedaggkapa/", for: [size.height, hardiness, bloom.colours, sun, soil, cultivation.spacing, moisture]}
+  - {name: "Blomsterlandet: Jättedaggkåpa", url: "https://www.blomsterlandet.se/vaxter/utomhus/perenner/halvhoga-perenner/jattedaggkapa-13734", for: [size.height, hardiness, bloom.scented, care, pruning]}
+  - {name: "Essunga Plantskola: Alchemilla mollis", url: "https://essungaplantskola.se/katalog/perenner/alla-perenner/alchemilla-mollis/", for: [size.height, hardiness, bloom.colours]}
+  - {name: "Perennagruppen: Klippa perenner på våren eller hösten", url: "https://perenner.se/klippa-perenner-pa-varen-eller-hosten/", for: [pruning]}
+  - {name: "Artportalen through GBIF: 136 reports in flower at 58.5-60.5°N, as counted in library/plants-observed", url: "https://doi.org/10.15468/kllkyl", for: [bloom.periods]}

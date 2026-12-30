@@ -1,0 +1,26 @@
+# Italian aster. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: aster-amellus
+names: {scientific: Aster amellus, sv: Brittsommaraster, en: Italian aster}
+type: perennial
+uses: [pollinators, cut-flower]
+size: {height: [0.4, 0.6], spread: [0.4, 0.5]}
+evergreen: false
+hardiness: {class: A}
+sun: [sun]
+soil: {types: [well-drained, loam], ph: alkaline}
+moisture: [medium, dry]
+bloom: {periods: [aug-2, sep-3], colours: [purple, blue, pink], note: "Stands light night frost."}
+pruning: {group: cut-back, prefer: [[mar-3, apr-3]], amount: "The withered stems and leaves down to the ground."}
+care:
+  - {task: divide, when: [apr-2, may-1], every_years: 5, note: "Spring or autumn."}
+cultivation: {spacing: 0.35}
+cultivars:
+  - {name: Axel Tallner, note: "Pale violet; an old Swedish garden plant from Skåne, kept as Grönt kulturarv."}
+drawn: {as: bed, species: shrub}
+guessed: [size.spread, care, bloom.colours, moisture]
+sources:
+  - {name: "Perennagruppen: Aster amellus 'Axel Tallner' GK Brittsommaraster", url: "https://perenner.se/vaxt/aster-amellus-axel-tallner-gk-brittsommaraster/", for: [size.height, hardiness, bloom, sun, soil, cultivation.spacing]}
+  - {name: "Blomsterlandet: Brittsommaraster 'Blue King'", url: "https://www.blomsterlandet.se/vaxter/utomhus/perenner/halvhoga-perenner/brittsommaraster-blue-king-121455", for: [hardiness, bloom, soil, pruning]}
+  - {name: "Essunga Plantskola: Aster amellus 'Axel Tallner'", url: "https://essungaplantskola.se/katalog/perenner/alla-perenner/aster-amellus-axel-tallner/", for: [size.height, hardiness, bloom]}
+  - {name: "Perennagruppen: Klippa perenner på våren eller hösten", url: "https://perenner.se/klippa-perenner-pa-varen-eller-hosten/", for: [pruning]}

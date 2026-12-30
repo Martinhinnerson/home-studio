@@ -1,0 +1,25 @@
+# Maiden pink. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: dianthus-deltoides
+names: {scientific: Dianthus deltoides, sv: Backnejlika, en: Maiden pink}
+type: perennial
+uses: [ground-cover, edging, pollinators, naturalising]
+size: {height: [0.1, 0.2], spread: [0.2, 0.35]}
+evergreen: false
+hardiness: {class: A, note: "Wild on dry slopes in Sweden."}
+sun: [sun]
+soil: {types: [sandy, well-drained, poor]}
+moisture: [dry]
+bloom: {periods: [jun-2, aug-1], colours: [pink, red, white], note: "Small bright flowers over loose mats."}
+pruning: {group: none, amount: "Nothing needs cutting; it can be sheared over after flowering to keep it dense."}
+cultivation: {spacing: 0.3}
+cultivars:
+  - {name: Brilliant, note: "Cerise red."}
+  - {name: Albiflorus, note: "White."}
+drawn: {as: bed, species: shrub}
+guessed: [size.spread, bloom.colours]
+sources:
+  - {name: "Perennagruppen: Dianthus deltoides 'Brilliant' Backnejlika", url: "https://perenner.se/vaxt/dianthus-deltoides-brilliant-backnejlika/", for: [size.height, hardiness, bloom.colours, sun, soil, cultivation.spacing, moisture]}
+  - {name: "Blomsterlandet: Backnejlika 'Brilliant'", url: "https://www.blomsterlandet.se/vaxter/utomhus/perenner/laga-perenner/backnejlika-brilliant-12715", for: [size.height, hardiness, bloom.colours, sun, soil, pruning]}
+  - {name: "Essunga Plantskola: Dianthus deltoides 'Brilliant'", url: "https://essungaplantskola.se/katalog/perenner/alla-perenner/dianthus-deltoides-brilliant/", for: [size.height, hardiness, bloom.colours]}
+  - {name: "Artportalen through GBIF: 1604 reports in flower at 58.5-60.5°N, as counted in library/plants-observed", url: "https://doi.org/10.15468/kllkyl", for: [bloom.periods]}

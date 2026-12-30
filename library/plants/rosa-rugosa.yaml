@@ -1,0 +1,35 @@
+# Rugosa roses, the garden cultivars. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: rosa-rugosa
+names: {scientific: Rosa (Rugosa-gruppen), sv: Rugosaros, en: Rugosa rose, also: [Vresros, Rosa rugosa, Hansa, Moje Hammarberg]}
+type: shrub
+uses: [hedge, screen, pollinators, edible]
+size: {height: [0.8, 2], spread: [1, 2]}
+evergreen: false
+hardiness: {zone: 7, note: "'Moje Hammarberg' zone 1-7, 'Hansa' and 'Alba' 1-8."}
+sun: [sun, part-shade]
+soil: {types: [sandy, poor, well-drained, any]}
+moisture: [dry, medium]
+bloom: {periods: [jun-2, sep-2], colours: [pink, purple, white], scented: true, note: "Most in June and July, then again and again until autumn."}
+foliage: {autumn: {periods: [sep-3, oct-2], colours: [yellow, orange]}}
+berries: {periods: [aug-1, oct-3], colours: [red, orange], edible: true, note: "Large hips, good for soup. Few on the very double cultivars."}
+pruning:
+  group: renewal
+  prefer: [[apr-1, may-1]]
+  amount: "Two or three of the oldest stems at the base; long shoots shortened by a third to a half."
+  how: "In spring when the hard frosts are over; as one of the hardiest roses it can also be done earlier."
+cultivars:
+  - {name: Moje Hammarberg, note: "Double, red-violet; rose of the year 2018."}
+  - {name: Hansa, note: "Double, dark pink, many hips."}
+  - {name: Alba, note: "Single, white."}
+drawn: {as: bush, species: shrub}
+notes: "The wild species spreads along the shore and crowds out the plants there. Plant a cultivar, not the wild form, and nothing of it by the sea."
+guessed: [foliage.autumn, berries.periods, berries.edible, notes]
+sources:
+  - {name: "Essunga Plantskola: Rosa moje hammarberg", url: "https://essungaplantskola.se/katalog/rosor/buskrosor/rugosa-gruppen/rosa-moje-hammarberg/", for: [size, hardiness, sun, soil, moisture, bloom, foliage.autumn]}
+  - {name: "Essunga Plantskola: Rosa rugosa alba", url: "https://essungaplantskola.se/katalog/rosor/buskrosor/rosa-rugosa-alba/", for: [size, hardiness, sun, moisture, bloom, foliage.autumn, berries]}
+  - {name: "Essunga Plantskola: Rosa hansa", url: "https://essungaplantskola.se/katalog/rosor/buskrosor/rugosa-gruppen/rosa-hansa/", for: [size, hardiness, sun, soil, moisture, bloom, foliage.autumn, berries]}
+  - {name: "Splendor Plant: Rosa (rugosa) moje hammarberg", url: "https://www.splendorplant.se/sortiment/rosa-(rugosa)-moje-hammarberg-rosrugmh2020c", for: [size, hardiness, sun, soil, bloom, foliage.autumn, berries]}
+  - {name: "Blomsterlandet: Rugosa ros moje hammarberg", url: "https://www.blomsterlandet.se/vaxter/utomhus/rosor/buskrosor/rugosa-ros-moje-hammarberg-270377", for: [size, hardiness, sun, soil, bloom, berries]}
+  - {name: "Riksförbundet Svensk Trädgård: faktablad 17, Rosor", url: "https://svensktradgard.se/media/ci1nfg1u/faktablad_17_rosor.pdf", for: [pruning]}
+  - {name: "Artportalen through GBIF: 645 reports in flower at 58.5-60.5°N, as counted in library/plants-observed", url: "https://doi.org/10.15468/kllkyl", for: [bloom.periods]}

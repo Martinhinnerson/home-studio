@@ -1,0 +1,26 @@
+# Wild thyme. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: thymus-serpyllum
+names: {scientific: Thymus serpyllum, sv: Backtimjan, en: Wild thyme, also: [Creeping thyme]}
+type: perennial
+uses: [ground-cover, edging, pollinators, container]
+size: {height: [0.05, 0.15], spread: [0.25, 0.45], note: "Seed-raised plants grow taller than the named cultivars."}
+evergreen: true
+hardiness: {class: A, note: "A*: reliable, in well-drained soil. Wild in Sweden."}
+sun: [sun]
+soil: {types: [sandy, poor, well-drained], ph: alkaline}
+moisture: [dry]
+bloom: {periods: [jun-2, aug-1], colours: [pink, purple, white, red], note: "Humming with bees and butterflies."}
+winter: {periods: [nov-1, mar-3], what: "A low evergreen mat."}
+pruning: {group: none, amount: "Nothing needs cutting; shear lightly after flowering if it grows leggy."}
+cultivation: {spacing: 0.2}
+cultivars:
+  - {name: Albus, note: "White, very low."}
+  - {name: Coccineus, note: "Red-violet."}
+drawn: {as: bed, species: shrub}
+guessed: [size.spread, bloom.colours, winter]
+sources:
+  - {name: "Perennagruppen: Thymus serpyllum 'Albus' Backtimjan", url: "https://perenner.se/vaxt/thymus-serpyllum-albus-backtimjan/", for: [size.height, hardiness, bloom.colours, sun, soil, cultivation.spacing, moisture]}
+  - {name: "Blomsterlandet: Backtimjan", url: "https://www.blomsterlandet.se/vaxter/utomhus/perenner/laga-perenner/backtimjan-12919", for: [size.height, size.note, hardiness, evergreen, bloom.note, pruning]}
+  - {name: "Essunga Plantskola: Thymus serpyllum 'Coccineus'", url: "https://essungaplantskola.se/katalog/perenner/alla-perenner/thymus-serpyllum-coccineus/", for: [size.height, hardiness, bloom.colours]}
+  - {name: "Artportalen through GBIF: 818 reports in flower at 58.5-60.5°N, as counted in library/plants-observed", url: "https://doi.org/10.15468/kllkyl", for: [bloom.periods]}

@@ -1,0 +1,34 @@
+# Guelder rose. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: viburnum-opulus
+names: {scientific: Viburnum opulus, sv: Olvon, en: Guelder rose, also: [Skogsolvon, Snöbollsbuske, Snowball bush]}
+type: shrub
+uses: [screen, hedge, specimen, pollinators, naturalising, cut-flower]
+size: {height: [2, 4], spread: [1, 2]}
+evergreen: false
+hardiness: {zone: 5, note: "'fk Toppmyra' E 1-5 (6), the species 1-6, 'Roseum' 1-5."}
+sun: [sun, part-shade]
+soil: {types: [loam, humus-rich], note: "Rich and moist."}
+moisture: [moist, medium]
+bloom: {periods: [may-3, jun-2], colours: [white], note: "Flat heads. 'Roseum' has round snowballs, turning from lime to white."}
+foliage: {autumn: {periods: [sep-2, oct-2], colours: [red, orange]}}
+berries: {periods: [aug-3, dec-3], colours: [red], edible: false, note: "Glossy and translucent, hanging into winter. The sterile 'Roseum' has none."}
+pruning:
+  group: renewal
+  prefer: [[jun-3, jul-2]]
+  avoid: [[apr-2, may-2]]
+  avoid_reason: "Bud burst; and it flowers on older wood."
+  amount: "Two or three of the oldest stems at the base each year."
+care:
+  - {task: pest-check, when: [may-1, jun-1], note: "Viburnum beetle larvae can eat the leaves to lace; blackfly curls the shoot tips of 'Roseum'."}
+cultivars:
+  - {name: Roseum, note: "Snöbollsbuske, the old snowball bush; no berries."}
+  - {name: Strömsund, note: "E-planta."}
+drawn: {as: bush, species: shrub}
+guessed: [foliage.autumn.periods, berries.periods, pruning.prefer, pruning.avoid, care, cultivars]
+sources:
+  - {name: "Essunga Plantskola: Viburnum opulus", url: "https://essungaplantskola.se/katalog/trad-buskar/viburnum-olvon/viburnum-opulus/", for: [size, hardiness, sun, soil, moisture, bloom, foliage.autumn, berries]}
+  - {name: "Essunga Plantskola: Viburnum opulus roseum", url: "https://essungaplantskola.se/katalog/trad-buskar/viburnum-olvon/viburnum-opulus-roseum/", for: [size, hardiness, sun, soil, foliage.autumn]}
+  - {name: "E-planta: Viburnum opulus fk toppmyra e", url: "https://eplanta.com/vaxter_yrkesanvandar/viburnum-opulus-fk-toppmyra-e/", for: [size, hardiness, sun, soil, moisture, foliage.autumn, berries]}
+  - {name: "Riksförbundet Svensk Trädgård: faktablad 33, Beskärning av buskar", url: "https://svensktradgard.se/media/qzqp3gbv/faktablad_33_beskarning_buskar.pdf", for: [pruning.amount]}
+  - {name: "Artportalen through GBIF: 461 reports in flower at 58.5-60.5°N, as counted in library/plants-observed", url: "https://doi.org/10.15468/kllkyl", for: [bloom.periods]}

@@ -11,6 +11,7 @@ import { HouseDocument } from '../core/document.ts';
 import type { HaExtraFiles } from '../export/ha-files.ts';
 import { checkIsland, type IslandOptions, type IslandResult } from '../core/feasibility.ts';
 import { suggestLayouts, type LayoutOptions, type LayoutResult } from '../core/layout-suggest.ts';
+import type { FurnishOptions, FurnishResult } from '../core/furnish/plan.ts';
 import { tracePlan, type PlanTrace, type Raster } from '../core/trace-plan.ts';
 import type { Rect } from '../core/spec.ts';
 import { readHeights, summaryOf, type HeightFile, type HeightSummary } from '../io/heights-file.ts';
@@ -37,6 +38,8 @@ export type ToWorker =
   | { type: 'island'; id: number; source: string; options: IslandOptions }
   /** "Suggest layouts" (#394, fits-search.ts) */
   | { type: 'layouts'; id: number; source: string; options: LayoutOptions }
+  /** "Furnish a room" (#977, fits-search.ts) */
+  | { type: 'furnish'; id: number; source: string; options: FurnishOptions }
   /** walls in an underlay's picture (#590, trace-run.ts) */
   | { type: 'trace'; id: number; raster: Raster; mpp: number }
   /** heat loss, radio reach, cut and fill (#756, study-run.ts) */
@@ -65,6 +68,9 @@ export type FromWorkerIsland = { type: 'islanded'; id: number; result: IslandRes
 /** The answer to 'layouts' (#394). */
 export type FromWorkerLayouts = { type: 'laid-out'; id: number; result: LayoutResult };
 
+/** The answer to 'furnish' (#977). */
+export type FromWorkerFurnish = { type: 'furnished'; id: number; result: FurnishResult };
+
 /** The answer to 'trace' (#590). */
 export type FromWorkerTrace = { type: 'traced'; id: number; result: PlanTrace };
 
@@ -81,7 +87,7 @@ export type FromWorkerHeights =
   | { type: 'heights-read'; id: number; result: HeightSummary | HeightCut }
   | { type: 'heights-failed'; id: number; error: string; kind?: HeightFileProblem };
 
-const scope = self as unknown as { postMessage(m: FromWorker | FromWorkerPair | FromWorkerModelFile | FromWorkerIsland | FromWorkerLayouts | FromWorkerTrace | FromWorkerStudy | FromWorkerPrintModel | FromWorkerHeights, transfer?: Transferable[]): void; onmessage: ((e: MessageEvent<ToWorker>) => void) | null };
+const scope = self as unknown as { postMessage(m: FromWorker | FromWorkerPair | FromWorkerModelFile | FromWorkerIsland | FromWorkerLayouts | FromWorkerFurnish | FromWorkerTrace | FromWorkerStudy | FromWorkerPrintModel | FromWorkerHeights, transfer?: Transferable[]): void; onmessage: ((e: MessageEvent<ToWorker>) => void) | null };
 const sent = new Map<string, string>();
 const parts = new Map<string, string[]>();      // each sent root's children, by hash: a changed root is sent as a patch (wire.ts)
 const reads = new Map<number, { resolve: (d: Uint8Array) => void; reject: (e: Error) => void }>();
@@ -132,6 +138,9 @@ scope.onmessage = (e) => {
     } catch (err) {
       scope.postMessage({ type: 'failed', id: m.id, error: (err as Error).message ?? String(err) });
     }
+  } else if (m.type === 'furnish') {
+    import('../core/furnish/plan.ts').then(({ planFurnish }) => scope.postMessage({ type: 'furnished', id: m.id, result: planFurnish(m.source, m.options) }))
+      .catch((err) => scope.postMessage({ type: 'failed', id: m.id, error: (err as Error).message ?? String(err) }));
   } else if (m.type === 'study') {
     import('./study-work.ts').then(({ studyAnswer }) => scope.postMessage({ type: 'studied', id: m.id, result: studyAnswer(m.ask) }))
       .catch((err) => scope.postMessage({ type: 'failed', id: m.id, error: (err as Error).message ?? String(err) }));

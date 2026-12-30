@@ -1,0 +1,28 @@
+# Siberian squill. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: scilla-siberica
+names: {scientific: Scilla siberica, sv: Rysk blåstjärna, en: Siberian squill, also: [Scilla]}
+type: bulb
+uses: [naturalising, woodland, pollinators]
+size: {height: [0.15, 0.2], spread: [0.05, 0.1]}
+evergreen: false
+hardiness: {note: "Bulbs have no class. Hardy in large parts of Sweden; seeds itself into blue carpets."}
+sun: [sun, part-shade]
+soil: {types: [humus-rich, well-drained], note: "Moist in spring."}
+moisture: [medium, moist]
+bloom: {periods: [mar-3, apr-3], colours: [blue, white], note: "Intense blue."}
+pruning:
+  group: bulb
+  avoid: [[may-1, jun-1]]
+  avoid_reason: "The leaves feed the bulb for next year: leave them until they have withered."
+care:
+  - {task: plant, when: [sep-1, nov-1], note: "Early: the small bulbs dry out. Under bushes, or in a lawn that is not mown before the leaves have died."}
+cultivation: {depth: 0.09, spacing: 0.07}
+drawn: {as: bed}
+guessed: [size.spread, pruning.avoid, bloom.colours, moisture]
+sources:
+  - {name: "Blomsterlandet: Rysk blåstjärna", url: "https://www.blomsterlandet.se/vaxter/utomhus/blomsterlok/ovriga-blomsterlokar/rysk-blastjarna-195617", for: [size.height, sun, soil, bloom.colours, care]}
+  - {name: "Blomsterlandet: Blåstjärna - Scilla", url: "https://www.blomsterlandet.se/tips-rad/tradgard/blomsterlok/blastjarna-scilla", for: [soil, care]}
+  - {name: "Impecta: Rysk Blåstjärna 50 st", url: "https://www.impecta.se/lokar-och-knolar/varblommande-lokar-och-knolar/tidig-blomsterlok/rysk-blastjarna", for: [care, bloom.colours]}
+  - {name: "Odla.nu: Rysk blåstjärna", url: "https://www.odla.nu/blogs/vaextlexikon/rysk-blastjarna", for: [hardiness.note, sun, soil, care, cultivation]}
+  - {name: "Artportalen through GBIF: 1666 reports in flower at 58.5-60.5°N, as counted in library/plants-observed", url: "https://doi.org/10.15468/kllkyl", for: [bloom.periods]}

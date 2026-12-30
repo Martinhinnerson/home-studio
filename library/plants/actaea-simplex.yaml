@@ -1,0 +1,28 @@
+# Baneberry, autumn bugbane. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: actaea-simplex
+names: {scientific: Actaea simplex, sv: Höstsilverax, en: Autumn bugbane, also: [Cimicifuga simplex]}
+type: perennial
+uses: [woodland, specimen, pollinators]
+size: {height: [1.5, 1.8], spread: [0.6, 0.9], note: "The leaves make a clump of 60-80 cm; the flower spikes rise far above."}
+evergreen: false
+hardiness: {class: A, note: "Healthy and hardy, but it does not always have time to flower in the north."}
+sun: [part-shade, shade, sun]
+soil: {types: [humus-rich, well-drained]}
+moisture: [moist]
+bloom: {periods: [sep-1, oct-2], colours: [white, pink], scented: true, note: "Long bottle brushes with a sweet scent, among the last flowers in the shade."}
+foliage: {periods: [may-2, sep-3], colours: [purple, green, bronze], note: "Dark purple-brown in 'Brunette'; green in the species."}
+pruning: {group: cut-back, prefer: [[mar-3, apr-3]], amount: "The withered stems and leaves down to the ground."}
+care:
+  - {task: water, when: [jun-1, sep-1], note: "It must not dry out."}
+cultivation: {spacing: 0.5}
+cultivars:
+  - {name: Brunette, note: "Dark leaves; perennial of the year in Sweden 2018."}
+  - {name: Pink Spike}
+drawn: {as: bed, species: shrub}
+guessed: [size.spread, foliage.periods, care]
+sources:
+  - {name: "Perennagruppen: Actaea simplex 'Brunette' Höstsilverax", url: "https://perenner.se/vaxt/actaea-simplex-brunette-hostsilverax/", for: [size.height, hardiness, bloom, sun, soil, cultivation.spacing, moisture]}
+  - {name: "Blomsterlandet: Höstsilverax 'Brunette'", url: "https://www.blomsterlandet.se/vaxter/utomhus/perenner/hoga-perenner/hostsilverax-brunette-13706", for: [size.height, size.note, hardiness, bloom, sun, soil, pruning]}
+  - {name: "Essunga Plantskola: Actaea simplex 'Brunette'", url: "https://essungaplantskola.se/katalog/perenner/alla-perenner/actaea-simplex-brunette/", for: [size.height, hardiness, bloom]}
+  - {name: "Perennagruppen: Klippa perenner på våren eller hösten", url: "https://perenner.se/klippa-perenner-pa-varen-eller-hosten/", for: [pruning]}

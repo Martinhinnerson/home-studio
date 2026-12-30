@@ -1,0 +1,25 @@
+# Red hawthorn 'Paul's Scarlet'. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: crataegus-pauls-scarlet
+names: {scientific: "Crataegus × media 'Paul's Scarlet'", sv: Rosenhagtorn, en: Red hawthorn, also: [Paul's Scarlet]}
+type: tree
+uses: [specimen, screen]
+size: {height: [3, 6], spread: [2, 4]}
+evergreen: false
+hardiness: {zone: 4, note: "Zone 1-4."}
+sun: [sun, part-shade]
+soil: {types: [loam, clay, humus-rich, well-drained]}
+moisture: [medium, dry]
+bloom: {periods: [may-3, jun-2], colours: [pink, red], note: "Small double flowers that cover the crown."}
+foliage: {autumn: {periods: [oct-1, oct-3], colours: [yellow]}}
+pruning:
+  group: none
+  amount: "None needed; only damaged, crossing and inward branches."
+  how: "Any cut is best made in July to September."
+care:
+  - {task: pest-check, when: [jun-1, aug-3], note: "Orange spots are hawthorn rust; leaf spot can bare the tree early. 'Toba' is healthier."}
+drawn: {as: tree, species: tree}
+guessed: [foliage.autumn.periods, care, bloom.periods]
+sources:
+  - {name: "Essunga Plantskola: Crataegus x media pauls scarlet", url: "https://essungaplantskola.se/katalog/trad-buskar/crataegus-hagtorn/crataegus-x-media-pauls-scarlet/", for: [size, hardiness, sun, soil, moisture, bloom, foliage.autumn, care]}
+  - {name: "Blomsterlandet: Rosenhagtorn pauls scarlet", url: "https://www.blomsterlandet.se/vaxter/utomhus/prydnadstrad/rosenhagtorn-pauls-scarlet-27802", for: [size, hardiness, sun, soil, bloom, foliage.autumn, care]}

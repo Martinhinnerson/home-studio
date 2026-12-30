@@ -1,0 +1,29 @@
+# Japanese anemone. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: anemone-hupehensis
+names: {scientific: Anemone hupehensis, sv: Höstanemon, en: Japanese anemone, also: [Anemone × hybrida]}
+type: perennial
+uses: [cut-flower, pollinators, woodland]
+size: {height: [0.5, 1], spread: [0.4, 0.7], note: "'Splendens' about 50 cm, the hybrid 'Honorine Jobert' 80-100 cm."}
+evergreen: false
+hardiness: {class: B, note: "B*: usually overwinters, in well-drained soil; dislikes winter wet. Plant it in spring so that it is established before its first winter."}
+sun: [part-shade, sun]
+soil: {types: [humus-rich, well-drained]}
+moisture: [medium]
+bloom: {periods: [aug-1, oct-1], colours: [pink, white], note: "Weeks of flowers when most else is over."}
+pruning: {group: cut-back, prefer: [[mar-3, apr-3]], amount: "The withered stems and leaves down to the ground."}
+care:
+  - {task: winter-protect, when: [nov-1, nov-3], note: "Spruce twigs or leaves over the roots, the first winter above all."}
+  - {task: water, when: [jul-2, sep-1], note: "It does not stand drought."}
+cultivation: {spacing: 0.35}
+cultivars:
+  - {name: Honorine Jobert, note: "White, the taller hybrid."}
+  - {name: Splendens, note: "Dark pink, low."}
+drawn: {as: bed, species: shrub}
+guessed: [size.spread]
+sources:
+  - {name: "Perennagruppen: Anemone hupehensis 'Splendens' Höstanemon", url: "https://perenner.se/vaxt/anemone-hupehensis-splendens-hostanemon/", for: [size.height, hardiness, bloom.colours, sun, soil, cultivation.spacing, moisture]}
+  - {name: "Blomsterlandet: Stor höstanemon 'Honorine Jobert'", url: "https://www.blomsterlandet.se/vaxter/utomhus/perenner/hoga-perenner/stor-hostanemon-honorine-jobert-13755", for: [size.height, hardiness, bloom.colours, sun, soil, care, pruning]}
+  - {name: "Essunga Plantskola: Anemone hybrida 'Honorine Jobert'", url: "https://essungaplantskola.se/katalog/perenner/alla-perenner/anemone-hybrida-honorine-jobert/", for: [size.height, hardiness, bloom.colours]}
+  - {name: "Perennagruppen: Klippa perenner på våren eller hösten", url: "https://perenner.se/klippa-perenner-pa-varen-eller-hosten/", for: [pruning]}
+  - {name: "Artportalen through GBIF: 68 reports in flower at 58.5-60.5°N, as counted in library/plants-observed", url: "https://doi.org/10.15468/kllkyl", for: [bloom.periods]}

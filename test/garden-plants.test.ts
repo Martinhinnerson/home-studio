@@ -111,6 +111,15 @@ describe('a plant record', () => {
     expect(p.size.spread).toEqual([0.05, 0.05]);
     expect(p.sun).toEqual(['sun']);
   });
+  test('what a crop stands and how it is sown is checked (#1017)', () => {
+    const crop = (cultivation: object) => errors({ ...base(), cultivation });
+    expect(crop({ yearly: true, frost: 'light', soil_temp: 5, sow_every_weeks: 3, sow_outdoors: ['may-1', 'jun-2'], rotation: 'legume' })).toEqual([]);
+    expect(crop({ rotation: 'brassica' })[0]).toMatch(/^cultivation\.rotation: must be one of legume, hungry, root, potato/);
+    expect(crop({ frost: 'some' })[0]).toMatch(/^cultivation\.frost/);
+    expect(crop({ yearly: 'yes' })[0]).toMatch(/^cultivation\.yearly/);
+    expect(crop({ soil_temp: 45 })[0]).toMatch(/^cultivation\.soil_temp/);
+    expect(crop({ sow_every_weeks: 3 })).toEqual(['cultivation.sow_every_weeks: is for a crop with sow_outdoors']);
+  });
   test('YAML text is read, and text that is not YAML is an error and not a throw', () => {
     const r = parsePlant('format: home-studio-plant/1\nid: [');
     expect(r.ok).toBe(false);
@@ -201,11 +210,11 @@ describe('the shipped plants (library/plants)', () => {
       expect(p.confirmed, `${p.id}: only the owner confirms`).toBeUndefined();
     }
   });
-  test('every plant has names in three languages, a size and something to offer in some part of the year', () => {
+  test('every plant has names in three languages, a size and something to offer in some part of the year, to look at or to eat', () => {
     for (const p of plants) {
       expect(p.names.scientific && p.names.sv && p.names.en, p.id).toBeTruthy();
       expect(p.size.height[1], p.id).toBeGreaterThan(0);
-      expect(plantInterest(p).some(hasInterest), p.id).toBe(true);
+      expect(plantInterest(p).some(hasInterest) || !!p.cultivation?.harvest, p.id).toBe(true);
     }
   });
   test('woody plants have a zone, and what is drawn maps to a shape that exists', () => {

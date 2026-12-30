@@ -11,6 +11,8 @@
 .fits-row { display: grid; grid-template-columns: 1fr minmax(0, 130px); gap: 8px; align-items: center; margin: 4px 0; }
 .fits-row > div { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .fits-row input { flex: 1; min-width: 0; width: 6em; }
+.fits-row select { flex: 1; min-width: 0; }
+.fits-check { display: flex; align-items: center; gap: 4px; min-height: 30px; }
 .fits-step { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .fits-gaps { margin: 6px 0; padding-left: 18px; }
 .fits-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }

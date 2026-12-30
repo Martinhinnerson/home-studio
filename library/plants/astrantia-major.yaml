@@ -1,0 +1,29 @@
+# Great masterwort. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: astrantia-major
+names: {scientific: Astrantia major, sv: Stjärnflocka, en: Great masterwort}
+type: perennial
+uses: [cut-flower, woodland, pollinators]
+size: {height: [0.3, 0.6], spread: [0.35, 0.5]}
+evergreen: false
+hardiness: {class: A}
+sun: [part-shade, sun]
+soil: {types: [humus-rich, well-drained, loam]}
+moisture: [moist, medium]
+bloom: {periods: [jun-2, aug-3], colours: [pink, white, red], note: "Pincushion stars that dry well."}
+pruning: {group: cut-back, prefer: [[mar-3, apr-3]], amount: "The withered stems and leaves down to the ground."}
+care:
+  - {task: deadhead, when: [jul-1, aug-2], note: "As they fade: more buds."}
+  - {task: divide, when: [apr-2, may-1], every_years: 6}
+cultivation: {spacing: 0.35}
+cultivars:
+  - {name: Claret, note: "Wine red, 30-40 cm."}
+  - {name: Roma, note: "Pink."}
+drawn: {as: bed, species: shrub}
+guessed: [size.spread, care, bloom.colours, cultivars]
+sources:
+  - {name: "Perennagruppen: Astrantia major Stjärnflocka", url: "https://perenner.se/vaxt/astrantia-major-stjarnflocka/", for: [size.height, hardiness, bloom.colours, sun, soil, cultivation.spacing, moisture]}
+  - {name: "Blomsterlandet: Stjärnflocka 'Claret'", url: "https://www.blomsterlandet.se/vaxter/utomhus/perenner/halvhoga-perenner/stjarnflocka-claret-13992", for: [size.height, hardiness, bloom.colours, sun, soil, pruning]}
+  - {name: "Essunga Plantskola: Astrantia major", url: "https://essungaplantskola.se/katalog/perenner/alla-perenner/astrantia-major/", for: [size.height, hardiness, bloom.colours]}
+  - {name: "Perennagruppen: Klippa perenner på våren eller hösten", url: "https://perenner.se/klippa-perenner-pa-varen-eller-hosten/", for: [pruning]}
+  - {name: "Artportalen through GBIF: 61 reports in flower at 58.5-60.5°N, as counted in library/plants-observed", url: "https://doi.org/10.15468/kllkyl", for: [bloom.periods]}

@@ -1,0 +1,28 @@
+# Cutleaf stephanandra 'Crispa'. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: stephanandra-incisa-crispa
+names: {scientific: Neillia incisa 'Crispa', sv: Liten stefanandra, en: Cutleaf stephanandra, also: [Stephanandra incisa]}
+type: shrub
+uses: [ground-cover, edging, pollinators]
+size: {height: [0.5, 1], spread: [0.8, 1.4], note: "Arching and wide; as ground cover 50-80 cm apart."}
+evergreen: false
+hardiness: {zone: 4, note: "Zone 1-5 at two nurseries, 1-4 at a retailer."}
+sun: [sun, part-shade]
+soil: {types: [any, well-drained], note: "Not chalky or wet."}
+moisture: [medium, dry]
+bloom: {periods: [jun-1, jun-3], colours: [white, cream], note: "Small, liked by bees."}
+foliage: {autumn: {periods: [oct-1, oct-3], colours: [yellow, orange, brown]}, note: "Light green, curled and deeply cut leaves."}
+winter: {periods: [nov-1, mar-3], what: "Red-brown zigzag twigs."}
+pruning:
+  group: renewal
+  prefer: [[mar-1, apr-1]]
+  avoid: [[apr-2, may-2]]
+  avoid_reason: "Bud burst."
+  amount: "None needed; a few of the oldest stems at the base when it grows dull."
+drawn: {as: bush, species: boxwood}
+guessed: [foliage.autumn.periods, winter.periods, pruning, bloom.periods]
+sources:
+  - {name: "Essunga Plantskola: Stephanandra incisa crispa", url: "https://essungaplantskola.se/katalog/trad-buskar/stephanandra-stefanandra/stephanandra-incisa-crispa/", for: [size, hardiness, sun, soil, moisture, foliage.autumn]}
+  - {name: "Splendor Plant: Neillia incisa crispa", url: "https://www.splendorplant.se/sortiment/neillia-incisa-crispa-neiinccr4050c035", for: [size, hardiness, sun, soil, bloom, foliage.autumn]}
+  - {name: "Blomsterlandet: Liten stefanandra crispa", url: "https://www.blomsterlandet.se/vaxter/utomhus/prydnadsbuskar/ovriga-prydnadsbuskar/liten-stefanandra-crispa-20917", for: [size, hardiness, sun, soil, moisture, bloom, foliage.autumn, winter]}
+  - {name: "Riksförbundet Svensk Trädgård: faktablad 33, Beskärning av buskar", url: "https://svensktradgard.se/media/qzqp3gbv/faktablad_33_beskarning_buskar.pdf", for: [pruning.amount]}

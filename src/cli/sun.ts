@@ -4,7 +4,7 @@ import { dirname, resolve } from 'node:path';
 import { loadHouse } from '../core/index.ts';
 import { studyDay, defaultDates, type DayStudy, type Place } from '../core/sun-study.ts';
 import { incidenceOf, isSun, sunAt, sunMinutes, sunTable } from '../core/sun-table.ts';
-import { BARE_PASS, FULL_SUN, gardenSun, LOW_SUN, PART_SHADE, type SunClass } from '../core/garden-sun.ts';
+import { BARE_PASS, FULL_SUN, gardenSun, LOW_SUN, MIDDAY, MIDDAY_FULL_SUN, PART_SHADE, type SunClass } from '../core/garden-sun.ts';
 import { neighbours } from '../build.ts';
 import { plannedHouse } from '../core/part-states.ts';
 import type { House } from '../core/spec.ts';
@@ -25,8 +25,9 @@ The sun table publish ships to Home Assistant for the windows and terraces ha_en
 site.context neighbours and terrain block the sun): per element, in sun at --at (default now) and sun minutes that UTC day.
 
 home-studio sun <house.yaml> --beds [--year YYYY] [--lat N --lon E] [--north DEG] [--json]   (#1015)
-Hours of direct sun a day on each garden bed and lawn, by month, and full sun (${FULL_SUN} h or more a day in the growing season),
-part shade (${PART_SHADE} to ${FULL_SUN} h) or shade. MODELLED under a clear sky from what is drawn, not measured. In the way: walls, roofs,
+Hours of direct sun a day on each garden bed and lawn, by month, and full sun (${FULL_SUN} h or more a day in the growing season,
+at least ${MIDDAY_FULL_SUN} of them in the ${MIDDAY} hours round noon by the sun), part shade (${PART_SHADE} h or more) or shade. Low morning and evening sun
+alone, as on the north side of a house, is part shade. MODELLED under a clear sky from what is drawn, not measured. In the way: walls, roofs,
 site.context neighbours, terrain, and trees, bushes and hedges; a bare tree lets ${BARE_PASS * 100} % of the sun through, hedges and evergreens
 none. The sun counts from ${LOW_SUN}° over the horizon. Not fences, garden walls, sheds or trees outside the drawing.`;
 
@@ -127,7 +128,7 @@ async function beds(read: House, file: string, opt: Record<string, string>): Pro
   console.log(`in the way: ${r.obstructions.join(', ')}; the sun counts from ${r.low_sun}° over the horizon`);
   console.log(`${''.padEnd(wide)}${MONTHS.map((m) => m.padStart(5)).join('')}  ${MONTHS[r.season[0]! - 1]}-${MONTHS[r.season.at(-1)! - 1]}`);
   console.log(`${'at most'.padEnd(wide)}${hours(r.sun_up)}`);
-  for (const p of r.places) console.log(`${p.name.padEnd(wide)}${hours(p.months)}  ${p.season.toFixed(1)} h, ${CLASSES[p.class]}${p.most - p.least >= 2 ? ` (${p.least.toFixed(1)} to ${p.most.toFixed(1)} h across it)` : ''}${p.plants_take >= 0.1 ? `; trees, bushes and hedges take ${p.plants_take.toFixed(1)} h` : ''}`);
-  console.log(`full sun: ${r.full_sun} h or more a day in ${MONTHS[r.season[0]! - 1]} to ${MONTHS[r.season.at(-1)! - 1]}; part shade: ${r.part_shade} to ${r.full_sun} h; shade: less`);
+  for (const p of r.places) console.log(`${p.name.padEnd(wide)}${hours(p.months)}  ${p.season.toFixed(1)} h, ${CLASSES[p.class]}; ${p.midday.toFixed(1)} h of it round noon${p.most - p.least >= 2 ? ` (${p.least.toFixed(1)} to ${p.most.toFixed(1)} h across it)` : ''}${p.plants_take >= 0.1 ? `; trees, bushes and hedges take ${p.plants_take.toFixed(1)} h` : ''}`);
+  console.log(`full sun: ${r.full_sun} h or more a day in ${MONTHS[r.season[0]! - 1]} to ${MONTHS[r.season.at(-1)! - 1]}; at least ${r.midday_full_sun} of them in the ${r.midday} hours round noon by the sun; part shade: ${r.part_shade} h or more; shade: less`);
   return 0;
 }

@@ -1,0 +1,33 @@
+# Raspberry. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: rubus-idaeus
+names: {scientific: "Rubus idaeus", sv: Hallon, en: Raspberry, also: [Trädgårdshallon]}
+type: berry
+uses: [edible, pollinators]
+size: {height: [1.2, 2], spread: [0.5, 0.7]}
+evergreen: false
+hardiness: {zone: 5, note: "'Preussen' zone 1-5; autumn raspberries only to zone 2 or 3."}
+sun: [sun]
+soil: {types: [humus-rich, loam, well-drained]}
+moisture: [medium]
+bloom: {periods: [jun-1, jun-3], colours: [white]}
+berries: {periods: [jul-2, aug-3], colours: [red], edible: true}
+pruning:
+  group: cut-back
+  prefer: [aug-2, sep-3]
+  amount: "Every cane that has borne fruit, at the ground. Keep 8-10 of the new ones a metre."
+  how: "Right after the harvest. The spent canes have grey-white bark."
+care:
+  - {task: fertilise, when: [apr-2, may-1], note: "Manure or compost every spring; not late in the season."}
+cultivation:
+  plant_out: [[apr-1, may-1], [sep-3, oct-3]]
+  harvest: [jul-2, aug-3]
+  frost: hardy
+  spacing: 0.6
+  row_spacing: 1.75
+  note: "Summer raspberries bear on last year's canes. Autumn raspberries bear on this year's from August and are cut to the ground after harvest. Most need wires. A good row lasts ten years or more."
+drawn: {as: bush, species: shrub}
+guessed: [size, sun, moisture, cultivation.plant_out, cultivation.harvest, cultivation.frost, bloom, berries.periods]
+sources:
+  - {name: "Koloniträdgårdsförbundet: Lätt om odling 1-56 (nr 5, 12, 14, 23 and 27)", url: "https://koloni.org/wp-content/uploads/2024/04/LOO_nr_01-56_ALLA.pdf", for: [cultivation.spacing, cultivation.row_spacing, pruning, care, soil]}
+  - {name: "Bygghemma: Trädgårdshallon Preussen", url: "https://www.bygghemma.se/tradgard-och-utemiljo/odling-och-tradgardsskotsel/vaxter-och-plantor/barbuskar/buske-ljusrott-tradgardshallon-omnia-garden-preussen-40-60-cm/p-938473", for: [hardiness]}

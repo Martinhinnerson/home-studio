@@ -1,0 +1,31 @@
+# Weigela. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: weigela-florida
+names: {scientific: Weigela florida, sv: Rosenprakttry, en: Weigela, also: [Prakttry]}
+type: shrub
+uses: [specimen, hedge, pollinators]
+size: {height: [1, 2], spread: [1, 2], note: "'Minuet' and other small ones stay at 0.5-0.7 m."}
+evergreen: false
+hardiness: {zone: 3, note: "'Korea' E zone 1-3 (4), the hardiest; other cultivars often 1-2 (3), and their shoot tips may freeze."}
+sun: [sun, part-shade]
+soil: {types: [humus-rich, loam, well-drained]}
+moisture: [medium]
+bloom: {periods: [jun-1, jun-3], colours: [pink, red], note: "Bells along last year's shoots. Some cultivars give a few more flowers later in summer."}
+pruning:
+  group: renewal
+  prefer: [[jul-1, jul-3]]
+  avoid: [[apr-2, may-2]]
+  avoid_reason: "Bud burst; and it flowers on last year's wood."
+  amount: "Two or three of the oldest stems at the base each year."
+  how: "Right after flowering. In spring take away only what has frozen."
+cultivars:
+  - {name: Korea, note: "E-planta, carmine pink, 1.5 m."}
+  - {name: Minuet, note: "Low, purple-tinted leaves; zone 1-4 at one retailer."}
+drawn: {as: bush, species: shrub}
+guessed: [moisture, pruning, bloom.periods]
+sources:
+  - {name: "Essunga Plantskola: Weigela florida korea e", url: "https://essungaplantskola.se/katalog/trad-buskar/weigela-prakttry/weigela-florida-korea-e/", for: [size, hardiness, sun, bloom]}
+  - {name: "E-planta: Weigela florida korea e", url: "https://eplanta.com/vaxter_yrkesanvandar/weigela-florida-korea-e/", for: [size, hardiness, sun]}
+  - {name: "Splendor Plant: Weigela florida korea e weifloko", url: "https://www.splendorplant.se/sortiment/weigela-florida-korea-e-weifloko-e4050c050", for: [size, hardiness, sun, soil, bloom]}
+  - {name: "Splendor Plant: Weigela florida polka", url: "https://www.splendorplant.se/sortiment/weigela-florida-polka-weiflopo4050c050", for: [size, hardiness, sun, soil, bloom]}
+  - {name: "Blomsterlandet: Prakttry minuet", url: "https://www.blomsterlandet.se/vaxter/utomhus/prydnadsbuskar/ovriga-prydnadsbuskar/prakttry-minuet-27382", for: [size, hardiness, sun, soil, moisture, bloom]}

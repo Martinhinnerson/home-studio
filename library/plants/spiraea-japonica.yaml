@@ -1,0 +1,38 @@
+# Japanese spirea. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: spiraea-japonica
+names: {scientific: Spiraea japonica, sv: Praktspirea, en: Japanese spirea, also: [Rosenspirea]}
+type: shrub
+uses: [hedge, edging, ground-cover, pollinators]
+size: {height: [0.5, 1.5], spread: [0.6, 1.5], note: "'Little Princess' 0.5-0.8 m, 'Froebelii' about 1 m."}
+evergreen: false
+hardiness: {zone: 5, note: "Zone 1-5; some nurseries say 6."}
+sun: [sun, part-shade]
+soil: {types: [any, well-drained], note: "Any but the poorest."}
+moisture: [medium, dry]
+bloom: {periods: [jun-3, aug-3], colours: [pink, red, white], note: "Flat heads. 'Little Princess' opens first, 'Froebelii' goes on into September."}
+foliage: {autumn: {periods: [oct-1, oct-3], colours: [yellow, orange, red]}}
+pruning:
+  group: spring-hard
+  prefer: [[mar-1, apr-2]]
+  avoid: [[may-2, aug-3]]
+  avoid_reason: "It flowers on this year's shoots: a later cut removes them."
+  amount: "Hard, every spring: down to 10-15 cm."
+  how: "Before the leaves open."
+care:
+  - {task: deadhead, when: [jul-3, sep-1], note: "Clipping off the brown heads brings a few more flowers."}
+cultivars:
+  - {name: Little Princess, note: "E-planta, low, light pink."}
+  - {name: Froebelii, note: "Dark pink, for low hedges."}
+  - {name: Magic Carpet, note: "Red-orange young leaves."}
+drawn: {as: bush, species: boxwood}
+guessed: [foliage.autumn.periods, pruning.avoid, care, cultivars]
+sources:
+  - {name: "Essunga Plantskola: Spiraea japonica little princess e", url: "https://essungaplantskola.se/katalog/trad-buskar/spiraea/spiraea-japonica-little-princess-e/", for: [size, hardiness, sun, soil, moisture, bloom, foliage.autumn]}
+  - {name: "Essunga Plantskola: Spiraea japonica froebelii", url: "https://essungaplantskola.se/katalog/trad-buskar/spiraea/spiraea-japonica-froebelii/", for: [size, hardiness, sun, moisture, bloom, foliage.autumn]}
+  - {name: "E-planta: Spiraea japonica little princess e", url: "https://eplanta.com/vaxter_yrkesanvandar/spiraea-japonica-little-princess-e/", for: [size, hardiness, sun, soil, pruning.prefer]}
+  - {name: "Splendor Plant: Spiraea japonica little princess e spijaplp", url: "https://www.splendorplant.se/sortiment/spiraea-japonica-little-princess-e-spijaplp-e4050c020", for: [size, hardiness, sun, soil, bloom, foliage.autumn]}
+  - {name: "Splendor Plant: Spiraea japonica froebelii", url: "https://www.splendorplant.se/sortiment/spiraea-japonica-froebelii-spijapfr4050c035", for: [size, hardiness, sun, soil, bloom, foliage.autumn]}
+  - {name: "Blomsterlandet: Praktspirea little princess", url: "https://www.blomsterlandet.se/vaxter/utomhus/prydnadsbuskar/spirea/praktspirea-little-princess-31330", for: [size, hardiness, sun, soil, bloom, foliage.autumn]}
+  - {name: "Riksförbundet Svensk Trädgård: faktablad 33, Beskärning av buskar", url: "https://svensktradgard.se/media/qzqp3gbv/faktablad_33_beskarning_buskar.pdf", for: [pruning]}
+  - {name: "Artportalen through GBIF: 217 reports in flower at 58.5-60.5°N, as counted in library/plants-observed", url: "https://doi.org/10.15468/kllkyl", for: [bloom.periods]}

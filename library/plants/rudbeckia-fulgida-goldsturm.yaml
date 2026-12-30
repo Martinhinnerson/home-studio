@@ -1,0 +1,26 @@
+# Coneflower 'Goldsturm'. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: rudbeckia-fulgida-goldsturm
+names: {scientific: Rudbeckia fulgida 'Goldsturm', sv: Strålrudbeckia, en: Coneflower 'Goldsturm', also: [Black-eyed Susan]}
+type: perennial
+uses: [cut-flower, pollinators]
+size: {height: [0.6, 0.8], spread: [0.4, 0.6]}
+evergreen: false
+hardiness: {class: A}
+sun: [sun]
+soil: {types: [loam, clay, well-drained], note: "Moist but drained; light clay is fine."}
+moisture: [medium, moist]
+bloom: {periods: [jul-3, sep-3], colours: [yellow], note: "Golden with a dark eye."}
+winter: {periods: [oct-1, feb-3], what: "Black buttons on upright stems."}
+pruning: {group: cut-back, prefer: [[mar-3, apr-3]], amount: "The withered stems and leaves down to the ground."}
+care:
+  - {task: divide, when: [apr-2, may-1], every_years: 5}
+cultivation: {spacing: 0.35}
+drawn: {as: bed, species: shrub}
+guessed: [size.spread, winter.periods, care]
+sources:
+  - {name: "Perennagruppen: Rudbeckia fulgida 'Goldsturm' Strålrudbeckia", url: "https://perenner.se/vaxt/rudbeckia-fulgida-goldsturm-stralrudbeckia/", for: [size.height, hardiness, bloom, sun, soil, cultivation.spacing, moisture]}
+  - {name: "Blomsterlandet: Strålrudbeckia 'Goldsturm'", url: "https://www.blomsterlandet.se/vaxter/utomhus/perenner/halvhoga-perenner/stralrudbeckia-goldsturm-13004", for: [size.height, hardiness, bloom, sun, soil, pruning]}
+  - {name: "Essunga Plantskola: Rudbeckia fulgida var. sullivantii 'Goldsturm'", url: "https://essungaplantskola.se/katalog/perenner/alla-perenner/rudbeckia-fulgida-rudbeckia-fulgida-var-sullivantii-goldsturm/", for: [size.height, hardiness, bloom]}
+  - {name: "Perennagruppen: Vackra vinterrabatter", url: "https://perenner.se/vackra-vinterrabatter/", for: [winter.what]}
+  - {name: "Perennagruppen: Klippa perenner på våren eller hösten", url: "https://perenner.se/klippa-perenner-pa-varen-eller-hosten/", for: [pruning]}

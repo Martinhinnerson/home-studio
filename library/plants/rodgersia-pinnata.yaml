@@ -1,0 +1,28 @@
+# Featherleaf rodgersia. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: rodgersia-pinnata
+names: {scientific: Rodgersia pinnata, sv: Fingerrodgersia, en: Featherleaf rodgersia}
+type: perennial
+uses: [woodland, specimen]
+size: {height: [0.6, 1.2], spread: [0.7, 1], note: "'Bronze Peacock' about 60 cm, the species around 1 m."}
+evergreen: false
+hardiness: {class: A}
+sun: [part-shade, shade]
+soil: {types: [humus-rich, loam], note: "Rich, moist and out of the wind; fine by a pond."}
+moisture: [moist, wet]
+bloom: {periods: [jul-1, aug-1], colours: [cream, white, pink], note: "Large plumes."}
+foliage: {periods: [may-2, sep-2], colours: [green, bronze], note: "Huge, glossy, fingered leaves, bronze in spring in dark cultivars."}
+pruning: {group: cut-back, prefer: [[mar-3, apr-3]], amount: "The withered stems and leaves down to the ground."}
+care:
+  - {task: water, when: [jun-1, aug-3], note: "It does not stand drought."}
+cultivation: {spacing: 0.35}
+cultivars:
+  - {name: Bronze Peacock}
+  - {name: Chocolate Wings}
+drawn: {as: bed, species: shrub}
+guessed: [size.spread, foliage.periods, cultivars, care]
+sources:
+  - {name: "Perennagruppen: Rodgersia pinnata 'Bronze Peacook' Fingerrodgersia", url: "https://perenner.se/vaxt/rodgersia-pinnata-bronze-peacook-fingerrodgersia/", for: [size.height, hardiness, bloom, sun, soil, cultivation.spacing, moisture]}
+  - {name: "Blomsterlandet: Fingerrodgersia", url: "https://www.blomsterlandet.se/vaxter/utomhus/perenner/hoga-perenner/fingerrodgersia-29703", for: [size.height, hardiness, bloom, sun, soil, pruning]}
+  - {name: "Essunga Plantskola: Rodgersia pinnata", url: "https://essungaplantskola.se/katalog/perenner/alla-perenner/rodgersia-pinnata/", for: [size.height, hardiness, bloom]}
+  - {name: "Perennagruppen: Klippa perenner på våren eller hösten", url: "https://perenner.se/klippa-perenner-pa-varen-eller-hosten/", for: [pruning]}

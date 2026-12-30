@@ -1,0 +1,33 @@
+# Hedge cotoneaster. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: cotoneaster-lucidus
+names: {scientific: Cotoneaster lucidus, sv: Häckoxbär, en: Hedge cotoneaster, also: [Oxbär]}
+type: hedge
+uses: [hedge, screen, pollinators]
+size: {height: [1, 2.5], spread: [1, 2.5], note: "A clipped hedge is held at 1-1.5 m; about 60 cm apart."}
+evergreen: false
+hardiness: {zone: 7, note: "Zone 1-7."}
+sun: [sun, part-shade]
+soil: {types: [any, well-drained], ph: alkaline, note: "Likes lime; not wet. Stands salt and wind."}
+moisture: [medium, dry]
+bloom: {periods: [may-2, jun-2], colours: [pink, white], note: "Small, but bees fill the hedge."}
+foliage: {autumn: {periods: [sep-3, oct-3], colours: [orange, red, brown]}, note: "Dark glossy leaves with a strong autumn colour, late."}
+berries: {periods: [aug-3, nov-1], colours: [black], edible: false}
+pruning:
+  group: hedge
+  prefer: [[jun-3, jul-2], [aug-1, sep-1]]
+  avoid: [[apr-2, may-2]]
+  avoid_reason: "Bud burst."
+  amount: "This year's growth, once at midsummer and again in late summer if it grows strongly. A hedge gone bare below is cut down to 10-20 cm in February or March, about every tenth year."
+  how: "Narrower at the top than at the base. As a free bush, take a few of the oldest stems at the base instead."
+care:
+  - {task: pest-check, when: [jun-1, aug-3], note: "Shoots that wilt and blacken as if burnt may be fireblight: cut well below, burn."}
+drawn: {as: hedge, species: shrub}
+guessed: [size.note, foliage.autumn.periods, berries.periods, pruning.avoid, care]
+sources:
+  - {name: "Essunga Plantskola: Cotoneaster lucidus", url: "https://essungaplantskola.se/katalog/trad-buskar/cotoneaster-oxbar/cotoneaster-lucidus/", for: [size, hardiness, sun, soil, moisture, bloom, foliage.autumn, berries]}
+  - {name: "Splendor Plant: Cotoneaster lucidus", url: "https://www.splendorplant.se/sortiment/cotoneaster-lucidus-cotluc3518", for: [size, hardiness, sun, soil, bloom, foliage.autumn, berries]}
+  - {name: "Blomsterlandet: Hackoxbar", url: "https://www.blomsterlandet.se/vaxter/utomhus/prydnadsbuskar/ovriga-prydnadsbuskar/hackoxbar-5508", for: [size, hardiness, sun, soil, bloom, foliage.autumn, berries]}
+  - {name: "Riksförbundet Svensk Trädgård: faktablad 33, Beskärning av buskar", url: "https://svensktradgard.se/media/qzqp3gbv/faktablad_33_beskarning_buskar.pdf", for: [pruning]}
+  - {name: "Blomsterlandet: Beskära och klippa häck", url: "https://www.blomsterlandet.se/tips-rad/tradgard/hackvaxter/beskara-och-klippa-hack", for: [pruning]}
+  - {name: "Artportalen through GBIF: 63 reports in flower at 58.5-60.5°N, as counted in library/plants-observed", url: "https://doi.org/10.15468/kllkyl", for: [bloom.periods]}

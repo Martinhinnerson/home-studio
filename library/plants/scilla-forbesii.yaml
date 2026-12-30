@@ -1,0 +1,28 @@
+# Glory of the snow. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: scilla-forbesii
+names: {scientific: Scilla forbesii, sv: Vårstjärna, en: Glory of the snow, also: [Chionodoxa forbesii, Chionodoxa]}
+type: bulb
+uses: [naturalising, woodland, pollinators]
+size: {height: [0.1, 0.15], spread: [0.05, 0.1]}
+evergreen: false
+hardiness: {note: "Bulbs have no class. Vigorous and lasting; spreads by itself."}
+sun: [sun, part-shade]
+soil: {types: [humus-rich, well-drained]}
+moisture: [medium]
+bloom: {periods: [mar-3, apr-3], colours: [blue, white, pink], note: "Blue stars with a white eye, together with the squills. Two close relatives, Scilla luciliae and Scilla sardensis, flower at the same time and are often sold under the same name."}
+pruning:
+  group: bulb
+  avoid: [[may-1, jun-1]]
+  avoid_reason: "The leaves feed the bulb for next year: leave them until they have withered."
+care:
+  - {task: plant, when: [sep-1, oct-3], note: "About twice as deep as the bulb is high, in groups."}
+cultivation: {depth: 0.07, spacing: 0.07}
+cultivars:
+  - {name: Violet Beauty, note: "Pinkish lilac."}
+drawn: {as: bed}
+guessed: [size.spread, cultivation, pruning.avoid, bloom.colours, cultivars, hardiness, soil, moisture]
+sources:
+  - {name: "Blomsterlandet: Vårstjärna", url: "https://www.blomsterlandet.se/vaxter/utomhus/blomsterlok/ovriga-blomsterlokar/varstjarna-40902", for: [size.height, sun, bloom.colours, care]}
+  - {name: "Impecta: Liten Vårstjärna 40 st", url: "https://www.impecta.se/lokar-och-knolar/varblommande-lokar-och-knolar/tidig-blomsterlok/liten-varstjarna", for: [care]}
+  - {name: "Artportalen through GBIF: 649 reports in flower at 58.5-60.5°N, as counted in library/plants-observed", url: "https://doi.org/10.15468/kllkyl", for: [bloom.periods]}

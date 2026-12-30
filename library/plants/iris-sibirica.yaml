@@ -1,0 +1,29 @@
+# Siberian iris. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: iris-sibirica
+names: {scientific: Iris sibirica, sv: Strandiris, en: Siberian iris, also: [Rabattiris]}
+type: perennial
+uses: [cut-flower, specimen]
+size: {height: [0.6, 0.8], spread: [0.4, 0.6]}
+evergreen: false
+hardiness: {class: A, note: "An old garden plant for the whole of Sweden."}
+sun: [sun, part-shade]
+soil: {types: [any, loam, clay], note: "Good garden soil that holds moisture; fine beside water."}
+moisture: [moist, medium]
+bloom: {periods: [jun-1, jun-3], colours: [blue, purple, white, yellow], note: "The nurseries print June to July; the reports end in late June."}
+foliage: {periods: [may-1, sep-2], colours: [green], autumn: {periods: [oct-1, oct-2], colours: [yellow]}, note: "Narrow, upright, grass-like leaves."}
+pruning: {group: cut-back, prefer: [[mar-3, apr-3]], amount: "The withered stems and leaves down to the ground."}
+care:
+  - {task: divide, when: [aug-2, sep-2], every_years: 7, note: "When the clump is hollow in the middle; it dislikes being moved often."}
+cultivation: {spacing: 0.35}
+cultivars:
+  - {name: Blue King, note: "Dark blue-violet."}
+  - {name: Butter and Sugar, note: "White and yellow."}
+drawn: {as: bed, species: shrub}
+guessed: [size.spread, foliage, care, bloom.colours]
+sources:
+  - {name: "Perennagruppen: Iris Sibirica-Gr. 'Blue King' Rabattiris", url: "https://perenner.se/vaxt/iris-sibirica-gr-blue-king-rabattiris/", for: [size.height, hardiness, bloom.colours, sun, soil, cultivation.spacing, moisture]}
+  - {name: "Blomsterlandet: Rabattiris 'Blue King'", url: "https://www.blomsterlandet.se/vaxter/utomhus/perenner/hoga-perenner/rabattiris-blue-king-16364", for: [size.height, hardiness, bloom.colours, sun, soil, pruning]}
+  - {name: "Essunga Plantskola: Iris sibirica 'Blue King'", url: "https://essungaplantskola.se/katalog/perenner/alla-perenner/iris-sibirica-blue-king/", for: [size.height, hardiness, bloom.colours]}
+  - {name: "Perennagruppen: Klippa perenner på våren eller hösten", url: "https://perenner.se/klippa-perenner-pa-varen-eller-hosten/", for: [pruning]}
+  - {name: "Artportalen through GBIF: 44 reports in flower at 58.5-60.5°N, as counted in library/plants-observed", url: "https://doi.org/10.15468/kllkyl", for: [bloom.periods]}

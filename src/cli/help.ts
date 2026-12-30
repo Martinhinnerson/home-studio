@@ -114,6 +114,10 @@ export const USAGE: Record<string, string> = {
   scenario: `  home-studio scenario <house.yaml> [name|file] [--automations f.yaml] [--json] | --list  (automations vs synthetic arrival, leak, outage...; simulated)`,
   schedule: `  home-studio schedule <house.yaml> [rooms|finishes|openings|items|all] [--csv f] [--html f]  (room, finish, opening and item schedules, printable page, schedule --help)`,
   garden: `  home-studio garden  list <house.yaml> [--json]  (everything planted: which plant, variety, planting date, how many and in which bed)
+  home-studio garden  calendar <house.yaml> [--bed <name|uid>] [--json]  (the garden's year: when each plant flowers, has leaf colour, berries or winter interest, bed by bed)
+  home-studio garden  gaps <house.yaml> [--json]  (the weeks when a bed or the whole garden has nothing in bloom, or nothing to look at)
+  home-studio garden  fit <house.yaml> [--bed <name|uid>] [--json]  (does each plant fit its place: growing zone, sun, soil, moisture and room when grown)
+  home-studio garden  kitchen <house.yaml> [--year YYYY] [--bed <name|uid>] [--json] | sow [--date DATE] [--json]  (the vegetable beds' year with crop rotation; what can be sown or planted out now)
   home-studio garden  tasks <house.yaml> [--from DATE] [--to DATE] [--bed NAME] [--year [YYYY]] [--json]  (what to prune, feed, divide and water, and when)
   home-studio garden  done <house.yaml> <task-ref> [--skip] | observe <house.yaml> <thing|plant> <what>  [--date DATE] [--note TEXT] [--dry-run]  (the private garden journal)`,
   hidden: `  home-studio hidden <house.yaml> list [--floor F]|at <wall-id> <along> <height> [--clearance m]|section <wall-id> [--json]  (hidden wiring, pipes, studs; drill check)`,

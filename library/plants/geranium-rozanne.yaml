@@ -1,0 +1,23 @@
+# Cranesbill 'Rozanne'. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: geranium-rozanne
+names: {scientific: Geranium 'Rozanne', sv: Trädgårdsnäva 'Rozanne', en: Cranesbill 'Rozanne', also: ["Geranium 'Gerwat'"]}
+type: perennial
+uses: [ground-cover, pollinators, container, edging]
+size: {height: [0.4, 0.6], spread: [0.6, 0.9], note: "Weaves between its neighbours."}
+evergreen: false
+hardiness: {class: B}
+sun: [sun, part-shade]
+soil: {types: [humus-rich, well-drained, loam]}
+moisture: [medium]
+bloom: {periods: [jun-2, oct-1], colours: [blue, purple], note: "Blue-violet with a pale eye; one of the longest flowering of all perennials."}
+pruning: {group: cut-back, prefer: [[mar-3, apr-3]], amount: "The withered stems and leaves down to the ground."}
+care:
+  - {task: cut-back, when: [jul-3, aug-1], note: "If it sprawls: shorten the shoots by half, and it fills out again."}
+cultivation: {spacing: 0.3}
+drawn: {as: bed, species: shrub}
+guessed: [size.spread, care, moisture]
+sources:
+  - {name: "Blomsterlandet: Trädgårdsnäva ROZANNE ('Gerwat')", url: "https://www.blomsterlandet.se/vaxter/utomhus/perenner/halvhoga-perenner/tradgardsnava-rozanne-gerwat-78493", for: [size.height, hardiness, bloom, sun, soil, pruning]}
+  - {name: "Essunga Plantskola: Geranium 'Rozanne'", url: "https://essungaplantskola.se/katalog/perenner/alla-perenner/geranium-rozanne/", for: [size.height, hardiness, bloom, sun, cultivation.spacing]}
+  - {name: "Perennagruppen: Klippa perenner på våren eller hösten", url: "https://perenner.se/klippa-perenner-pa-varen-eller-hosten/", for: [pruning]}

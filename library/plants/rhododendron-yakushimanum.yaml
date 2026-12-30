@@ -1,0 +1,35 @@
+# Yakushimanum hybrid rhododendrons. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: rhododendron-yakushimanum
+names: {scientific: Rhododendron (Yakushimanum-gruppen), sv: Yakushimarododendron, en: Yakushimanum rhododendron, also: [Dvärgrododendron, Rododendron, Fantastica]}
+type: shrub
+uses: [specimen, edging, container, woodland]
+size: {height: [0.7, 1.2], spread: [0.8, 2], note: "A dense low cushion."}
+evergreen: true
+hardiness: {zone: 3, note: "'Fantastica' zone 1-3, 'Koichiro Wada' 1-4."}
+sun: [part-shade, sun]
+soil: {types: [humus-rich, well-drained], ph: acid}
+moisture: [moist, medium]
+bloom: {periods: [may-3, jun-2], colours: [pink, white], note: "Dark pink buds open pink and fade to white, so the bush shows several shades at once."}
+foliage: {periods: [jun-2, jul-3], colours: [silver], note: "New shoots with a silvery felt."}
+winter: {periods: [nov-1, mar-3], what: "Evergreen, glossy, with pale felt under the leaves."}
+pruning:
+  group: evergreen-light
+  prefer: [[jun-2, jul-1]]
+  amount: "None. Break off the spent trusses by hand."
+care:
+  - {task: deadhead, when: [jun-2, jul-1]}
+  - {task: mulch, when: [may-1, may-3], note: "Bark, leaves or needles over the roots."}
+  - {task: water, when: [[jun-1, aug-3], [sep-3, oct-3]], note: "In dry weeks, and well before the ground freezes."}
+  - {task: winter-protect, when: [feb-2, apr-1], note: "Shade it from the spring sun while the ground is frozen."}
+cultivars:
+  - {name: Fantastica, note: "Pink with a white throat."}
+  - {name: Koichiro Wada, note: "Pink buds, white flowers."}
+drawn: {as: bush, species: boxwood}
+guessed: [foliage.periods, winter.periods, pruning, care, bloom.periods]
+sources:
+  - {name: "Essunga Plantskola: Rhododendron yakushimanum fantastica", url: "https://essungaplantskola.se/katalog/rhododendron/ovriga-hybrider/yakushimanumhybrider/rhododendron-yakushimanum-fantastica/", for: [size, hardiness, sun, soil, moisture, bloom]}
+  - {name: "Essunga Plantskola: Rhododendron yakushimanum koichiro wada", url: "https://essungaplantskola.se/katalog/rhododendron/ovriga-hybrider/yakushimanumhybrider/rhododendron-yakushimanum-koichiro-wada/", for: [size, hardiness, sun, soil, moisture, bloom]}
+  - {name: "Splendor Plant: Rhododendron (yakush ) fantastica", url: "https://www.splendorplant.se/sortiment/rhododendron-(yakush-)-fantastica-rhoyakfa4173c200", for: [size, hardiness, sun, soil]}
+  - {name: "Splendor Plant: Rhododendron (yakush ) sneezy", url: "https://www.splendorplant.se/sortiment/rhododendron-(yakush-)-sneezy-rhoyaksn4159c050", for: [size, hardiness, sun, soil]}
+  - {name: "Blomsterlandet: Yakushimanum rododendron percy wiseman", url: "https://www.blomsterlandet.se/vaxter/utomhus/prydnadsbuskar/rododendron/yakushimanum-rododendron-percy-wiseman-33595", for: [size, hardiness, sun, soil, bloom, foliage]}

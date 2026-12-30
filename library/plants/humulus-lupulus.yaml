@@ -1,0 +1,35 @@
+# Hop. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: humulus-lupulus
+names: {scientific: Humulus lupulus, sv: Humle, en: Hop, also: [Hops]}
+type: climber
+uses: [screen, edible]
+size: {height: [4, 6], spread: [1, 3], note: "Dies to the ground each winter and climbs the whole way again; spreads by its roots."}
+evergreen: false
+hardiness: {zone: 5, note: "Swedish 'Korsta' zone 1-5, the species 1-6."}
+sun: [part-shade, sun]
+soil: {types: [humus-rich, loam]}
+moisture: [moist, medium]
+bloom: {periods: [jul-1, sep-1], colours: [green], note: "The female flowers grow into the cones. A retailer says June to July for the flowers alone; people report it from July until the cones are ripe."}
+berries: {periods: [aug-1, sep-3], colours: [green], edible: true, note: "The hop cones, for beer; only on female plants."}
+pruning:
+  group: cut-back
+  prefer: [[mar-1, apr-1], [oct-3, nov-3]]
+  amount: "Everything down to 10-15 cm above the ground."
+  how: "In late winter, or late in autumn when the shoots have withered."
+care:
+  - {task: thin, when: [may-1, may-3], note: "Keep the strongest shoots; the young ones cut away can be eaten like asparagus."}
+  - {task: tie-in, when: [may-2, jun-3], note: "Give it tall poles, strings or wires."}
+cultivation: {harvest: [aug-2, sep-1]}
+cultivars:
+  - {name: Korsta, note: "Old Swedish hop from Medelpad."}
+  - {name: Nordbräu, note: "Female, larger cones."}
+  - {name: Aureus, note: "Guldhumle, yellow leaves."}
+drawn: {as: bed, note: "No climber is drawn yet: record it as a row in a bed, or on the bush or wall it climbs."}
+guessed: [size.spread, berries.periods, care, cultivars]
+sources:
+  - {name: "Essunga Plantskola: Humulus lupulus", url: "https://essungaplantskola.se/katalog/klattervaxter/humulus-humle/humulus-lupulus/", for: [size, hardiness, sun, soil, moisture, berries]}
+  - {name: "Splendor Plant: Humulus lupulus korsta humlupko", url: "https://www.splendorplant.se/sortiment/humulus-lupulus-korsta-humlupko-f7020c020", for: [size, hardiness, sun, soil, berries, cultivation]}
+  - {name: "Stångby Plantskola: Humulus lupulus humle", url: "https://stangby.nu/sortiment/humulus-lupulus-humle/", for: [size, hardiness]}
+  - {name: "Blomsterlandet: Humle nordbrau", url: "https://www.blomsterlandet.se/vaxter/utomhus/klangvaxter/ovriga-klangvaxter/humle-nordbrau-7705", for: [size, hardiness, sun, soil, moisture, bloom, pruning]}
+  - {name: "Artportalen through GBIF: 49 reports in flower at 58.5-60.5°N, as counted in library/plants-observed", url: "https://doi.org/10.15468/kllkyl", for: [bloom.periods]}

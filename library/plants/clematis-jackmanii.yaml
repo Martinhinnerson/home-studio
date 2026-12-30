@@ -1,0 +1,36 @@
+# Late large-flowered clematis, 'Jackmanii'. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: clematis-jackmanii
+names: {scientific: Clematis (Jackmanii-gruppen) 'Jackmanii', sv: Sen storblommig klematis, en: Late large-flowered clematis, also: [Jackmanii, Klematis]}
+type: climber
+uses: [screen, specimen, container]
+size: {height: [2, 4], spread: [1, 2]}
+evergreen: false
+hardiness: {zone: 4, note: "Zone 1-4."}
+sun: [part-shade, sun]
+soil: {types: [humus-rich, loam, well-drained], note: "Deep and rich; likes lime."}
+moisture: [medium, moist]
+bloom: {periods: [jul-1, sep-2], colours: [purple, blue], note: "Flowers about 10 cm across. In warm places from late June."}
+pruning:
+  group: clematis-3
+  prefer: [[mar-2, apr-2]]
+  avoid: [[may-2, sep-1]]
+  avoid_reason: "It flowers on this year's growth."
+  amount: "Everything down to two pairs of buds, about 20 cm above the ground."
+  how: "Early spring. One Swedish fact sheet cuts lower still, to 5-10 cm."
+care:
+  - {task: tie-in, when: [may-2, jul-2], note: "Lead the new shoots onto the support while they are short."}
+  - {task: fertilise, when: [apr-3, jun-2]}
+  - {task: water, when: [jun-1, aug-3], note: "Shade the base with a low plant or mulch."}
+cultivars:
+  - {name: Jackmanii, note: "Blue-violet, the classic."}
+  - {name: Rouge Cardinal, note: "Wine red."}
+  - {name: Ville de Lyon, note: "Carmine."}
+drawn: {as: bed, note: "No climber is drawn yet: record it as a row in a bed, or on the bush or wall it climbs."}
+guessed: [size.spread, moisture, pruning.avoid, care, cultivars, bloom.periods]
+sources:
+  - {name: "Essunga Plantskola: Clematis jackmanii gruppen jackmanii", url: "https://essungaplantskola.se/katalog/klattervaxter/clematis-klematis/clematis-jackmanii-gruppen-jackmanii/", for: [size, hardiness, sun, soil, bloom]}
+  - {name: "Splendor Plant: Clematis (sen storbl ) jackmanii", url: "https://www.splendorplant.se/sortiment/clematis-(sen-storbl-)-jackmanii-clesstja7020cp020", for: [size, hardiness, sun, soil, bloom]}
+  - {name: "Blomsterlandet: Sen storblommig klematis jackmanii", url: "https://www.blomsterlandet.se/vaxter/utomhus/klangvaxter/klematis/sen-storblommig-klematis-jackmanii-30449", for: [size, hardiness, sun, soil, moisture, bloom]}
+  - {name: "Riksförbundet Svensk Trädgård: faktablad 43, Beskärning av klätterväxter", url: "https://svensktradgard.se/media/4qkhsayy/faktablad_43_beskarning_klattervaxter.pdf", for: [pruning]}
+  - {name: "Blomsterlandet: Så här beskär du klematis", url: "https://www.blomsterlandet.se/tips-rad/tradgard/klangvaxter/sa-har-beskar-du-klematis", for: [pruning]}

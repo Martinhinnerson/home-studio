@@ -1,0 +1,28 @@
+# Asiatic lilies as a group. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: lilium-asiatic
+names: {scientific: Lilium (Asiatiska hybrider), sv: Asiatlilja, en: Asiatic lily, also: [Lilja, Lily]}
+type: bulb
+uses: [cut-flower, container, specimen]
+size: {height: [0.8, 1], spread: [0.2, 0.3]}
+evergreen: false
+hardiness: {class: A}
+sun: [sun, part-shade]
+soil: {types: [well-drained, humus-rich]}
+moisture: [medium]
+bloom: {periods: [jul-1, aug-1], colours: [red, orange, yellow, pink, white], note: "Many large flowers to a stem; most have little scent."}
+pruning: {group: bulb, avoid: [[aug-1, sep-2]], avoid_reason: "Leaves and stem feed the bulb: let them wither before they are cut, to the ground, in autumn or spring."}
+care:
+  - {task: plant, when: [sep-1, oct-3], note: "Two to three times as deep as the bulb is high, out of the wind. Bulbs are also sold in spring."}
+  - {task: deadhead, when: [jul-2, aug-2]}
+  - {task: pest-check, when: [may-1, jul-2], note: "The red lily beetle and its larvae: pick them off."}
+cultivation: {depth: 0.15, spacing: 0.25}
+cultivars:
+  - {name: Red Velvet, note: "Dark red with spots."}
+  - {name: Pearl Melanie, note: "Yellow."}
+drawn: {as: bed}
+guessed: [size.spread, bloom.note, cultivation, pruning.avoid, care, bloom.colours, moisture]
+sources:
+  - {name: "Blomsterlandet: Asiatlilja 'Red Velvet'", url: "https://www.blomsterlandet.se/vaxter/utomhus/perenner/hoga-perenner/asiatlilja-red-velvet-308295", for: [size.height, hardiness, sun, bloom]}
+  - {name: "Impecta: Asiatlilja 'Pearl Melanie' 2 st", url: "https://www.impecta.se/lokar-och-knolar/varblommande-lokar-och-knolar/liljor/asiatlilja-pearl-melanie", for: [care, bloom.colours]}
+  - {name: "Odla.nu: Lilja", url: "https://www.odla.nu/blogs/vaextlexikon/lilja", for: [sun, soil, pruning.avoid_reason]}

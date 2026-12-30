@@ -1,0 +1,35 @@
+# Dill. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: anethum-graveolens
+names: {scientific: "Anethum graveolens", sv: Dill, en: Dill}
+type: herb
+uses: [edible]
+size: {height: [0.5, 1], spread: [0.1, 0.2]}
+evergreen: false
+hardiness: {note: "Sown or planted anew every year, so it has no zone; the season has to be long enough."}
+sun: [sun]
+soil: {types: [loam, humus-rich]}
+moisture: [medium]
+pruning: {group: none}
+cultivation:
+  yearly: true
+  sow_outdoors: [apr-3, jul-2]
+  harvest: [jun-2, sep-3]
+  frost: light
+  soil_temp: 5
+  sow_every_weeks: 3
+  spacing: 0.07
+  row_spacing: 0.5
+  depth: 0.02
+  days_to_harvest: 50
+  rotation: root
+  note: "Sow a few times over the summer; for dill crowns in August, about midsummer. Move it to new soil each year: it easily gets fungal disease."
+drawn: {as: bed}
+guessed: [size, sun, soil, moisture, cultivation.frost, cultivation.sow_every_weeks, cultivation.days_to_harvest]
+sources:
+  - {name: "Impecta Fröhandel: seed catalogue 2016 (sowing and harvest months for Sweden as a whole)", url: "https://www.impecta.se/info/filer/Impecta2016_150px.pdf", for: [cultivation.sow_outdoors, cultivation.harvest]}
+  - {name: "Preppbox Fröer: odlingsbeskrivningar", url: "https://cdn.shopify.com/s/files/1/0593/6159/1487/files/Froer_WWW_svartvit.pdf", for: [cultivation.spacing, cultivation.row_spacing, cultivation.depth]}
+  - {name: "Koloniträdgårdsförbundet: Lätt om odling 7, Lättodlade grönsaker", url: "https://koloni.org/wp-content/uploads/2024/03/LOO-nr-07-KTF_Lattodlade-gronsaker_-webb.pdf", for: [cultivation.sow_outdoors]}
+  - {name: "Land: Så lyckas du med vårsådden", url: "https://www.land.se/tradgard/sa-lyckas-du-med-varsadden", for: [cultivation.soil_temp]}
+  - {name: "Odlingsdagboken: Såkalender (a hobby site)", url: "https://odlingsdagboken.com/sakalender", for: [cultivation.sow_every_weeks]}
+  - {name: "Riksförbundet Svensk Trädgård: Växelbruk och växtföljd", url: "https://svensktradgard.se/tradgardsrad/hallbar-odling/odla-egen-mat/vaxelbruk-och-vaxtfoljd/", for: [cultivation.rotation]}

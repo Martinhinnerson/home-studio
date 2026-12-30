@@ -1,0 +1,33 @@
+# Spinach. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: spinacia-oleracea
+names: {scientific: "Spinacia oleracea", sv: Spenat, en: Spinach}
+type: vegetable
+uses: [edible]
+size: {height: [0.15, 0.3], spread: [0.15, 0.25]}
+evergreen: false
+hardiness: {note: "Sown or planted anew every year, so it has no zone; the season has to be long enough."}
+sun: [sun, part-shade]
+soil: {types: [loam, humus-rich]}
+moisture: [moist]
+pruning: {group: none}
+cultivation:
+  yearly: true
+  sow_outdoors: [[apr-2, may-3], [aug-1, aug-3]]
+  harvest: [[jun-1, jun-3], [sep-1, oct-1]]
+  frost: hardy
+  soil_temp: 5
+  sow_every_weeks: 3
+  spacing: 0.2
+  row_spacing: 0.35
+  depth: 0.02
+  days_to_harvest: 45
+  rotation: root
+  note: "A crop for spring and autumn: it runs to flower in high summer. The spacing is for large plants; sow closer for small leaves."
+drawn: {as: bed}
+guessed: [size, sun, soil, moisture, cultivation.depth, cultivation.days_to_harvest, cultivation.rotation]
+sources:
+  - {name: "Impecta Fröhandel: seed catalogue 2016 (sowing and harvest months for Sweden as a whole)", url: "https://www.impecta.se/info/filer/Impecta2016_150px.pdf", for: [cultivation.sow_outdoors, cultivation.harvest]}
+  - {name: "Preppbox Fröer: odlingsbeskrivningar", url: "https://cdn.shopify.com/s/files/1/0593/6159/1487/files/Froer_WWW_svartvit.pdf", for: [cultivation.frost, cultivation.spacing, cultivation.row_spacing]}
+  - {name: "Koloniträdgårdsförbundet: Lätt om odling 1-56 (nr 5, 12, 14, 23 and 27)", url: "https://koloni.org/wp-content/uploads/2024/04/LOO_nr_01-56_ALLA.pdf", for: [cultivation.sow_every_weeks]}
+  - {name: "Land: Så lyckas du med vårsådden", url: "https://www.land.se/tradgard/sa-lyckas-du-med-varsadden", for: [cultivation.soil_temp]}

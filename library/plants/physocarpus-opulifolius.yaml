@@ -1,0 +1,34 @@
+# Ninebark. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: physocarpus-opulifolius
+names: {scientific: Physocarpus opulifolius, sv: Smällspirea, en: Ninebark, also: [Diabolo, Blåsspirea]}
+type: shrub
+uses: [screen, hedge, specimen, cut-flower, pollinators]
+size: {height: [1, 3], spread: [1, 3], note: "The green species reaches 2-4 m."}
+evergreen: false
+hardiness: {zone: 5, note: "'Diabolo' zone 1-5 at one nursery, 1-6 (7) at another; the green species 1-6."}
+sun: [sun, part-shade]
+soil: {types: [any, well-drained]}
+moisture: [medium, dry]
+bloom: {periods: [jun-1, jun-3], colours: [white, pink]}
+foliage: {periods: [may-2, sep-3], colours: [purple, red], autumn: {periods: [oct-1, oct-3], colours: [orange, red, purple]}, note: "'Diabolo' is grown for its dark red-purple leaves, darkest in sun. The species is green."}
+berries: {periods: [jul-2, aug-3], colours: [red], edible: false, note: "Red seed capsules that blacken in late summer."}
+pruning:
+  group: renewal
+  prefer: [[jul-1, jul-3]]
+  avoid: [[apr-2, may-2]]
+  avoid_reason: "Bud burst; and it flowers on older wood."
+  amount: "Two or three of the oldest stems at the base each year."
+  how: "After flowering. A harder cut in late winter gives larger, darker leaves and fewer flowers."
+cultivars:
+  - {name: Diabolo, note: "Dark red-purple leaves, 2-3 m."}
+  - {name: Dart's Gold, note: "Yellow leaves."}
+  - {name: Summer Wine, note: "Dark leaves, lower."}
+drawn: {as: bush, species: shrub}
+guessed: [foliage.periods, foliage.autumn.periods, berries.periods, pruning.avoid, pruning.how, cultivars, bloom.periods]
+sources:
+  - {name: "Essunga Plantskola: Physocarpus opulifolius diabolo", url: "https://essungaplantskola.se/katalog/trad-buskar/physocarpus-smallspireor/physocarpus-opulifolius-diabolo/", for: [size, hardiness, sun, soil, moisture, bloom, foliage]}
+  - {name: "Essunga Plantskola: Physocarpus opulifolius", url: "https://essungaplantskola.se/katalog/trad-buskar/physocarpus-smallspireor/physocarpus-opulifolius/", for: [size, hardiness, sun, soil, moisture, bloom, foliage]}
+  - {name: "Splendor Plant: Physocarpus opulifolius diabolo", url: "https://www.splendorplant.se/sortiment/physocarpus-opulifolius-diabolo-phyopudi4050c030", for: [size, hardiness, sun, soil, bloom]}
+  - {name: "Blomsterlandet: Smallspirea diabolo", url: "https://www.blomsterlandet.se/vaxter/utomhus/prydnadsbuskar/spirea/smallspirea-diabolo-4875", for: [size, hardiness, sun, soil, bloom, foliage, berries]}
+  - {name: "Riksförbundet Svensk Trädgård: faktablad 33, Beskärning av buskar", url: "https://svensktradgard.se/media/qzqp3gbv/faktablad_33_beskarning_buskar.pdf", for: [pruning.amount]}

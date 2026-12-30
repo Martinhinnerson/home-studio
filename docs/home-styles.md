@@ -108,6 +108,45 @@ until the alternative is adopted.
 
 Code: `src/core/style-apply.ts` (`planStyle`, pure: a raw house and `normalize(raw)` in, ops out) and `src/cli/style.ts`.
 
+## Furnishing a room (#977)
+
+```
+home-studio style furnish <house.yaml> <style> --room KEY [--kind K] [--replace] [--keep ID,ID] [--look] [--layout N]
+                          [--write --expect REV | --alt "Name"] [--json]
+```
+
+Up to five different layouts for one room (four by default), each with the style's own furniture, lamps, textiles and colours. A dry run
+lists them; `--layout N` with `--write --expect REV` makes one as a single edit batch, and with `--alt "Name"` keeps it
+as an alternative. The same house, room and style give the same layouts every time.
+
+- **Kinds:** `living`, `dining`, `bedroom`, `child`, `office`, `hall`, told from the room's name and then from what stands
+  in it, or given with `--kind`. A living room that is also the kitchen or dining room gets a dining table too. Kitchens
+  are built, not furnished (see the kitchen builder), and terraces, bathrooms and storage are left out: they are asked
+  for by name and refused with the reason.
+- **What stays:** TV and fireplace, kitchens and other built-in things, plumbing, everything linked to Home Assistant, things marked
+  `confirmed:`, things under a rule, every id in `--keep`, whatever carries one of those, and pieces the planner has
+  nothing to put in place of (a piano, an aquarium). The layout turns to them. **All other furniture stays too** and only what is missing is added, unless `--replace` is given.
+- **Order:** the main pieces (a TV bench and sofa, a table, a bed, a desk, a bench under coats), then the rug, lamps, storage,
+  pictures and plants, and last cushions, a throw, books and small plants. Curtains go up only on bare windows. A ceiling
+  lamp is added where the room has none. `--look` also applies the style to the room, as `style apply --rooms` does.
+- **Checks:** every layout is staged on the house and must pass what Check the house looks at: overlaps, walls, door swings
+  and ways through, blocked windows, room to pull out a chair, appliance doors. A way 0.8 m wide stays between the doors and up to the main pieces;
+  where the room is narrower already, no worse than it was. A piece that finds no place is left out and listed, with
+  `room` (nowhere it fits) or `way` (only where it would shut a way).
+
+Pots and lamps on window sills are not placed: the model does not say how deep a sill is, and the wall check counts what
+stands in a window's reveal as inside the wall.
+
+Code: `src/core/furnish/`: `site.ts` (the room: walls, windows, what must stay free, whether one can walk), `layout.ts`
+(one layout under way, a style's models and colours), `rooms.ts` (how each kind is furnished), `plan.ts` (`planFurnish`: what stays,
+the best of each way, staging and checking). Pure. `src/cli/furnish.ts` is the command.
+
+In the editor: a style's card ▸ **Furnish a room…** opens the card of Suggest layouts with the room, what to furnish it
+as, Replace the furniture that is there, and the style's colours. ‹ › or the arrow keys step through the layouts, each
+drawn in the house (`Editor.hold`); **Use this layout** is one step of undo, **Keep as an alternative…** writes a design
+alternative. `src/app/furnish-layouts.ts`, loaded with `import()` when it is opened; the search runs in the build worker.
+In the published editor these two scripts are kept offline when first used, not at the first visit (`isLaterScript` in tools/site.ts).
+
 ## In the editor (#978)
 
 House tab ▸ Alternatives and designs ▸ **Home styles** (a fold at its end, on a floor, at Roof and on the whole plot), or Search

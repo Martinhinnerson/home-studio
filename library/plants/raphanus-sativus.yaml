@@ -1,0 +1,32 @@
+# Radish. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: raphanus-sativus
+names: {scientific: "Raphanus sativus", sv: Rädisa, en: Radish}
+type: vegetable
+uses: [edible]
+size: {height: [0.1, 0.2], spread: [0.05, 0.1]}
+evergreen: false
+hardiness: {note: "Sown or planted anew every year, so it has no zone; the season has to be long enough."}
+sun: [sun]
+soil: {types: [loam, humus-rich]}
+moisture: [medium]
+pruning: {group: none}
+cultivation:
+  yearly: true
+  sow_outdoors: [apr-2, aug-2]
+  harvest: [may-3, sep-2]
+  frost: light
+  soil_temp: 5
+  sow_every_weeks: 2
+  spacing: 0.03
+  row_spacing: 0.15
+  depth: 0.01
+  days_to_harvest: 28
+  rotation: root
+  note: "Pull them as soon as they are ready: left in the ground they turn woody and hot. It is of the cabbage family, so not after cabbage where clubroot is a problem. It fits between potatoes."
+drawn: {as: bed}
+guessed: [size, sun, soil, moisture, cultivation.frost, cultivation.spacing, cultivation.row_spacing, cultivation.depth, cultivation.rotation]
+sources:
+  - {name: "Koloniträdgårdsförbundet: Lätt om odling 7, Lättodlade grönsaker", url: "https://koloni.org/wp-content/uploads/2024/03/LOO-nr-07-KTF_Lattodlade-gronsaker_-webb.pdf", for: [cultivation.sow_every_weeks, cultivation.days_to_harvest]}
+  - {name: "Impecta Fröhandel: seed catalogue 2016 (sowing and harvest months for Sweden as a whole)", url: "https://www.impecta.se/info/filer/Impecta2016_150px.pdf", for: [cultivation.sow_outdoors, cultivation.harvest]}
+  - {name: "Land: Så lyckas du med vårsådden", url: "https://www.land.se/tradgard/sa-lyckas-du-med-varsadden", for: [cultivation.soil_temp]}

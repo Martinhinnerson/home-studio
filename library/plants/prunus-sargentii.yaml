@@ -1,0 +1,29 @@
+# Sargent's cherry. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: prunus-sargentii
+names: {scientific: Prunus sargentii, sv: Bergkörsbär, en: Sargent's cherry}
+type: tree
+uses: [specimen, pollinators]
+size: {height: [8, 12], spread: [6, 9], note: "'Rancho' is the narrow form."}
+evergreen: false
+hardiness: {zone: 5, note: "Zone 1-5 (6): the hardiest of the pink ornamental cherries here."}
+sun: [sun, part-shade]
+soil: {types: [well-drained, loam, humus-rich], note: "Likes some lime."}
+moisture: [medium, dry]
+bloom: {periods: [apr-3, may-2], colours: [pink], note: "Single flowers on bare twigs as the leaves begin to open."}
+foliage: {periods: [may-1, may-3], colours: [bronze], autumn: {periods: [sep-2, oct-1], colours: [orange, red]}, note: "Copper-coloured when it opens; among the first trees to colour in autumn."}
+winter: {periods: [nov-1, apr-1], what: "Glossy red-brown bark."}
+pruning:
+  group: stone-fruit
+  prefer: [[jul-1, sep-2]]
+  avoid: [[nov-1, apr-3]]
+  avoid_reason: "Cherries bleed easily: cut only while the tree is in leaf."
+  amount: "None needed; only damaged and crossing branches."
+cultivars:
+  - {name: Rancho, note: "Narrow, for small gardens."}
+drawn: {as: tree, species: tree}
+guessed: [foliage.periods, foliage.autumn.periods, winter.periods, bloom.periods]
+sources:
+  - {name: "Essunga Plantskola: Prunus sargentii", url: "https://essungaplantskola.se/katalog/trad-buskar/prunus/prunus-sargentii/", for: [size, hardiness, sun, moisture, bloom, foliage]}
+  - {name: "Splendor Plant: Prunus sargentii prusar", url: "https://www.splendorplant.se/sortiment/prunus-sargentii-prusar-x5556k", for: [size, hardiness, sun, soil, bloom, foliage]}
+  - {name: "Blomsterlandet: Bergkorsbar", url: "https://www.blomsterlandet.se/vaxter/utomhus/prydnadstrad/bergkorsbar-370513", for: [size, hardiness, sun, soil, bloom, foliage, winter]}

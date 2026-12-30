@@ -1,0 +1,31 @@
+# Blackcurrant. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: ribes-nigrum
+names: {scientific: "Ribes nigrum", sv: Svart vinbär, en: Blackcurrant, also: [Svarta vinbär, Tistron]}
+type: berry
+uses: [edible]
+size: {height: [1.2, 1.5], spread: [1.5, 2]}
+evergreen: false
+hardiness: {zone: 5, note: "'Öjebyn' is listed for zone 1-5 or 1-6."}
+sun: [sun, part-shade]
+soil: {types: [loam, clay, well-drained]}
+moisture: [medium]
+bloom: {periods: [may-1, may-3], colours: [green]}
+berries: {periods: [jul-2, aug-2], colours: [black], edible: true}
+pruning:
+  group: renewal
+  prefer: [mar-1, apr-1]
+  amount: "About a third of the bush: it bears best on two-year-old shoots."
+  how: "Whole old branches at the base, and those that lie down. Leave no stubs. Late autumn does as well."
+cultivation:
+  plant_out: [[apr-1, apr-3], [sep-3, nov-1]]
+  harvest: [jul-2, aug-2]
+  frost: hardy
+  spacing: 1.75
+  note: "It comes into leaf very early, so plant in autumn or as early as you can in spring; a potted bush at any time. Full crop after four or five years. Frost can take the flowers."
+drawn: {as: bush, species: shrub}
+guessed: [moisture, cultivation.frost, bloom, berries.periods]
+sources:
+  - {name: "Koloniträdgårdsförbundet: Lätt om odling 1-56 (nr 5, 12, 14, 23 and 27)", url: "https://koloni.org/wp-content/uploads/2024/04/LOO_nr_01-56_ALLA.pdf", for: [cultivation.plant_out, cultivation.spacing, pruning, soil, sun]}
+  - {name: "Bygghemma: Svart vinbär Öjebyn E", url: "https://www.bygghemma.se/tradgard-och-utemiljo/odling-och-tradgardsskotsel/vaxter-och-plantor/barbuskar/barbuske-omnia-garden-svart-vinbar-ribes-nigrum-ojebyn-e/p-2119782", for: [size, hardiness]}
+  - {name: "Bauhaus: Svartvinbär Öjebyn", url: "https://www.bauhaus.se/svartvinbar-ojebyn-krukodlad", for: [cultivation.harvest]}

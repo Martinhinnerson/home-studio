@@ -1,0 +1,27 @@
+# Moss phlox. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: phlox-subulata
+names: {scientific: Phlox subulata, sv: Mossflox, en: Moss phlox, also: [Creeping phlox]}
+type: perennial
+uses: [ground-cover, edging, pollinators, container]
+size: {height: [0.1, 0.2], spread: [0.4, 0.6]}
+evergreen: true
+hardiness: {class: A, note: "A*: reliable, in well-drained soil; dislikes heavy, wet places."}
+sun: [sun]
+soil: {types: [well-drained, sandy], ph: alkaline}
+moisture: [dry, medium]
+bloom: {periods: [may-1, jun-1], colours: [purple, pink, white, red], note: "A sheet of flowers over needle-like leaves."}
+pruning: {group: none, amount: "Nothing needs cutting."}
+care:
+  - {task: winter-protect, when: [nov-1, nov-3], note: "Spruce twigs or leaves where there is little snow."}
+cultivation: {spacing: 0.35}
+cultivars:
+  - {name: Emerald Cushion Blue, note: "Pale lavender blue."}
+  - {name: Scarlet Flame}
+drawn: {as: bed, species: shrub}
+guessed: [size.spread, evergreen, bloom.colours, cultivars]
+sources:
+  - {name: "Perennagruppen: Phlox subulata 'Emerald Cushion Blue' Mossflox", url: "https://perenner.se/vaxt/phlox-subulata-emerald-cushion-blue-mossflox/", for: [size.height, hardiness, bloom.colours, sun, soil, cultivation.spacing, moisture]}
+  - {name: "Blomsterlandet: Mossflox 'Emerald Cushion Blue'", url: "https://www.blomsterlandet.se/vaxter/utomhus/perenner/laga-perenner/mossflox-emerald-cushion-blue-12798", for: [size.height, hardiness, pruning, care]}
+  - {name: "Essunga Plantskola: Phlox subulata 'Emerald Cushion Blue'", url: "https://essungaplantskola.se/katalog/perenner/alla-perenner/phlox-subulata-emerald-cushion-blue/", for: [size.height, hardiness, bloom.colours]}
+  - {name: "Artportalen through GBIF: 71 reports in flower at 58.5-60.5°N, as counted in library/plants-observed", url: "https://doi.org/10.15468/kllkyl", for: [bloom.periods]}

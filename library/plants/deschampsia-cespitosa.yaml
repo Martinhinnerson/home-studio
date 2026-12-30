@@ -1,0 +1,33 @@
+# Tufted hair grass. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: deschampsia-cespitosa
+names: {scientific: Deschampsia cespitosa, sv: Tuvtåtel, en: Tufted hair grass}
+type: grass
+uses: [woodland, naturalising, specimen]
+size: {height: [0.4, 0.8], spread: [0.4, 0.6]}
+evergreen: false
+hardiness: {class: A, note: "Wild all over Sweden."}
+sun: [part-shade, sun]
+soil: {types: [clay, loam, humus-rich], ph: acid, note: "Takes stiff clay; avoid limy soil."}
+moisture: [moist, medium]
+bloom: {periods: [jun-2, jul-3], colours: [yellow, bronze], note: "A golden mist above the tufts; the dry panicles stay on."}
+foliage: {periods: [apr-3, jun-1], colours: [green], autumn: {periods: [oct-1, nov-1], colours: [yellow]}, note: "Green early in spring, long before most grasses."}
+winter: {periods: [nov-1, feb-3], what: "Pale tufts and panicles that keep their shape."}
+pruning:
+  group: cut-back
+  prefer: [[mar-2, apr-1]]
+  avoid: [[oct-1, feb-3]]
+  avoid_reason: "Water that gets into cut straw rots the crown."
+  amount: "Down to 10-15 cm, early: it is among the first to grow."
+cultivation: {spacing: 0.4}
+cultivars:
+  - {name: Goldschleier, note: "Golden panicles."}
+  - {name: Palava}
+drawn: {as: bed, species: grass}
+guessed: [size.spread, foliage.periods, foliage.autumn.periods, winter.periods, bloom.colours]
+sources:
+  - {name: "Perennagruppen: Deschampsia cespitosa 'Goldschleier' Tuvtåtel", url: "https://perenner.se/vaxt/deschampsia-cespitosa-goldschleier-tuvtatel/", for: [size.height, hardiness, bloom.colours, sun, soil, cultivation.spacing, moisture]}
+  - {name: "Blomsterlandet: Tuvtåtel 'Goldschleier'", url: "https://www.blomsterlandet.se/vaxter/utomhus/perenner/halvhoga-perenner/tuvtatel-goldschleier-15935", for: [size.height, hardiness, foliage, winter.what, pruning]}
+  - {name: "Essunga Plantskola: Deschampsia cespitosa 'Goldschleier'", url: "https://essungaplantskola.se/katalog/perenner/gras/deschampsia-cespitosa-goldschleier/", for: [size.height, hardiness, bloom.colours, soil]}
+  - {name: "Perennagruppen: Klippa perenner på våren eller hösten", url: "https://perenner.se/klippa-perenner-pa-varen-eller-hosten/", for: [pruning]}
+  - {name: "Artportalen through GBIF: 178 reports in flower at 58.5-60.5°N, as counted in library/plants-observed", url: "https://doi.org/10.15468/kllkyl", for: [bloom.periods]}

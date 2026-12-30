@@ -1,0 +1,27 @@
+# Nasturtium. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: tropaeolum-majus
+names: {scientific: Tropaeolum majus, sv: Indiankrasse, en: Nasturtium, also: [Krasse, Slingerkrasse, Buskkrasse]}
+type: annual
+uses: [ground-cover, container, edible, screen, pollinators]
+size: {height: [0.2, 2], spread: [0.4, 1], note: "Bushy ones 20-40 cm; climbing ones make shoots of over 2 m."}
+evergreen: false
+hardiness: {note: "ANNUAL: does not overwinter outdoors; sown anew every year. The whole plant collapses at the first frost."}
+sun: [sun, part-shade]
+soil: {types: [poor, loam, well-drained], note: "Rich soil gives leaves and few flowers."}
+moisture: [medium, dry]
+bloom: {periods: [jul-3, oct-1], colours: [orange, yellow, red, cream], note: "Until the frost. Sold as June to October; started indoors it may open in early July. Flowers and leaves are edible, with a peppery taste."}
+pruning: {group: none, amount: "Shorten shoots that go too far."}
+care:
+  - {task: deadhead, when: [jul-3, sep-2]}
+cultivation: {sow_indoors: [apr-1, apr-3], sow_outdoors: [may-3, jun-1], plant_out: [may-3, jun-1], depth: 0.02, spacing: 0.3, note: "Soak the seeds for a day. Harden off before planting out: it does not stand frost."}
+cultivars:
+  - {name: Jewel of Africa, note: "Climbing, over 2 m."}
+  - {name: Alaska, note: "Bushy, leaves marbled with white."}
+drawn: {as: bed, species: shrub}
+guessed: [size.spread, cultivation.depth, cultivation.spacing, bloom.colours, cultivars, moisture, pruning]
+sources:
+  - {name: "Blomsterlandet: Buskkrasse 'Bloody Mary'", url: "https://www.blomsterlandet.se/vaxter/froer/blomsterfroer/rabattblommor/buskkrasse-bloody-mary-impecta-147693", for: [bloom.colours, sun]}
+  - {name: "Impecta: Slingerkrasse", url: "https://www.impecta.se/froer/ettariga-blommor/slingerkrasse-mix", for: [cultivation.sow_indoors, cultivation.sow_outdoors, bloom.colours]}
+  - {name: "Impecta: Odla blommande krasse", url: "https://www.impecta.se/sv/sommarblommor/odla-blommande-krasse", for: [size, sun, soil, care, bloom.note, hardiness.note]}
+  - {name: "Artportalen through GBIF: 74 reports in flower at 58.5-60.5°N, as counted in library/plants-observed", url: "https://doi.org/10.15468/kllkyl", for: [bloom.periods]}

@@ -1,0 +1,32 @@
+# White cabbage. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: brassica-oleracea-capitata
+names: {scientific: "Brassica oleracea var. capitata", sv: Vitkål, en: White cabbage, also: [Rödkål]}
+type: vegetable
+uses: [edible]
+size: {height: [0.3, 0.5], spread: [0.4, 0.6]}
+evergreen: false
+hardiness: {note: "Sown or planted anew every year, so it has no zone; the season has to be long enough."}
+sun: [sun]
+soil: {types: [loam, clay, humus-rich]}
+moisture: [moist]
+pruning: {group: none}
+cultivation:
+  yearly: true
+  sow_indoors: [mar-3, apr-3]
+  plant_out: [may-2, jun-1]
+  harvest: [aug-1, oct-3]
+  frost: light
+  spacing: 0.45
+  row_spacing: 0.6
+  depth: 0.01
+  days_to_harvest: 90
+  rotation: hungry
+  note: "Four to six weeks indoors. Insect net or fleece from planting out. Jordbruksverket advises six years or more between cabbages in a field, because of clubroot. Red cabbage is grown the same way. Days to harvest count from planting out."
+drawn: {as: bed}
+guessed: [size, sun, soil, moisture, cultivation.depth, cultivation.days_to_harvest, cultivation.plant_out]
+sources:
+  - {name: "Impecta Fröhandel: seed catalogue 2016 (sowing and harvest months for Sweden as a whole)", url: "https://www.impecta.se/info/filer/Impecta2016_150px.pdf", for: [cultivation.sow_indoors, cultivation.harvest]}
+  - {name: "Jordbruksverket: Ekologisk grönsaksodling på friland, odlingsbeskrivningar", url: "https://www2.jordbruksverket.se/download/18.6158fe7914f8dfce46a8f47c/1441265400554/p10_12.pdf", for: [cultivation.spacing, cultivation.row_spacing, cultivation.frost]}
+  - {name: "Koloniträdgårdsförbundet: Lätt om odling 6, Från frö till planta", url: "https://koloni.org/wp-content/uploads/2024/02/LOO_nr6_fran_fro_till_planta_webb.pdf", for: [cultivation.sow_indoors, cultivation.plant_out]}
+  - {name: "Riksförbundet Svensk Trädgård: Växelbruk och växtföljd", url: "https://svensktradgard.se/tradgardsrad/hallbar-odling/odla-egen-mat/vaxelbruk-och-vaxtfoljd/", for: [cultivation.rotation]}

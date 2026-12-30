@@ -1,0 +1,33 @@
+# Shrubby cinquefoil. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: dasiphora-fruticosa
+names: {scientific: Dasiphora fruticosa, sv: Trädgårdstok, en: Shrubby cinquefoil, also: [Tok, Ölandstok, Potentilla, Potentilla fruticosa]}
+type: shrub
+uses: [hedge, edging, ground-cover, specimen, pollinators]
+size: {height: [0.5, 1.5], spread: [0.7, 1.2], note: "'Goldfinger' 1-1.5 m, 'Abbotswood' 0.5-0.8 m."}
+evergreen: false
+hardiness: {zone: 5, note: "Zone 1-5."}
+sun: [sun, part-shade]
+soil: {types: [any, well-drained, sandy], note: "Stands poor soil and salt winds."}
+moisture: [dry, medium]
+bloom: {periods: [jun-2, sep-3], colours: [yellow, white, pink, orange], note: "One of the longest flowering seasons of any shrub, into October in a mild autumn."}
+pruning:
+  group: renewal
+  prefer: [[mar-1, apr-1]]
+  avoid: [[apr-2, may-2]]
+  avoid_reason: "Bud burst."
+  amount: "Two or three of the oldest stems at the base each year. A tired, twiggy bush or hedge is cut down to 10-15 cm."
+cultivars:
+  - {name: Goldfinger, note: "E-planta, large golden flowers, for hedges."}
+  - {name: Abbotswood, note: "E-planta, white, low."}
+  - {name: Fridhem, note: "E-planta."}
+drawn: {as: bush, species: shrub}
+guessed: [pruning.prefer, cultivars]
+sources:
+  - {name: "E-planta: Dasiphora fruticosa gruppen goldfinger e syn potentilla fruticosa", url: "https://eplanta.com/vaxter_yrkesanvandar/dasiphora-fruticosa-gruppen-goldfinger-e-syn-potentilla-fruticosa/", for: [size, hardiness, sun, soil]}
+  - {name: "E-planta: Dasiphora fruticosa gruppen abbotswood e syn potentilla fruticosa", url: "https://eplanta.com/vaxter_yrkesanvandar/dasiphora-fruticosa-gruppen-abbotswood-e-syn-potentilla-fruticosa/", for: [size, hardiness, sun, soil]}
+  - {name: "Splendor Plant: Dasiphora (fruticosa) goldfinger e dasfrugo", url: "https://www.splendorplant.se/sortiment/dasiphora-(fruticosa)-goldfinger-e-dasfrugo-e4050c035", for: [size, hardiness, sun, soil, moisture, bloom]}
+  - {name: "Splendor Plant: Dasiphora (fruticosa) abbotswood", url: "https://www.splendorplant.se/sortiment/dasiphora-(fruticosa)-abbotswood-dasfruab4050c030", for: [size, hardiness, sun, soil, moisture, bloom]}
+  - {name: "Blomsterlandet: Tradgardstok goldfinger", url: "https://www.blomsterlandet.se/vaxter/utomhus/hackvaxter/blommande-hackvaxter/tradgardstok-goldfinger-43530", for: [size, hardiness, sun, soil, moisture, bloom]}
+  - {name: "Riksförbundet Svensk Trädgård: faktablad 33, Beskärning av buskar", url: "https://svensktradgard.se/media/qzqp3gbv/faktablad_33_beskarning_buskar.pdf", for: [pruning]}
+  - {name: "Artportalen through GBIF: 234 reports in flower at 58.5-60.5°N, as counted in library/plants-observed", url: "https://doi.org/10.15468/kllkyl", for: [bloom.periods]}

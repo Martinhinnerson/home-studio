@@ -1,0 +1,35 @@
+# Japanese quince. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: chaenomeles-japonica
+names: {scientific: Chaenomeles japonica, sv: Liten rosenkvitten, en: Japanese quince, also: [Rosenkvitten]}
+type: shrub
+uses: [hedge, ground-cover, pollinators, edible]
+size: {height: [0.5, 1], spread: [1, 2], note: "It suckers."}
+evergreen: false
+hardiness: {zone: 4, note: "'fk Motala' E zone 1-5; a retailer says 1-4. Frost can take the flowers in a cold spot."}
+sun: [sun, part-shade]
+soil: {types: [any, well-drained]}
+moisture: [medium, dry]
+bloom: {periods: [may-1, may-3], colours: [orange, red]}
+foliage: {autumn: {periods: [oct-1, oct-3], colours: [yellow, orange]}}
+berries: {periods: [sep-2, nov-1], colours: [yellow], edible: true, note: "Hard, sour and very fragrant; for jelly and marmalade."}
+pruning:
+  group: renewal
+  prefer: [[jun-1, jun-3]]
+  avoid: [[apr-1, may-1]]
+  avoid_reason: "Bud burst, and it flowers on older wood."
+  amount: "A few of the oldest stems at the base, and what crosses."
+care:
+  - {task: winter-protect, when: [oct-3, nov-3], note: "Net it where hares and deer come."}
+cultivation: {harvest: [sep-3, oct-3]}
+cultivars:
+  - {name: Rondo, note: "Balsgård, bred for fruit, thornless."}
+drawn: {as: bush, species: shrub}
+guessed: [foliage.autumn.periods, berries.periods, pruning.prefer, pruning.avoid]
+sources:
+  - {name: "Essunga Plantskola: Chaenomeles japonica fk motala e", url: "https://essungaplantskola.se/katalog/trad-buskar/chaenomeles-rosenkvitten/chaenomeles-japonica-fk-motala-e/", for: [size, hardiness, sun, soil, moisture, bloom, foliage.autumn, berries, cultivation]}
+  - {name: "E-planta: Chaenomeles japonica fk motala e", url: "https://eplanta.com/vaxter_yrkesanvandar/chaenomeles-japonica-fk-motala-e/", for: [size, hardiness, sun, soil, moisture, berries, care]}
+  - {name: "Splendor Plant: Chaenomeles japonica balsgard rondo®", url: "https://www.splendorplant.se/sortiment/chaenomeles-japonica-balsgard-rondo®-chajapro4050c035", for: [size, hardiness, sun, soil, bloom, foliage.autumn, berries]}
+  - {name: "Blomsterlandet: Liten rosenkvitten", url: "https://www.blomsterlandet.se/vaxter/utomhus/prydnadsbuskar/ovriga-prydnadsbuskar/liten-rosenkvitten-20559", for: [size, hardiness, sun, soil, bloom, foliage.autumn, berries]}
+  - {name: "Riksförbundet Svensk Trädgård: faktablad 33, Beskärning av buskar", url: "https://svensktradgard.se/media/qzqp3gbv/faktablad_33_beskarning_buskar.pdf", for: [pruning.amount]}
+  - {name: "Artportalen through GBIF: 31 reports in flower at 58.5-60.5°N, as counted in library/plants-observed", url: "https://doi.org/10.15468/kllkyl", for: [bloom.periods]}

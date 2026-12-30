@@ -56,6 +56,10 @@ async function firstModels(examples: string[]): Promise<Set<string>> {
   return used;
 }
 
+/** Scripts of a tool few open, that only an import() asks for: kept when first used, as the library is. Furnish a room
+ *  (#977): its planner and its card. The garden's year (#1014): it draws from the plant library, which is kept then too. */
+export const isLaterScript = (path: string, text: () => string): boolean => /^chunk-.*\.js$/.test(path) && /check:"furnish"|"fits-check"|library\/plants\/index\.json/.test(text());
+
 /** Which files the service worker keeps from the first visit (`shell`) and which when first used (`later`). */
 export async function siteFiles(out: string, first: ReadonlySet<string>): Promise<Pick<SiteFiles, 'shell' | 'later'>> {
   const shell: SiteFiles['shell'] = {}, later: SiteFiles['later'] = {};
@@ -66,7 +70,8 @@ export async function siteFiles(out: string, first: ReadonlySet<string>): Promis
     const bytes = new Uint8Array(readFileSync(join(out, p)));
     const listed: Listed = [await hashOf(bytes), bytes.length];
     // an example's README is for people reading the folder, never fetched by the editor (#1023)
-    if ((/^(library|pdfjs)\//.test(p) && !first.has(p)) || /^examples\/[^/]+\/README\.md$/.test(p)) later[p] = listed; else shell[p] = listed;
+    if ((/^(library|pdfjs)\//.test(p) && !first.has(p)) || /^examples\/[^/]+\/README\.md$/.test(p)
+      || isLaterScript(p, () => new TextDecoder().decode(bytes))) later[p] = listed; else shell[p] = listed;
   }
   return { shell, later };
 }

@@ -1,0 +1,29 @@
+# Dwarf lilac 'Palibin'. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: syringa-meyeri-palibin
+names: {scientific: Syringa meyeri 'Palibin', sv: Dvärgsyren, en: Dwarf Korean lilac, also: [Palibin]}
+type: shrub
+uses: [specimen, container, edging, pollinators]
+size: {height: [0.8, 1.6], spread: [0.8, 1.2], note: "Often sold grafted on a short stem."}
+evergreen: false
+hardiness: {zone: 4, note: "Zone 1-4 at one nursery, 1-5 (6) at another."}
+sun: [sun, part-shade]
+soil: {types: [humus-rich, loam, well-drained]}
+moisture: [medium, dry]
+bloom: {periods: [may-3, jun-2], colours: [purple, pink], scented: true, note: "Many small clusters; often a few more in late summer."}
+foliage: {autumn: {periods: [oct-1, oct-3], colours: [yellow, orange]}}
+pruning:
+  group: after-bloom
+  prefer: [[jun-2, jul-1]]
+  avoid: [[aug-1, may-2]]
+  avoid_reason: "Next year's flower buds are set in summer."
+  amount: "None needed; an old stem out at the base now and then."
+  how: "Right after flowering."
+care:
+  - {task: deadhead, when: [jun-2, jul-1]}
+drawn: {as: bush, species: boxwood}
+guessed: [foliage.autumn.periods, pruning.avoid, care, bloom.periods]
+sources:
+  - {name: "Essunga Plantskola: Syringa meyeri palibin", url: "https://essungaplantskola.se/katalog/trad-buskar/syringa-syren/syringa-meyeri-palibin/", for: [size, hardiness, sun, moisture, bloom, foliage.autumn]}
+  - {name: "Splendor Plant: Syringa meyeri palibin", url: "https://www.splendorplant.se/sortiment/syringa-meyeri-palibin-syrmeypa5383c100", for: [size, hardiness, sun, soil, bloom]}
+  - {name: "Blomsterlandet: Dvargsyren palibin", url: "https://www.blomsterlandet.se/vaxter/utomhus/prydnadsbuskar/syren/dvargsyren-palibin-5567", for: [size, hardiness, sun, soil, bloom, foliage.autumn]}

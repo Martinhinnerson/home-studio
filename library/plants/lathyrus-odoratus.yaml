@@ -1,0 +1,25 @@
+# Sweet pea. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: lathyrus-odoratus
+names: {scientific: Lathyrus odoratus, sv: Luktärt, en: Sweet pea}
+type: annual
+uses: [cut-flower, screen, container]
+size: {height: [1.5, 2.5], spread: [0.2, 0.3], note: "Climbs with tendrils and needs a net, twigs or canes."}
+evergreen: false
+hardiness: {note: "ANNUAL: does not overwinter outdoors; sown anew every year. Young plants stand cool weather but should be spared frost."}
+sun: [sun]
+soil: {types: [humus-rich, loam], note: "Deep and rich. Not more than two years in the same soil."}
+moisture: [medium]
+bloom: {periods: [jul-1, sep-2], colours: [pink, purple, white, red, blue], scented: true, note: "Flowers as long as it is picked and never allowed to set pods. The seeds are poisonous."}
+pruning: {group: none, amount: "Pinch out the tips at 7-10 cm for more side shoots."}
+care:
+  - {task: tie-in, when: [jun-1, jul-1]}
+  - {task: deadhead, when: [jul-1, sep-1], note: "Pick or cut everything that fades."}
+cultivation: {sow_indoors: [apr-1, apr-3], sow_outdoors: [may-1, may-3], plant_out: [may-3, jun-1], depth: 0.015, spacing: 0.1, row_spacing: 0.2, soil_temp: 10, note: "Start five weeks before planting out, in deep pots; soak the seeds first. Harden off for a week and do not disturb the roots."}
+drawn: {as: bed, species: shrub}
+guessed: [size.spread, bloom.colours, hardiness, moisture]
+sources:
+  - {name: "Blomsterlandet: Luktärt 'Spencer Blue Ripple'", url: "https://www.blomsterlandet.se/vaxter/froer/blomsterfroer/klattervaxter/luktart-spencer-blue-ripple-weibulls-118829", for: [bloom, cultivation.soil_temp, cultivation.depth, soil.note]}
+  - {name: "Impecta: Luktärt 'Royal'", url: "https://www.impecta.se/froer/ettariga-blommor/luktart-royal", for: [care, bloom.scented, pruning]}
+  - {name: "Odla.nu: Luktärt", url: "https://www.odla.nu/blogs/vaextlexikon/luktart", for: [bloom.note]}
+  - {name: "Impecta: Odla luktärter", url: "https://www.impecta.se/sv/sommarblommor/odla-luktarter", for: [size, sun, soil, care, cultivation, pruning]}

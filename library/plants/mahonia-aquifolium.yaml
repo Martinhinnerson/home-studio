@@ -1,0 +1,28 @@
+# Oregon grape. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: mahonia-aquifolium
+names: {scientific: Mahonia aquifolium, sv: Mahonia, en: Oregon grape}
+type: shrub
+uses: [ground-cover, hedge, woodland, pollinators]
+size: {height: [0.6, 1], spread: [0.8, 1]}
+evergreen: true
+hardiness: {zone: 4, note: "Zone 1-4; one retailer says 1-5."}
+sun: [part-shade, shade, sun]
+soil: {types: [humus-rich, well-drained], ph: neutral}
+moisture: [medium, moist]
+bloom: {periods: [apr-1, may-2], colours: [yellow], scented: true}
+berries: {periods: [aug-1, sep-3], colours: [blue], edible: true, note: "Blue with a bloom, sour; for jelly."}
+winter: {periods: [nov-1, mar-3], what: "Glossy, holly-like evergreen leaves, often tinged bronze by the cold."}
+pruning:
+  group: evergreen-light
+  prefer: [[may-3, jun-2]]
+  amount: "None needed; shorten straggling stems after flowering."
+care:
+  - {task: winter-protect, when: [feb-2, apr-1], note: "Leaves scorch in the spring sun over frozen ground: plant it in some shade, or cover it."}
+drawn: {as: bush, species: shrub}
+guessed: [bloom.scented, berries.periods, winter, pruning.prefer, care]
+sources:
+  - {name: "Essunga Plantskola: Mahonia aquifolium", url: "https://essungaplantskola.se/katalog/trad-buskar/mahonia-aquifolium/", for: [size, hardiness, sun, soil, moisture, bloom, berries]}
+  - {name: "Splendor Plant: Mahonia aquifolium", url: "https://www.splendorplant.se/sortiment/mahonia-aquifolium-mahaqu4159c035", for: [size, hardiness, sun, soil, bloom, berries]}
+  - {name: "Blomsterlandet: Mahonia", url: "https://www.blomsterlandet.se/vaxter/utomhus/prydnadsbuskar/ovriga-prydnadsbuskar/mahonia-20129", for: [size, hardiness, sun, soil, bloom, berries]}
+  - {name: "Artportalen through GBIF: 241 reports in flower at 58.5-60.5°N, as counted in library/plants-observed", url: "https://doi.org/10.15468/kllkyl", for: [bloom.periods]}

@@ -1,0 +1,31 @@
+# Chard. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: beta-vulgaris-cicla
+names: {scientific: "Beta vulgaris (Cicla Group)", sv: Mangold, en: Chard}
+type: vegetable
+uses: [edible]
+size: {height: [0.4, 0.6], spread: [0.2, 0.35]}
+evergreen: false
+hardiness: {note: "Sown or planted anew every year, so it has no zone; the season has to be long enough."}
+sun: [sun]
+soil: {types: [loam, humus-rich]}
+moisture: [medium]
+pruning: {group: none}
+cultivation:
+  yearly: true
+  sow_outdoors: [may-1, jun-2]
+  harvest: [jul-1, sep-3]
+  frost: light
+  soil_temp: 10
+  spacing: 0.18
+  row_spacing: 0.35
+  depth: 0.02
+  days_to_harvest: 42
+  rotation: root
+  note: "One sowing gives leaves all summer: take the outer ones. A cold start makes it run to flower. Under straw it may survive the winter and give a little in spring."
+drawn: {as: bed}
+guessed: [size, sun, soil, moisture, cultivation.frost, cultivation.depth, cultivation.rotation]
+sources:
+  - {name: "Koloniträdgårdsförbundet: Lätt om odling 7, Lättodlade grönsaker", url: "https://koloni.org/wp-content/uploads/2024/03/LOO-nr-07-KTF_Lattodlade-gronsaker_-webb.pdf", for: [cultivation.spacing, cultivation.row_spacing, cultivation.days_to_harvest]}
+  - {name: "Impecta Fröhandel: seed catalogue 2016 (sowing and harvest months for Sweden as a whole)", url: "https://www.impecta.se/info/filer/Impecta2016_150px.pdf", for: [cultivation.sow_outdoors, cultivation.harvest]}
+  - {name: "Land: Så lyckas du med vårsådden", url: "https://www.land.se/tradgard/sa-lyckas-du-med-varsadden", for: [cultivation.soil_temp]}

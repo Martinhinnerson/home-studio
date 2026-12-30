@@ -1,0 +1,34 @@
+# Bird cherry. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: prunus-padus
+names: {scientific: Prunus padus, sv: Hägg, en: Bird cherry}
+type: tree
+uses: [specimen, pollinators, woodland, naturalising]
+size: {height: [6, 10], spread: [4, 8], note: "A large shrub or a small tree with several stems. It suckers."}
+evergreen: false
+hardiness: {zone: 7, note: "Zone 1-7 (8)."}
+sun: [sun, part-shade, shade]
+soil: {types: [any, humus-rich], note: "Best in rich soil that keeps its moisture."}
+moisture: [medium, moist]
+bloom: {periods: [may-1, may-3], colours: [white], scented: true, note: "Hanging clusters with a heavy scent."}
+foliage: {autumn: {periods: [sep-2, oct-1], colours: [yellow, orange]}}
+berries: {periods: [aug-1, sep-2], colours: [black], edible: true, note: "Small and astringent; for cordial. Loved by birds."}
+pruning:
+  group: stone-fruit
+  prefer: [[jul-1, sep-2]]
+  avoid: [[nov-1, may-1]]
+  avoid_reason: "It bleeds when it is cut in winter and spring."
+  amount: "Only damaged, crossing and inward branches."
+care:
+  - {task: pest-check, when: [may-2, jun-2], note: "Bird-cherry ermine moth can strip and web the whole tree; it usually leafs out again."}
+cultivars:
+  - {name: Colorata, note: "Blodhägg: pink flowers, red-purple young leaves."}
+  - {name: fk Ultuna E, note: "Swedish seed source, more reliably hardy."}
+drawn: {as: tree, species: tree}
+guessed: [size.note, foliage.autumn.periods, berries.periods, cultivars]
+sources:
+  - {name: "Essunga Plantskola: Prunus padus fk ultuna e", url: "https://essungaplantskola.se/katalog/trad-buskar/prunus/prunus-padus-fk-ultuna-e/", for: [size, hardiness, sun, moisture, bloom, foliage.autumn, berries, care]}
+  - {name: "E-planta: Prunus padus fk ultuna e", url: "https://eplanta.com/vaxter_yrkesanvandar/prunus-padus-fk-ultuna-e/", for: [size, hardiness, sun, soil]}
+  - {name: "Splendor Plant: Prunus padus fk ultuna e prupadul", url: "https://www.splendorplant.se/sortiment/prunus-padus-fk-ultuna-e-prupadul-e4638k", for: [size, hardiness, sun, soil, bloom, foliage.autumn, berries]}
+  - {name: "Blomsterlandet: Hagg fk ultuna e planta", url: "https://www.blomsterlandet.se/vaxter/utomhus/prydnadstrad/hagg-fk-ultuna-e-planta-50215", for: [size, hardiness, sun, soil, moisture, bloom, foliage.autumn, berries]}
+  - {name: "Artportalen through GBIF: 957 reports in flower at 58.5-60.5°N, as counted in library/plants-observed", url: "https://doi.org/10.15468/kllkyl", for: [bloom.periods]}

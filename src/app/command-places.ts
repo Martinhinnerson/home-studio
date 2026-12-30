@@ -82,7 +82,7 @@ const PLACES: Record<string, [Kind, Home]> = {
   houses: ['house', 'plot'], 'try-house': ['house', 'plot'], 'make-house': ['house', 'plot'],
   'ground-heights': ['house', 'plot'], 'suggest-retaining': ['house', 'plot'], 'level-area': ['draw', 'tools'], 'level-here': ['selection', 'panel'], 'ramp-profile': ['selection', 'panel'], plot: ['house', 'plot'], automations: ['house', 'render'],
   'menu-alternatives': ['house', 'house'], 'menu-styles': ['house', 'house'], 'menu-measure': ['house', 'house'], 'menu-walk': ['house', 'house'], 'menu-wishes': ['house', 'house'], 'menu-assets': ['house', 'settings-general'], 'house-settings': ['house', 'house'],
-  'menu-renovation': ['study', 'studies'], 'menu-quantities': ['study', 'studies'], 'shopping-list': ['study', 'studies'], 'line-up': ['house', 'show'],
+  'menu-renovation': ['study', 'studies'], 'menu-quantities': ['study', 'studies'], 'menu-garden-year': ['study', 'studies'], 'shopping-list': ['study', 'studies'], 'line-up': ['house', 'show'],
   'menu-new': ['file', 'open'], open: ['file', 'open'], 'open-folder': ['file', 'open'], 'open-archive': ['file', 'open'], example: ['file', 'open'],
   'menu-save': ['file', 'save'], 'save-as': ['file', 'save'], 'menu-save-project': ['file', 'save'], 'menu-ha-house': ['file', 'save'],
   'export-archive': ['file', 'export'], 'export-drawing': ['file', 'export'], 'export-drawing-set': ['file', 'export'], 'export-model': ['file', 'export'],

@@ -1,0 +1,30 @@
+# Darwin hybrid tulips as a group. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: tulipa-darwinhybrid
+names: {scientific: Tulipa (Darwinhybrid-gruppen), sv: Darwinhybridtulpan, en: Darwin hybrid tulip, also: [Tulpan, Tulip]}
+type: bulb
+uses: [cut-flower, container]
+size: {height: [0.5, 0.6], spread: [0.1, 0.15]}
+evergreen: false
+hardiness: {note: "Bulbs have no class. Among the tulips that come back best year after year. Winter wet harms the bulbs more than cold."}
+sun: [sun, part-shade]
+soil: {types: [well-drained, sandy, loam]}
+moisture: [medium, dry]
+bloom: {periods: [may-1, may-3], colours: [red, orange, yellow, pink], note: "Large egg-shaped flowers on strong stems. Garden tulips as a whole are reported in flower from 23 April to 25 May."}
+pruning:
+  group: bulb
+  avoid: [[jun-1, jul-1]]
+  avoid_reason: "The leaves feed the bulb for next year: leave them until they have withered."
+care:
+  - {task: plant, when: [sep-3, nov-1], note: "Two to three times as deep as the bulb is high."}
+  - {task: deadhead, when: [may-3, jun-1], note: "Take the seed head, leave the leaves."}
+cultivation: {depth: 0.15, spacing: 0.12}
+cultivars:
+  - {name: Apeldoorn, note: "Red; the mother of many."}
+  - {name: Pink Impression, note: "Pink."}
+drawn: {as: bed}
+guessed: [size, cultivation, pruning.avoid, care, bloom.colours, moisture]
+sources:
+  - {name: "Blomsterlandet: Darwintulpan 'Apeldoorn'", url: "https://www.blomsterlandet.se/vaxter/utomhus/blomsterlok/tulpaner/darwintulpan-apeldoorn-134103", for: [hardiness.note, sun, bloom]}
+  - {name: "Impecta: Darwinhybridtulpan 'Pink Impression' 10 st", url: "https://www.impecta.se/lokar-och-knolar/varblommande-lokar-och-knolar/tulpaner/darwinhybridtulpaner/darwinhybridtulpan-pink-impression", for: [hardiness.note, bloom.note]}
+  - {name: "Odla.nu: Tulpan", url: "https://www.odla.nu/blogs/vaextlexikon/tulpan", for: [soil, sun, hardiness.note]}

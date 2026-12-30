@@ -1,0 +1,30 @@
+# Mountain pine. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: pinus-mugo
+names: {scientific: Pinus mugo, sv: Bergtall, en: Mountain pine, also: [Dvärgtall]}
+type: shrub
+uses: [specimen, ground-cover, container, screen]
+size: {height: [0.5, 8], spread: [0.6, 6], note: "Depends wholly on the form: 'Mops' 0.5-1.5 m, var. pumilio 1-1.5 m, the plain species 6-8 m."}
+evergreen: true
+hardiness: {zone: 5, note: "'Mops' zone 1-5, the species and var. pumilio 1-6."}
+sun: [sun, part-shade]
+soil: {types: [any, sandy, poor, well-drained], note: "Stands poor soil, wind and salt."}
+moisture: [dry, medium]
+foliage: {periods: [may-3, jun-3], colours: [green], note: "Light green candles of new growth against the dark needles."}
+winter: {periods: [nov-1, mar-3], what: "Dark green, dense and evergreen."}
+pruning:
+  group: evergreen-light
+  prefer: [[jun-2, jul-1]]
+  amount: "None needed. To keep it dense, shorten the soft new candles by up to half."
+  how: "Only in this year's growth, never below the green needles: a pine does not shoot from bare wood."
+cultivars:
+  - {name: Mops, note: "A slow, dense ball."}
+  - {name: fk Sauherad E, note: "var. pumilio, low and cushion-shaped."}
+drawn: {as: bush, species: boxwood, note: "The low forms are a ball. A tall mountain pine is better drawn as a pine."}
+guessed: [foliage, winter.periods, pruning]
+sources:
+  - {name: "Essunga Plantskola: Pinus mugo", url: "https://essungaplantskola.se/katalog/barrvaxter/pinus-tall/pinus-mugo/", for: [size, hardiness, sun, soil, moisture]}
+  - {name: "Essunga Plantskola: Pinus mugo mops", url: "https://essungaplantskola.se/katalog/barrvaxter/pinus-tall/pinus-mugo-mops/", for: [size, hardiness, sun, soil, moisture]}
+  - {name: "E-planta: Pinus mugo var pumilio fk sauherad e", url: "https://eplanta.com/vaxter_yrkesanvandar/pinus-mugo-var-pumilio-fk-sauherad-e/", for: [size, hardiness, sun, soil]}
+  - {name: "Splendor Plant: Pinus mugo mops", url: "https://www.splendorplant.se/sortiment/pinus-mugo-mops-pinmugmo8138c", for: [size, hardiness, sun, soil, moisture]}
+  - {name: "Blomsterlandet: Bergtall mops", url: "https://www.blomsterlandet.se/vaxter/utomhus/barrvaxter/laga-barrvaxter/bergtall-mops-33385", for: [size, hardiness, sun, soil, foliage]}

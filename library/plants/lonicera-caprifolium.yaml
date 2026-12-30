@@ -1,0 +1,29 @@
+# Italian honeysuckle. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: lonicera-caprifolium
+names: {scientific: Lonicera caprifolium, sv: Äkta kaprifol, en: Italian honeysuckle, also: [Kaprifol]}
+type: climber
+uses: [screen, pollinators]
+size: {height: [4, 6], spread: [1, 3]}
+evergreen: false
+hardiness: {zone: 5, note: "Zone 1-5."}
+sun: [part-shade, sun]
+soil: {types: [humus-rich, loam, well-drained]}
+moisture: [medium, moist]
+bloom: {periods: [may-3, jun-3], colours: [cream, white, pink], scented: true, note: "Strongest scent in the evening and early morning. A few weeks before the common honeysuckle."}
+berries: {periods: [aug-1, sep-3], colours: [orange, red], edible: false, note: "Poisonous."}
+pruning:
+  group: renewal
+  prefer: [[mar-1, apr-1]]
+  amount: "Take 20-30 % of the stems, down to 10-20 cm above the ground, every year. Or cut the whole plant to 10-20 cm about every eighth year."
+  how: "Late winter to spring, from the year after planting. Without it the base goes bare."
+care:
+  - {task: tie-in, when: [may-1, jul-1], note: "It twines, and needs wires or a trellis."}
+drawn: {as: bed, note: "No climber is drawn yet: record it as a row in a bed, or on the bush or wall it climbs."}
+guessed: [size.spread, moisture, berries.periods, care]
+sources:
+  - {name: "Essunga Plantskola: Lonicera caprifolium", url: "https://essungaplantskola.se/katalog/klattervaxter/lonicera-try-klattervaxter/lonicera-caprifolium/", for: [size, hardiness, sun, soil, moisture, bloom, berries]}
+  - {name: "Splendor Plant: Lonicera caprifolium", url: "https://www.splendorplant.se/sortiment/lonicera-caprifolium-loncap7020cp020", for: [size, hardiness, berries]}
+  - {name: "Blomsterlandet: Kaprifol", url: "https://www.blomsterlandet.se/vaxter/utomhus/klangvaxter/kaprifol/kaprifol-12353", for: [size, hardiness, sun, soil, moisture, bloom, berries]}
+  - {name: "Riksförbundet Svensk Trädgård: faktablad 43, Beskärning av klätterväxter", url: "https://svensktradgard.se/media/4qkhsayy/faktablad_43_beskarning_klattervaxter.pdf", for: [pruning]}
+  - {name: "Artportalen through GBIF: 217 reports in flower at 58.5-60.5°N, as counted in library/plants-observed", url: "https://doi.org/10.15468/kllkyl", for: [bloom.periods]}

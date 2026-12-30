@@ -1,0 +1,29 @@
+# Zonal pelargonium, as a summer plant in pots. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: pelargonium-x-hortorum
+names: {scientific: Pelargonium × hortorum, sv: Zonalpelargon, en: Zonal geranium, also: [Pelargon, Pelargonium zonale]}
+type: annual
+uses: [container, edging]
+size: {height: [0.25, 0.4], spread: [0.2, 0.35]}
+evergreen: false
+hardiness: {note: "TENDER: does not overwinter outdoors. A perennial that is kept light, cool and frost-free through the winter, nearly dry, or bought new each year."}
+sun: [sun, part-shade]
+soil: {types: [humus-rich, well-drained], note: "Potting soil with drainage."}
+moisture: [medium, dry]
+bloom: {periods: [jun-1, sep-3], colours: [red, pink, white, orange], note: "Outdoors from planting out until the frost; indoors longer. Less in shade."}
+foliage: {note: "Often with a dark ring on the leaf."}
+pruning: {group: none, amount: "Cut overwintered plants back and repot them in early spring; the tips root as cuttings."}
+care:
+  - {task: harden-off, when: [may-2, jun-1], note: "7-10 days, from shade to sun."}
+  - {task: plant-out, when: [may-3, jun-1], note: "When the risk of night frost is over."}
+  - {task: fertilise, when: [jun-1, aug-3], note: "A weak dose every week."}
+  - {task: deadhead, when: [jun-2, sep-2]}
+  - {task: lift, when: [sep-2, oct-1], note: "Take the pots in before the frost."}
+cultivation: {spacing: 0.25}
+cultivars:
+  - {name: Dronning Ingrid, note: "Pink, of the Swedish Mårbacka type."}
+drawn: {as: bed, species: shrub}
+guessed: [size, bloom.periods, bloom.colours, moisture]
+sources:
+  - {name: "Blomsterlandet: Zonalpelargon 'Dronning Ingrid'", url: "https://www.blomsterlandet.se/vaxter/utomhus/sommarplantor/pelargon/zonalpelargon-dronning-ingrid-40608", for: [sun, soil, care, bloom.colours]}
+  - {name: "Odla.nu: Zonalpelargon", url: "https://www.odla.nu/blogs/vaextlexikon/zonalpelargon", for: [hardiness.note, sun, care, cultivation, bloom.colours, foliage, pruning]}

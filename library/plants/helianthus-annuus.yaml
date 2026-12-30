@@ -1,0 +1,30 @@
+# Sunflower. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: helianthus-annuus
+names: {scientific: Helianthus annuus, sv: Solros, en: Sunflower}
+type: annual
+uses: [cut-flower, pollinators, screen, container]
+size: {height: [0.4, 2.5], spread: [0.3, 0.5], note: "Dwarfs for pots to giants above 2 m."}
+evergreen: false
+hardiness: {note: "ANNUAL: does not overwinter outdoors; sown anew every year."}
+sun: [sun]
+soil: {types: [humus-rich, loam, well-drained]}
+moisture: [medium]
+bloom: {periods: [jul-3, sep-3], colours: [yellow, orange, red, brown], note: "High summer to early autumn."}
+winter: {periods: [oct-1, nov-3], what: "Leave the heads standing: small birds eat the seeds."}
+pruning: {group: none, amount: "Nothing needs cutting."}
+care:
+  - {task: stake, when: [jun-2, jul-1], note: "Tall ones need a stout cane."}
+  - {task: water, when: [jun-1, aug-3]}
+cultivation: {sow_indoors: [apr-1, apr-3], sow_outdoors: [may-3, jun-1], plant_out: [may-3, jun-1], depth: 0.015, spacing: 0.3, note: "One seed to a pot. Plant out when the risk of night frost is over."}
+cultivars:
+  - {name: Orange Sun, note: "Double, orange."}
+  - {name: Giganteus, note: "A giant."}
+drawn: {as: bed, species: shrub}
+guessed: [size, winter.periods, bloom.colours, cultivars, hardiness, sun, moisture, pruning]
+sources:
+  - {name: "Blomsterlandet: Solros 'Orange Sun'", url: "https://www.blomsterlandet.se/vaxter/froer/blomsterfroer/snittblommor/solros-orange-sun-impecta-123887", for: [bloom.colours]}
+  - {name: "Impecta: Solros 'Peredovik'", url: "https://www.impecta.se/froer/ettariga-blommor/solros-peredovik", for: [cultivation.sow_indoors, cultivation.sow_outdoors, care, bloom.colours]}
+  - {name: "Odla.nu: Solros", url: "https://www.odla.nu/blogs/vaextlexikon/solros", for: [soil, cultivation.depth, cultivation.spacing]}
+  - {name: "Impecta: Odla praktfulla solrosor", url: "https://www.impecta.se/sv/sommarblommor/odla-praktfulla-solrosor", for: [size.note, cultivation, care, winter.what, bloom.note]}
+  - {name: "Artportalen through GBIF: 447 reports in flower at 58.5-60.5°N, as counted in library/plants-observed", url: "https://doi.org/10.15468/kllkyl", for: [bloom.periods]}

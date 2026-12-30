@@ -1,0 +1,61 @@
+# A made-up house with a kitchen garden, for the kitchen garden tests (#1017). No real place.
+house: Kitchen garden of tests
+site:
+  plot: [-20, -20, 30, 30]
+  climate: {zone: 4}
+  outdoor:
+    - {id: currant, name: Blackcurrant, type: bush, at: [14, 12], plant: ribes-nigrum, planted: 2020}
+  features:
+    # four beds in the round: each has had another group every year
+    - id: north
+      type: bed
+      name: North bed
+      points: [[8, 0], [10, 0], [10, 4], [8, 4]]
+      plants:
+        - {plant: pisum-sativum, planted: 2024}
+        - {plant: brassica-oleracea-capitata, count: 6, planted: 2025}
+        - {plant: daucus-carota, planted: 2026}
+        - {plant: solanum-tuberosum, count: 12, planted: 2027}
+    # cabbage comes back too soon, and garlic follows in the autumn
+    - id: south
+      type: bed
+      name: South bed
+      points: [[12, 0], [14, 0], [14, 4], [12, 4]]
+      plants:
+        - {plant: brassica-oleracea-sabellica, count: 4, planted: 2025}
+        - {plant: raphanus-sativus, planted: 2026}
+        - {plant: brassica-oleracea-italica, count: 5, cultivar: Calabrese, planted: 2027}
+        - {plant: allium-sativum, count: 30, planted: 2026-10-12}
+    # no years said
+    - id: herbs
+      type: bed
+      name: Herb bed
+      points: [[16, 0], [18, 0], [18, 2], [16, 2]]
+      plants:
+        - {plant: anethum-graveolens}
+        - {plant: petroselinum-crispum}
+        - {plant: mystery-herb}
+    # what stands for years, and the bush above
+    - id: berries
+      type: bed
+      name: Berry bed
+      points: [[12, 10], [18, 10], [18, 14], [12, 14]]
+      plants:
+        - {plant: rheum-rhabarbarum, count: 1, planted: 2019}
+        - {plant: fragaria-x-ananassa, count: 20, planted: 2027}
+    # no vegetable bed
+    - id: roses
+      type: bed
+      name: Peony bed
+      points: [[22, 10], [24, 10], [24, 14], [22, 14]]
+      plants: [{plant: paeonia-lactiflora, count: 3, planted: 2020}]
+floors:
+  - id: ground
+    z: 0
+    height: 2.5
+    walls:
+      - {from: [0, 0], to: [5, 0], outer: true}
+      - {from: [5, 0], to: [5, 4], outer: true}
+      - {from: [5, 4], to: [0, 4], outer: true}
+      - {from: [0, 4], to: [0, 0], outer: true}
+    rooms: [{key: hall, rects: [[0, 0, 5, 4]]}]

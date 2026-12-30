@@ -1,0 +1,36 @@
+# Hornbeam, mostly as a hedge. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: carpinus-betulus
+names: {scientific: Carpinus betulus, sv: Avenbok, en: Hornbeam, also: [Avenbokshäck]}
+type: hedge
+uses: [hedge, screen, specimen]
+size: {height: [8, 18], spread: [5, 10], note: "The size of a free tree. As a clipped hedge it is held at 1.5-4 m. 'Fastigiata' is the upright tree form."}
+evergreen: false
+hardiness: {zone: 4, note: "Zone 1-4."}
+sun: [sun, part-shade, shade]
+soil: {types: [humus-rich, loam], ph: alkaline, note: "Likes lime and warmth."}
+moisture: [medium]
+foliage: {periods: [may-1, may-3], colours: [green], autumn: {periods: [oct-1, nov-1], colours: [yellow, bronze]}, note: "Fresh green, pleated leaves in spring."}
+winter: {periods: [nov-2, apr-1], what: "Young and clipped plants hold their dry bronze leaves far into winter."}
+pruning:
+  group: hedge
+  prefer: [[jul-2, sep-1]]
+  avoid: [[feb-1, jun-2]]
+  avoid_reason: "Hornbeam bleeds when it is cut in spring."
+  amount: "This year's growth on the sides, every year."
+  how: "Let the tops be until the hedge has reached its height. Do not cut a hornbeam hedge right down: it has a leading stem."
+care:
+  - {task: tie-in, when: [may-1, may-3], note: "Tie the strongest shoot of a new plant to a cane."}
+  - {task: water, when: [may-2, aug-3], note: "A newly planted hedge."}
+cultivars:
+  - {name: Carin, note: "E-planta seed source."}
+  - {name: Fastigiata, note: "Upright tree."}
+drawn: {as: hedge, species: shrub}
+guessed: [size.note, moisture, foliage.periods, foliage.autumn.periods, winter.periods, care, cultivars]
+sources:
+  - {name: "Essunga Plantskola: Carpinus betulus", url: "https://essungaplantskola.se/katalog/trad-buskar/carpinus/carpinus-betulus/", for: [size, hardiness, sun]}
+  - {name: "E-planta: Carpinus betulus e", url: "https://eplanta.com/vaxter_yrkesanvandar/carpinus-betulus-e/", for: [size, hardiness, sun, soil, foliage]}
+  - {name: "Stångby Plantskola: Carpinus betulus e", url: "https://stangby.nu/sortiment/carpinus-betulus-e/", for: [size, hardiness]}
+  - {name: "Blomsterlandet: Avenbok", url: "https://www.blomsterlandet.se/vaxter/utomhus/prydnadstrad/avenbok-46581", for: [hardiness, sun, soil, foliage, winter]}
+  - {name: "Husqvarna: Klippa häck", url: "https://www.husqvarna.com/se/utforska-och-upptack/klippa-hack/", for: [pruning]}
+  - {name: "Blomsterlandet: Beskära och klippa häck", url: "https://www.blomsterlandet.se/tips-rad/tradgard/hackvaxter/beskara-och-klippa-hack", for: [pruning.how]}

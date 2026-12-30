@@ -1,0 +1,33 @@
+# Winter squash. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: cucurbita-maxima
+names: {scientific: "Cucurbita maxima", sv: Pumpa, en: Winter squash, also: [Vintersquash, Matpumpa]}
+type: vegetable
+uses: [edible]
+size: {height: [0.4, 0.6], spread: [1.5, 3]}
+evergreen: false
+hardiness: {note: "Sown or planted anew every year, so it has no zone; the season has to be long enough."}
+sun: [sun]
+soil: {types: [loam, humus-rich]}
+moisture: [moist]
+pruning: {group: none}
+cultivation:
+  yearly: true
+  sow_indoors: [apr-3, may-2]
+  plant_out: [jun-1, jun-2]
+  harvest: [sep-1, oct-1]
+  frost: tender
+  spacing: 1.0
+  row_spacing: 1.5
+  depth: 0.02
+  days_to_harvest: 105
+  rotation: hungry
+  note: "About three weeks indoors. Trailing plants take several square metres. Harvest before the first frost with the stalk left on; ripe fruit keeps for months. Days to harvest count from sowing."
+drawn: {as: bed}
+guessed: [size, sun, soil, moisture, cultivation.depth]
+sources:
+  - {name: "Jordbruksverket: Ekologisk grönsaksodling på friland, odlingsbeskrivningar", url: "https://www2.jordbruksverket.se/download/18.6158fe7914f8dfce46a8f47c/1441265400554/p10_12.pdf", for: [cultivation.plant_out, cultivation.frost, cultivation.spacing, cultivation.row_spacing, cultivation.days_to_harvest]}
+  - {name: "Koloniträdgårdsförbundet: Lätt om odling 6, Från frö till planta", url: "https://koloni.org/wp-content/uploads/2024/02/LOO_nr6_fran_fro_till_planta_webb.pdf", for: [cultivation.sow_indoors]}
+  - {name: "Impecta Fröhandel: seed catalogue 2016 (sowing and harvest months for Sweden as a whole)", url: "https://www.impecta.se/info/filer/Impecta2016_150px.pdf", for: [cultivation.harvest]}
+  - {name: "Preppbox Fröer: odlingsbeskrivningar", url: "https://cdn.shopify.com/s/files/1/0593/6159/1487/files/Froer_WWW_svartvit.pdf", for: [cultivation.spacing]}
+  - {name: "Riksförbundet Svensk Trädgård: Växelbruk och växtföljd", url: "https://svensktradgard.se/tradgardsrad/hallbar-odling/odla-egen-mat/vaxelbruk-och-vaxtfoljd/", for: [cultivation.rotation]}

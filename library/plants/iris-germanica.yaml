@@ -1,0 +1,28 @@
+# Bearded iris. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: iris-germanica
+names: {scientific: Iris germanica, sv: Trädgårdsiris, en: Bearded iris, also: [Tyskiris]}
+type: perennial
+uses: [cut-flower, specimen]
+size: {height: [0.7, 1], spread: [0.3, 0.45]}
+evergreen: false
+hardiness: {class: B, note: "B*: usually overwinters, in well-drained soil."}
+sun: [sun]
+soil: {types: [well-drained, sandy], note: "Moderately rich. The rootstock rots when it lies deep or wet."}
+moisture: [dry, medium]
+bloom: {periods: [jun-1, jun-3], colours: [purple, blue, white, yellow, brown], scented: true, note: "Large flowers for two to three weeks; hundreds of cultivars."}
+foliage: {periods: [may-1, aug-2], colours: [green, silver], note: "Stiff grey-green swords."}
+pruning: {group: cut-back, prefer: [[sep-3, oct-3]], amount: "The leaves to 10-15 cm once they have yellowed; the flower stalks right after flowering."}
+care:
+  - {task: deadhead, when: [jun-3, jul-1], note: "Cut the flower stalks, leave the leaves: they feed the rootstock for next year."}
+  - {task: divide, when: [jul-1, aug-2], every_years: 4, note: "After flowering. Plant the pieces shallowly, with the rootstock at the surface."}
+cultivation: {spacing: 0.35}
+cultivars:
+  - {name: Immortality, note: "White."}
+drawn: {as: bed, species: shrub}
+guessed: [size.spread, foliage.periods, bloom.note, bloom.colours]
+sources:
+  - {name: "Perennagruppen: Iris Germanica-Gr. 'Metolius Blue' Trädgårdsiris", url: "https://perenner.se/vaxt/iris-germanica-gr-metolius-blue-tradgardsiris/", for: [size.height, hardiness, bloom.colours, sun, soil, cultivation.spacing, moisture]}
+  - {name: "Blomsterlandet: Trädgårdsiris 'Immortality'", url: "https://www.blomsterlandet.se/vaxter/utomhus/perenner/hoga-perenner/tradgardsiris-immortality-308203", for: [size.height, hardiness, soil, pruning, care]}
+  - {name: "Essunga Plantskola: Iris germanica 'Immortality'", url: "https://essungaplantskola.se/katalog/perenner/alla-perenner/iris-germanica-immortality/", for: [hardiness, bloom.colours]}
+  - {name: "Artportalen through GBIF: 47 reports in flower at 58.5-60.5°N, as counted in library/plants-observed", url: "https://doi.org/10.15468/kllkyl", for: [bloom.periods]}

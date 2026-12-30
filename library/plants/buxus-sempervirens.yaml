@@ -1,0 +1,30 @@
+# Common box. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: buxus-sempervirens
+names: {scientific: Buxus sempervirens, sv: Buxbom, en: Common box, also: [Boxwood]}
+type: shrub
+uses: [hedge, edging, container, specimen]
+size: {height: [1, 4], spread: [1, 2], note: "Very slow. An edging is held at 0.2-0.5 m, planted about 30 cm apart or closer."}
+evergreen: true
+hardiness: {zone: 3, note: "Zone 1-3."}
+sun: [part-shade, sun]
+soil: {types: [humus-rich, well-drained], ph: alkaline, note: "Likes lime."}
+moisture: [medium, dry]
+winter: {periods: [nov-1, mar-3], what: "Dark evergreen shapes, best when little else has form."}
+pruning:
+  group: evergreen-light
+  prefer: [[jun-2, jul-1], [aug-1, aug-3]]
+  avoid: [[sep-2, apr-1]]
+  avoid_reason: "Shoots made after a late cut freeze, and winter sun burns fresh cut edges."
+  amount: "This year's growth, once or twice a summer."
+  how: "On a dull day, with clean shears."
+care:
+  - {task: winter-protect, when: [feb-2, apr-1], note: "Shade it from the spring sun while the ground is frozen."}
+  - {task: pest-check, when: [may-1, sep-3], note: "Bare, black-streaked twigs are box blight; webbing and eaten leaves are the box tree moth."}
+cultivars:
+  - {name: Polar, note: "Hardier choice."}
+drawn: {as: bush, species: boxwood}
+guessed: [size.note, winter.periods, pruning, care, cultivars]
+sources:
+  - {name: "Essunga Plantskola: Buxus sempervirens", url: "https://essungaplantskola.se/katalog/trad-buskar/buxus-buxbom/buxus-sempervirens/", for: [size, hardiness, sun, soil, moisture]}
+  - {name: "Blomsterlandet: Buxbom", url: "https://www.blomsterlandet.se/vaxter/utomhus/prydnadsbuskar/ovriga-prydnadsbuskar/buxbom-30413", for: [size, hardiness, sun, soil]}

@@ -1,0 +1,12 @@
+# 1014-chart — paused (the chart slice is built and committed on its branch; the lead lands it)
+- Goal: rest of #1014: the year chart of bloom and interest per bed and garden, with gaps (core, CLI, plant library for the editor, editor chart, fixture, tests, docs)
+- Owner: claude-chart, branch 1014-claude-chart from garden-round1 42b7b8d49, worktree .claude/worktrees/1014-claude-chart
+- New files: src/core/garden-calendar.ts, src/cli/garden-calendar.ts, src/app/garden-year.ts (behind import() in main.ts), tools/library/plants-index.ts, library/plants/index.json (generated: bun run library:plants), test/fixtures/garden/year.yaml, test/garden-calendar.test.ts, test/browser/garden-year.ts
+- Small edits: src/cli/garden.ts (dispatch), src/cli/help.ts, src/app/{index.html,main.ts,studies.ts,command-list.ts,command-places.ts,lang/sv.ts}, tools/browser-suites.ts, package.json, test/offline-site.test.ts, test/browser/studies.ts (the new row in the keyboard order)
+- Decisions: no zone shift (every output says zone 3); gaps: bloom Apr-Sep, any interest Apr-Oct, at least 2 thirds, winter one question; no gaps for "elsewhere in the garden"; a bloom gap inside a stretch with nothing at all is said once; the plant index is imported by the chart's own script (works offline, no fetch of its own)
+- Verified: typecheck; test/garden-calendar.test.ts (27 pass); test/offline-site.test.ts (19 pass); word, help, command and study test files (all pass); browser suites through turn.sh, one at a time: garden-year, static, quantities, studies, commands, history: ok
+- First visit: 2.0988 MB of 2.1 (base garden-round1 measured the same way: 2.0994)
+- Not verified: the whole `bun test` and `checkpoint`. The one checkpoint run stopped at "the app build failed: Could not resolve yaml": this worktree has no node_modules of its own, so the isolated copy had none. Committed with plain git commit, as agreed for that case
+- Under load and not about this change: test/examples-site.test.ts "seasons" timed out at 120 s (4 houses); test/document-entries.test.ts reads node_modules/yaml from the worktree (not there)
+- Not done: plant picker, public example with plantings (other repository), peaks as sentences, zone shift (#1015/#1022)
+- Next action: lead merges 1014-claude-chart; expect small conflicts with the other garden branches in src/cli/garden.ts, src/cli/help.ts, docs/agent-guide.md

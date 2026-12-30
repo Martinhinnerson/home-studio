@@ -1,0 +1,28 @@
+# Bigroot cranesbill. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: geranium-macrorrhizum
+names: {scientific: Geranium macrorrhizum, sv: Flocknäva, en: Bigroot cranesbill}
+type: perennial
+uses: [ground-cover, woodland, pollinators, edging]
+size: {height: [0.2, 0.4], spread: [0.5, 0.7], note: "Runs into round mats that keep weeds out."}
+evergreen: false
+hardiness: {class: A}
+sun: [part-shade, sun, shade]
+soil: {types: [any, humus-rich], note: "Not wet."}
+moisture: [dry, medium]
+bloom: {periods: [may-3, jul-1], colours: [pink, purple, white], note: "The sources give June to July or July to August; the reports begin in late May."}
+foliage: {periods: [may-1, sep-2], colours: [green], autumn: {periods: [sep-3, oct-3], colours: [red, orange]}, note: "Strongly scented leaves."}
+pruning: {group: cut-back, prefer: [[mar-3, apr-3]], amount: "Withered leaves in spring; not more is needed."}
+care:
+  - {task: divide, when: [apr-2, may-1], every_years: 6, note: "Rooted pieces from the edge grow at once."}
+cultivation: {spacing: 0.4}
+cultivars:
+  - {name: Spessart, note: "Pinkish white."}
+drawn: {as: bed, species: shrub}
+guessed: [size.spread, evergreen, foliage.periods, foliage.autumn, care, moisture]
+sources:
+  - {name: "Perennagruppen: Geranium macrorrhizum Flocknäva", url: "https://perenner.se/vaxt/geranium-macrorrhizum-flocknava/", for: [size.height, hardiness, bloom.colours, sun, soil, cultivation.spacing]}
+  - {name: "Blomsterlandet: Flocknäva 'Spessart'", url: "https://www.blomsterlandet.se/vaxter/utomhus/perenner/halvhoga-perenner/flocknava-spessart-14988", for: [size.height, hardiness, bloom.colours, sun, soil, pruning]}
+  - {name: "Essunga Plantskola: Geranium macrorrhizum", url: "https://essungaplantskola.se/katalog/perenner/alla-perenner/geranium-macrorrhizum/", for: [size.height, hardiness, bloom.colours]}
+  - {name: "Perennagruppen: Klippa perenner på våren eller hösten", url: "https://perenner.se/klippa-perenner-pa-varen-eller-hosten/", for: [pruning]}
+  - {name: "Artportalen through GBIF: 82 reports in flower at 58.5-60.5°N, as counted in library/plants-observed", url: "https://doi.org/10.15468/kllkyl", for: [bloom.periods]}

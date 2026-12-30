@@ -1,0 +1,29 @@
+# Ullung rowan 'Dodong'. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: sorbus-dodong
+names: {scientific: Sorbus ulleungensis 'Dodong', sv: Ullungrönn, en: Ullung rowan, also: [Dodong, Sorbus commixta]}
+type: tree
+uses: [specimen, pollinators]
+size: {height: [8, 10], spread: [4, 8]}
+evergreen: false
+hardiness: {zone: 4, note: "Zone 1-4. The buds move early: not where the wall or slope warms up first in spring."}
+sun: [sun, part-shade]
+soil: {types: [well-drained, loam]}
+moisture: [medium, dry]
+bloom: {periods: [may-3, jun-1], colours: [cream, white], note: "Large flat clusters. One nursery says May, another June."}
+foliage: {autumn: {periods: [sep-3, oct-2], colours: [orange, red, yellow]}, note: "Large glossy leaves with a strong orange-red autumn colour."}
+berries: {periods: [sep-1, oct-3], colours: [orange, red], edible: true, note: "Pear-shaped, in large clusters."}
+winter: {periods: [nov-1, apr-1], what: "Thick, candelabra-like branches with large reddish buds."}
+pruning:
+  group: none
+  amount: "None needed; take damaged, crossing and inward branches."
+  how: "Any cut is best made in July to September."
+care:
+  - {task: winter-protect, when: [oct-3, nov-2], note: "A guard round the trunk: hares and voles like the bark."}
+drawn: {as: tree, species: tree}
+guessed: [foliage.autumn.periods, berries.periods, winter.periods, bloom.periods]
+sources:
+  - {name: "Essunga Plantskola: Sorbus dodong e", url: "https://essungaplantskola.se/katalog/trad-buskar/sorbus-medelstora-trad-essunga-plantskola/sorbus-dodong-e/", for: [size, hardiness, sun, moisture, bloom, foliage.autumn, berries]}
+  - {name: "E-planta: Sorbus ulleungensis dodong e", url: "https://eplanta.com/vaxter_yrkesanvandar/sorbus-ulleungensis-dodong-e/", for: [size, hardiness, sun, foliage.autumn, berries, care]}
+  - {name: "Splendor Plant: Sorbus ulleungensis dodong e sorulldo", url: "https://www.splendorplant.se/sortiment/sorbus-ulleungensis-dodong-e-sorulldo-e5580k", for: [size, hardiness, sun, soil, bloom, foliage.autumn, berries]}
+  - {name: "Blomsterlandet: Ullungronn dodong", url: "https://www.blomsterlandet.se/vaxter/utomhus/prydnadstrad/ullungronn-dodong-27908", for: [size, hardiness, sun, soil, bloom, foliage.autumn, berries, winter]}

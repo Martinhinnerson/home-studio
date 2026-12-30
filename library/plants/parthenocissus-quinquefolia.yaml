@@ -1,0 +1,32 @@
+# Virginia creeper. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: parthenocissus-quinquefolia
+names: {scientific: Parthenocissus quinquefolia, sv: Klättervildvin, en: Virginia creeper, also: [Vildvin, Engelmannsvin]}
+type: climber
+uses: [screen, ground-cover, pollinators]
+size: {height: [5, 12], spread: [3, 8], note: "Very fast. Nurseries disagree on whether the plain species clings to a wall by itself or needs something to twine round; var. engelmannii clings with sucker pads, which leave marks."}
+evergreen: false
+hardiness: {zone: 4, note: "Zone 1-4 at one nursery, 1-5 (6) at others."}
+sun: [sun, part-shade, shade]
+soil: {types: [any, well-drained]}
+moisture: [medium]
+foliage: {periods: [may-2, jun-1], colours: [bronze], autumn: {periods: [sep-2, oct-2], colours: [red, purple, orange]}, note: "Copper-coloured when it opens, crimson in autumn: best in sun."}
+berries: {periods: [sep-2, nov-1], colours: [blue, black], edible: false, note: "On red stalks; for the birds only. The flowers in June are tiny and lime green."}
+pruning:
+  group: renewal
+  prefer: [[feb-3, mar-3]]
+  amount: "On a wall, take shoots that go the wrong way every year, and shorten those that hang out to the main stems every third year. Or cut it all to 20 cm above the ground every late winter."
+  how: "Keep it out of gutters, eaves and window frames."
+care:
+  - {task: clip, when: [jul-1, aug-3], note: "Off windows and roof edge, before it has stuck fast."}
+cultivars:
+  - {name: var. engelmannii, note: "Engelmannsvin, smaller leaves, clings better."}
+drawn: {as: bed, note: "No climber is drawn yet: record it as a row in a bed, or on the bush or wall it climbs."}
+guessed: [size.spread, moisture, foliage.periods, foliage.autumn.periods, berries.periods, care]
+sources:
+  - {name: "Essunga Plantskola: Parthenocissus quinquefolia", url: "https://essungaplantskola.se/katalog/klattervaxter/parthenocissus-klattervin/parthenocissus-quinquefolia/", for: [size, hardiness, sun, moisture, foliage, berries]}
+  - {name: "Essunga Plantskola: Parthenocissus quinquefolia var engelmannii", url: "https://essungaplantskola.se/katalog/klattervaxter/parthenocissus-klattervin/parthenocissus-quinquefolia-var-engelmannii/", for: [size, hardiness, sun, moisture, foliage, berries]}
+  - {name: "Splendor Plant: Parthenocissus quinquefolia", url: "https://www.splendorplant.se/sortiment/parthenocissus-quinquefolia-parqui7020cp020", for: [size, hardiness, sun, soil, foliage, berries]}
+  - {name: "Stångby Plantskola: Parthenocissus quinquefolia klattervildvin", url: "https://stangby.nu/sortiment/parthenocissus-quinquefolia-klattervildvin/", for: [size, hardiness]}
+  - {name: "Blomsterlandet: Klattervildvin", url: "https://www.blomsterlandet.se/vaxter/utomhus/klangvaxter/ovriga-klangvaxter/klattervildvin-7387", for: [size, hardiness, sun, soil, foliage, berries]}
+  - {name: "Riksförbundet Svensk Trädgård: faktablad 43, Beskärning av klätterväxter", url: "https://svensktradgard.se/media/4qkhsayy/faktablad_43_beskarning_klattervaxter.pdf", for: [pruning]}

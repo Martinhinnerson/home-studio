@@ -1,0 +1,28 @@
+# Columbine. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: aquilegia-vulgaris
+names: {scientific: Aquilegia vulgaris, sv: Akleja, en: Columbine, also: [Granny's bonnet]}
+type: perennial
+uses: [cut-flower, naturalising, pollinators]
+size: {height: [0.4, 0.6], spread: [0.3, 0.4], note: "A plant is short-lived, but sows itself freely."}
+evergreen: false
+hardiness: {class: A}
+sun: [sun, part-shade]
+soil: {types: [well-drained, loam, clay]}
+moisture: [medium]
+bloom: {periods: [may-3, jul-1], colours: [blue, purple, pink, white], note: "Self-sown plants vary in colour."}
+pruning: {group: cut-back, prefer: [[mar-3, apr-3]], amount: "The withered stems and leaves down to the ground."}
+care:
+  - {task: deadhead, when: [jun-3, jul-2], note: "Only if it should not sow itself; leave some for new plants."}
+cultivation: {spacing: 0.35}
+cultivars:
+  - {name: Nora Barlow, note: "Double, pink and white."}
+  - {name: William Guiness, note: "Nearly black and white."}
+drawn: {as: bed, species: shrub}
+guessed: [size.spread, care, cultivars]
+sources:
+  - {name: "Perennagruppen: Aquilegia vulgaris Akleja", url: "https://perenner.se/vaxt/aquilegia-vulgaris-akleja/", for: [size.height, hardiness, bloom.colours, sun, soil, cultivation.spacing, moisture]}
+  - {name: "Blomsterlandet: Stjärnakleja 'Nora Barlow'", url: "https://www.blomsterlandet.se/vaxter/utomhus/perenner/halvhoga-perenner/stjarnakleja-nora-barlow-12896", for: [size.height, size.note, hardiness, soil, pruning]}
+  - {name: "Essunga Plantskola: Aquilegia vulgaris", url: "https://essungaplantskola.se/katalog/perenner/alla-perenner/aquilegia-vulgaris/", for: [size.height, hardiness, bloom.colours]}
+  - {name: "Perennagruppen: Klippa perenner på våren eller hösten", url: "https://perenner.se/klippa-perenner-pa-varen-eller-hosten/", for: [pruning]}
+  - {name: "Artportalen through GBIF: 868 reports in flower at 58.5-60.5°N, as counted in library/plants-observed", url: "https://doi.org/10.15468/kllkyl", for: [bloom.periods]}

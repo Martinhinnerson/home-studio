@@ -1,0 +1,28 @@
+# Lamb's ears. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: stachys-byzantina
+names: {scientific: Stachys byzantina, sv: Lammöron, en: Lamb's ears}
+type: perennial
+uses: [ground-cover, edging, pollinators, container]
+size: {height: [0.15, 0.4], spread: [0.4, 0.6]}
+evergreen: false
+hardiness: {class: A, note: "A*: reliable, in well-drained soil. Stands salt."}
+sun: [sun]
+soil: {types: [well-drained, poor, sandy], ph: alkaline}
+moisture: [dry]
+bloom: {periods: [jun-3, aug-2], colours: [pink, purple], note: "Woolly spikes. 'Silver Carpet' hardly ever flowers."}
+foliage: {periods: [may-2, oct-1], colours: [silver], note: "Soft, silver-woolly leaves."}
+pruning: {group: cut-back, prefer: [[mar-3, apr-3]], amount: "The withered stems and leaves down to the ground."}
+care:
+  - {task: divide, when: [apr-2, may-1], every_years: 4, note: "Split and replant after a few years: it goes thin in the middle."}
+cultivation: {spacing: 0.35}
+cultivars:
+  - {name: Silver Carpet, note: "A leaf plant without flowers, 15 cm."}
+drawn: {as: bed, species: shrub}
+guessed: [size.spread, foliage.periods, bloom.colours]
+sources:
+  - {name: "Perennagruppen: Stachys byzantina 'Silver Carpet' Lammöron", url: "https://perenner.se/vaxt/stachys-byzantina-silver-carpet-lammoron/", for: [size.height, hardiness, foliage.colours, sun, soil, cultivation.spacing, moisture]}
+  - {name: "Blomsterlandet: Lammöron", url: "https://www.blomsterlandet.se/vaxter/utomhus/perenner/laga-perenner/lammoron-12938", for: [size.height, hardiness, bloom.colours, soil, care, pruning]}
+  - {name: "Essunga Plantskola: Stachys byzantina", url: "https://essungaplantskola.se/katalog/perenner/alla-perenner/stachys-byzantina/", for: [size.height, hardiness, bloom.colours]}
+  - {name: "Perennagruppen: Klippa perenner på våren eller hösten", url: "https://perenner.se/klippa-perenner-pa-varen-eller-hosten/", for: [pruning]}
+  - {name: "Artportalen through GBIF: 135 reports in flower at 58.5-60.5°N, as counted in library/plants-observed", url: "https://doi.org/10.15468/kllkyl", for: [bloom.periods]}

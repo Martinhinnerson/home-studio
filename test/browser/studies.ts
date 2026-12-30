@@ -265,7 +265,7 @@ const PARTS: Record<string, () => Promise<void>> = {
     await page.locator('#studies-button').focus();
     await page.keyboard.press('Enter');
     assert.equal(await at(), 'checks', 'the keyboard is on the first row');
-    for (const id of ['quantities', 'areas', 'renovation', 'sun', 'solar', 'light']) { await page.keyboard.press('ArrowDown'); assert.equal(await at(), id); }
+    for (const id of ['quantities', 'areas', 'renovation', 'garden-year', 'sun', 'solar', 'light']) { await page.keyboard.press('ArrowDown'); assert.equal(await at(), id); }
     await page.keyboard.press('Enter');
     await shown(page, 'light');
     assert.equal(await page.locator(list).isVisible(), true, 'on a desk the list stays');

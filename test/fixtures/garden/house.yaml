@@ -13,7 +13,7 @@ site:
     - {id: rose-1, type: bush, at: [-11, 1], plant: rosa-floribunda, planted: 2018}
     - {id: rose-2, type: bush, at: [-10, 1], plant: rosa-floribunda, planted: 2018}
     - {id: rose-3, type: bush, at: [-9, 1], plant: rosa-floribunda, planted: 2018}
-    - {id: maple, type: tree, at: [25, 25], plant: acer-platanoides}
+    - {id: maple, type: tree, at: [25, 25], plant: acer-incognitum}
     - {id: some-bush, type: bush, at: [25, 5]}
   features:
     - {id: rose-bed, type: bed, name: Rose bed, points: [[-12, 0], [-6, 0], [-6, 6], [-12, 6]]}

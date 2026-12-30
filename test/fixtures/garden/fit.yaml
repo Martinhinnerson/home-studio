@@ -1,0 +1,49 @@
+# A made-up house with a garden where some plants fit their place and some do not (#1015). No real place.
+house: Garden of misfits
+site:
+  geo: {lat: 59.5, lon: 15.0}
+  plot: [-30, -30, 30, 30]
+  parcel: {outline: [[-25, -25], [25, -25], [25, 25], [-25, 25]]}
+  climate: {zone: 4, soil: loam, exposure: windy}
+  outdoor:
+    - {id: cherry, name: Cherry, type: tree, at: [-15, -15], plant: prunus-avium}
+    - {id: apple, name: Apple tree, type: tree, at: [15, -15], plant: malus-domestica}
+    - {id: birch, name: Birch, type: tree, at: [11.5, 3], plant: betula-pendula}
+    - {id: lilac, name: Lilac, type: bush, at: [24.3, 10], plant: syringa-vulgaris}
+    - {id: spirea-1, name: Spirea one, type: bush, at: [-15, 10], plant: spiraea-x-cinerea-grefsheim}
+    - {id: spirea-2, name: Spirea two, type: bush, at: [-14.5, 10], plant: spiraea-x-cinerea-grefsheim}
+    - {id: rhodo, name: Rhododendron, type: bush, at: [-13.6, 10], plant: rhododendron-catawbiense-grandiflorum}
+    - {id: rose-north, name: Rose at the back, type: bush, at: [3, 6.8], r: 0.3, plant: rosa-floribunda}
+    - {id: maple, type: tree, at: [-20, 20], plant: acer-incognitum}
+    - {id: some-bush, type: bush, at: [-20, -20]}
+  features:
+    - id: north
+      type: bed
+      name: North bed
+      points: [[1, 6.2], [7, 6.2], [7, 7.2], [1, 7.2]]
+      soil: clay
+      moisture: moist
+      plants:
+        - {plant: lavandula-angustifolia, count: 5}
+        - {plant: hosta, count: 4}
+    - id: south
+      type: bed
+      name: South bed
+      points: [[1, -3], [4, -3], [4, -2], [1, -2]]
+      soil: sand
+      moisture: dry
+      plants:
+        - {plant: hosta, count: 12}
+        - {plant: galanthus-nivalis, count: 100}
+        - {plant: no-such-plant, count: 1}
+    - {id: thuja, name: Thuja hedge, type: hedge, points: [[-20, -24.9], [20, -24.9]], width: 0.8, height: 1.6, plant: thuja-occidentalis}
+floors:
+  - id: ground
+    z: 0
+    height: 2.6
+    walls:
+      - {from: [0, 0], to: [8, 0], outer: true}
+      - {from: [8, 0], to: [8, 6], outer: true}
+      - {from: [8, 6], to: [0, 6], outer: true}
+      - {from: [0, 6], to: [0, 0], outer: true}
+    rooms: [{key: room, name: Room, rects: [[0, 0, 8, 6]]}]

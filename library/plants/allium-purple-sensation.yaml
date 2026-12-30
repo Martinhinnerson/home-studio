@@ -1,0 +1,27 @@
+# Ornamental onion 'Purple Sensation'. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: allium-purple-sensation
+names: {scientific: Allium hollandicum 'Purple Sensation', sv: Purpurlök, en: Ornamental onion 'Purple Sensation', also: [Allium aflatunense, Kirgislök]}
+type: bulb
+uses: [cut-flower, pollinators, specimen]
+size: {height: [0.7, 1], spread: [0.15, 0.25]}
+evergreen: false
+hardiness: {class: A, note: "A, by one nursery A*: reliable, in well-drained soil. Rots in wet ground."}
+sun: [sun]
+soil: {types: [well-drained, humus-rich], ph: alkaline}
+moisture: [medium, dry]
+bloom: {periods: [may-3, jun-2], colours: [purple], note: "Balls up to 10 cm across that fill the gap between the tulips and the summer flowers. The dry seed heads stand on through the summer and can be kept indoors."}
+pruning:
+  group: bulb
+  avoid: [[jun-1, jul-1]]
+  avoid_reason: "The leaves feed the bulb for next year: leave them until they have withered."
+care:
+  - {task: plant, when: [sep-1, oct-3], note: "About 15 cm deep, in groups, among low broad-leaved perennials that hide the withering leaves."}
+cultivation: {depth: 0.15, spacing: 0.2}
+drawn: {as: bed}
+guessed: [size.spread, pruning.avoid, moisture]
+sources:
+  - {name: "Blomsterlandet: Purpurlök 'Purple Sensation'", url: "https://www.blomsterlandet.se/vaxter/utomhus/perenner/hoga-perenner/purpurlok-purple-sensation-13744", for: [size.height, hardiness, sun, soil, bloom, care]}
+  - {name: "Essunga Plantskola: Allium aflatunense 'Purple Sensation'", url: "https://essungaplantskola.se/katalog/perenner/alla-perenner/allium-aflatunense-purple-sensation/", for: [size.height, hardiness, bloom.colours]}
+  - {name: "Blomsterlandet: Kirgislök - Purpurlök", url: "https://www.blomsterlandet.se/tips-rad/tradgard/blomsterlok/kirgislok", for: [care, cultivation, bloom.note]}
+  - {name: "Impecta: Purpurlök 'Purple Sensation' 15 st", url: "https://www.impecta.se/lokar-och-knolar/varblommande-lokar-och-knolar/allium-prydnadslok/purpurlok-purple-sensation", for: [bloom.colours, care]}

@@ -1,0 +1,29 @@
+# Oriental poppy. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: papaver-orientale
+names: {scientific: Papaver orientale, sv: Orientvallmo, en: Oriental poppy, also: [Jättevallmo]}
+type: perennial
+uses: [specimen, cut-flower, pollinators]
+size: {height: [0.7, 1], spread: [0.5, 0.7]}
+evergreen: false
+hardiness: {class: B, note: "B*: usually overwinters, in well-drained soil; dislikes winter wet."}
+sun: [sun, part-shade]
+soil: {types: [well-drained, sandy], note: "Has a deep taproot: do not move it once it has settled."}
+moisture: [dry, medium]
+bloom: {periods: [may-3, jun-3], colours: [red, orange, pink, white], note: "Huge silky flowers with black blotches. The sources print June to July."}
+foliage: {note: "The leaves wither after flowering and new ones come in late summer: a gap in the border in July."}
+pruning: {group: cut-back, prefer: [[mar-3, apr-3]], amount: "The withered stems and leaves down to the ground."}
+care:
+  - {task: cut-back, when: [jul-1, jul-3], note: "The withered leaves, once the seed heads have been enjoyed."}
+cultivation: {spacing: 0.35}
+cultivars:
+  - {name: Beauty of Livermere, note: "Dark red."}
+  - {name: Allegro, note: "Low, orange-red."}
+drawn: {as: bed, species: shrub}
+guessed: [size.spread, care, bloom.colours]
+sources:
+  - {name: "Perennagruppen: Papaver Orientale-Gr. 'Beauty of Livermere' Jättevallmo", url: "https://perenner.se/vaxt/papaver-orientale-gr-beauty-of-livermere-jattevallmo/", for: [size.height, hardiness, bloom.colours, sun, soil, cultivation.spacing, moisture]}
+  - {name: "Blomsterlandet: Jättevallmo 'Allegro'", url: "https://www.blomsterlandet.se/vaxter/utomhus/perenner/hoga-perenner/jattevallmo-allegro-17095", for: [size.height, hardiness, sun, soil.note, foliage, pruning]}
+  - {name: "Essunga Plantskola: Papaver orientale 'Beauty of Livermere'", url: "https://essungaplantskola.se/katalog/perenner/alla-perenner/papaver-orientale-beauty-of-livermere/", for: [size.height, hardiness, bloom.colours]}
+  - {name: "Perennagruppen: Klippa perenner på våren eller hösten", url: "https://perenner.se/klippa-perenner-pa-varen-eller-hosten/", for: [pruning]}
+  - {name: "Artportalen through GBIF: 28 reports in flower at 58.5-60.5°N, as counted in library/plants-observed", url: "https://doi.org/10.15468/kllkyl", for: [bloom.periods]}

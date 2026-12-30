@@ -1,0 +1,28 @@
+# Amur maple. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: acer-tataricum-ginnala
+names: {scientific: Acer tataricum subsp. ginnala, sv: Ginnalalönn, en: Amur maple, also: [Eldlönn, Acer ginnala]}
+type: tree
+uses: [specimen, screen, hedge, pollinators]
+size: {height: [3, 6], spread: [3, 6], note: "A large shrub that in time becomes a small tree with several stems."}
+evergreen: false
+hardiness: {zone: 5, note: "'fk Uppsala' E: zone 1-5."}
+sun: [sun, part-shade]
+soil: {types: [any, well-drained], ph: neutral, note: "Stands poor soil, salt and wind."}
+moisture: [medium, dry]
+bloom: {periods: [may-2, may-3], colours: [white, green], note: "Small and easily missed, but rich in nectar."}
+foliage: {autumn: {periods: [sep-3, oct-2], colours: [red, orange, yellow]}, note: "The reason to plant it: one of the most brilliant red autumn colours a cold garden can have."}
+berries: {periods: [aug-1, sep-2], colours: [red], edible: false, note: "Red winged keys, not berries."}
+pruning:
+  group: bleeder
+  prefer: [[jul-1, sep-2]]
+  avoid: [[feb-1, jun-2]]
+  avoid_reason: "Maples bleed when they are cut in late winter and spring."
+  amount: "None needed; take only damaged, crossing and inward branches."
+drawn: {as: tree, species: tree}
+guessed: [foliage.autumn.periods, berries.periods, bloom.periods]
+sources:
+  - {name: "Essunga Plantskola: Acer tataricum ssp ginnala fk uppsala e", url: "https://essungaplantskola.se/katalog/trad-buskar/acer/acer-tataricum-ssp-ginnala-fk-uppsala-e/", for: [size, hardiness, sun, soil, moisture, foliage.autumn]}
+  - {name: "E-planta: Acer tataricum ssp ginnala fk uppsala e syn a ginnala", url: "https://eplanta.com/vaxter_yrkesanvandar/acer-tataricum-ssp-ginnala-fk-uppsala-e-syn-a-ginnala/", for: [size, hardiness, sun, moisture, foliage.autumn]}
+  - {name: "Blomsterlandet: Ginnalalonn uppsala", url: "https://www.blomsterlandet.se/vaxter/utomhus/prydnadsbuskar/ovriga-prydnadsbuskar/ginnalalonn-uppsala-7044", for: [size, hardiness, sun, soil, bloom, foliage.autumn, berries]}
+  - {name: "Riksförbundet Svensk Trädgård: faktablad 33, Beskärning av buskar", url: "https://svensktradgard.se/media/qzqp3gbv/faktablad_33_beskarning_buskar.pdf", for: [pruning.group]}
