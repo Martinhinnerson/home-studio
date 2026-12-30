@@ -179,6 +179,8 @@ import { buildingPlace, frameMatrix, ownBox, ownXZ } from './building-place.ts';
 import { buildNav, navAt, navOverlay, navSpawn } from './nav-map.ts';
 import { makeFigure } from './figure.ts';
 import { soilBlock, stackShadow } from './soil.ts';
+import { SHADOW_STEP, onShadowGrid } from './steady-shadow.ts';
+import { groundInside } from './ground-inside.ts';
 import { groundMap, neighbourBlocks } from './ground-map.ts';
 import { aroundDistance, WHOLE } from './around.ts';
 import { fadeDistance, plotRing } from './neighbours.ts';
@@ -4004,10 +4006,16 @@ export class HouseCore {
     }
     if (this._powerFrame(dt)) ambient = true;
     if (this._alarm && this._alarm.frame(t)) ambient = true;   // the alarm's outlines blink or pulse
+    const stirs = moving, first = !!this._game && this._game.cam === 'first';   // what moves so far, before the walker
     if (this._game && this._gameFrame(dt, t)) moving = true;
 
     if (this._sunDir) {
-      const target = this._controls.target;
+      let target = this._controls.target;
+      if (first) {                                      // round the walker, by whole pixels of the map (steady-shadow.ts)
+        const s = this._sun.shadow, was = this._sun.target.position;
+        target = onShadowGrid(this._camera.position, this._keyDir || this._sunDir, (s.camera.right - s.camera.left) / s.mapSize.x * SHADOW_STEP, new THREE.Vector3());
+        if (was.distanceToSquared(target) > 1e-8) this._shadowDirty = true;
+      }
       this._sun.target.position.copy(target);
       this._sun.position.copy(target).addScaledVector(this._keyDir || this._sunDir, this._sunAway ?? 40);
       this._fill.target.position.copy(target);
@@ -4015,7 +4023,7 @@ export class HouseCore {
     }
     const wxNext = this._weatherFrame(t);
     if (this._sky) this._sky.frame(this._camera, this._renderer.getPixelRatio());
-    if (this._renderer.shadowMap.enabled && (this._shadowDirty || moving)) { this._renderer.shadowMap.needsUpdate = true; this._shadowDirty = false; }
+    if (this._renderer.shadowMap.enabled && (this._shadowDirty || (first ? stirs : moving))) { this._renderer.shadowMap.needsUpdate = true; this._shadowDirty = false; }
     if (this._info) this._info.frame();
     if (this._cutFrame(dt)) moving = true;
     this._draw();
@@ -4513,8 +4521,8 @@ export class HouseCore {
       }
       g.step += dt * 11;
       busy = true;
-      this._shadowDirty = true;
-    } else if (g.step) { g.step = 0; this._shadowDirty = true; }
+      if (!first) this._shadowDirty = true;             // the figure's own; one sees nothing of oneself
+    } else if (g.step) { g.step = 0; if (!first) this._shadowDirty = true; }
     // the figure: on its floor, bobbing and swinging feet and arms while it walks
     const fig = g.fig, wantY = g.y + f.lift;
     g.figY = g.snap || g.figY == null ? wantY : g.figY + (wantY - g.figY) * Math.min(1, dt * 14);
@@ -4651,6 +4659,16 @@ export class HouseCore {
     low.node.add(this._stackShadow);
   }
 
+  // Does the garden's ground run through this floor's rooms (ground-inside.ts)? Looked up once per floor.
+  _groundThrough(k) {
+    const f = this._floors[k], known = (this._groundIn = this._groundIn || {});
+    if (k in known) return known[k];
+    if (f.z >= this._floors[this._baseFor(k)].z - 0.1) return (known[k] = false);
+    const rooms = Object.values(this._rooms).filter((r) => r.def && r.def.floor === k).map((r) => b2t(r.def.center));
+    const above = Object.values(this._floors).filter((o) => o.of === f.of && o.z > f.z + 0.5).map((o) => o.z);
+    return (known[k] = groundInside(this._ground.map((g) => g.mesh), rooms.length ? rooms : [this._centerOf(k)], f.z + 0.05, Math.min(f.z + 2.4, ...above.map((z) => z - 0.4))));
+  }
+
   // The soil round a floor whose cut lies below the ground (soil.ts). Made the first time it is needed.
   _soilFor(k) {
     this._soil = this._soil || {};
@@ -4735,8 +4753,10 @@ export class HouseCore {
       }
       for (const d of this._stretch) if (whole(floorOf(d))) d.scale.y = d.userData.stretch;
     }
-    // the garden's ground is a thick slab that also runs under the house, through the basement's rooms
-    for (const gm of this._ground) gm.mesh.visible = !(full && this._floors[g.floor].z < this._floors[this._baseFor(g.floor)].z - 0.1);
+    // an older model's ground is one slab that also runs under the house, through the basement's rooms; every other
+    // stays: it is seen from a walk-out floor, its terrace and its windows (#993)
+    const through = full && this._groundThrough(g.floor);
+    for (const gm of this._ground) gm.mesh.visible = !through;
     // A white ceiling under the floor above, for the floors whose model has none of its own,
     // with a hole where stairs come down through it. It casts no shadow.
     this._ownCeil = this._ownCeil || ownCeilings(this._floors);        // the rooms' own (#892): the same light and height

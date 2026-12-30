@@ -59,6 +59,7 @@ const onlyHa = (c: Record<string, unknown>, target: string[]) => Object.keys(c).
 import * as buildingOps from '../core/ops/building.ts';
 import { planFromShed } from '../core/ops/from-shed.ts';
 import { itemToFeature, TO_FEATURE_COMMAND } from '../core/ops/item-to-feature.ts';
+import { dropDown, DROP_COMMAND } from '../core/ops/drop-down.ts';
 import { shiftCommand } from '../core/ops/building-move.ts';
 import { importBuilding } from '../core/ops/building-import.ts';
 import type { Say } from '../core/templates.ts';
@@ -99,6 +100,7 @@ export type EditCommand = Base & (
   | { op: 'setBase'; id: string; z: Len }
   | { op: 'item.copy'; id: string; at?: Pt; by?: Pt; drop_refs?: boolean; name?: string }
   | { op: 'item.delete'; id: string; drop_refs?: boolean }
+  | { op: 'item.drop-down'; id: string }
   | { op: 'item.to-feature'; id: string }
   | { op: 'item.replace'; id: string; type?: string; model?: string; size?: Len[]; material?: string; name?: string; [style: string]: unknown }
   | groupOps.GroupCommand
@@ -204,6 +206,7 @@ export const COMMANDS: { op: string; fields: string[]; summary: string; example:
   { op: 'setBase', fields: ['id','z'], summary: 'set furniture base relative to its floor or garden grade', example: '{"op":"setBase","id":"cabinet","z":"12 cm"}' },
   { op: 'item.copy', fields: ['id', 'at', 'by', 'drop_refs', 'name'], summary: 'copy an item to `at` or `by` from it (`name` names the copy); an HA entity or sensor is refused unless drop_refs (then the copy has none, at any depth). Alias names the copy', example: '{"op":"item.copy","id":"cabinet","by":[1,0],"as":"c2"}' },
   { op: 'item.delete', fields: ['id', 'drop_refs'], summary: 'delete an item (drop_refs to lose its HA entity or sensor)', example: '{"op":"item.delete","id":"cabinet"}' },
+  DROP_COMMAND,
   TO_FEATURE_COMMAND,
   { op: 'item.add', fields: ['floor', 'site', ...itemOps.ITEM_ADD_FIELDS], summary: 'add furniture on a floor, or a garden thing with site:true: a catalogue type (sofa, bed, tree ...) and/or a model (lib:<id>, house:<id>, a kit name or a .glb; lib: and house: give their size when none is given); at [x, y] or rect; rot, z (base), size [w, d, h], material (id or #rrggbb), name, id, entity (HA binding), and the style keys of the format (frame, fabric, r, shape ...). Without an id the uid is floor:type:name. Alias names it', example: '{"op":"item.add","floor":"ground","type":"sofa","at":[3,2],"rot":90,"size":[2.2,0.95,0.8],"material":"#6b7a8f","name":"Sofa","as":"sofa"}' },
   { op: 'item.set', fields: ['id', ...itemOps.ITEM_SET_FIELDS, 'drop_refs', 'ha'], summary: 'ha "none": no Home Assistant entity (null removes); change furniture or a garden thing: model (its size comes with it; null removes), at, rot, z, size, material, name, entity and the style keys; null removes a key (removing its entity needs drop_refs). A rename changes a derived uid', example: '{"op":"item.set","id":"ground:sofa:sofa","size":[2.4,1,0.8],"material":"#336699"}' },
@@ -552,6 +555,12 @@ class Run {
       case 'item.replace': {
         const id = this.itemId(c.id);
         push(c.op, replaceItem(doc, id, this.itemFields(c, true)));
+        return this.bind(c, { kind: 'item', id });
+      }
+      case 'item.drop-down': {   // #1001
+        const id = this.itemId(c.id), before = doc.findItem(id)!.item, r = dropDown(doc, id);
+        push(c.op, { id, ...r });
+        this.touched.set(id, { before: this.touched.get(id)?.before ?? before, after: doc.get(doc.findItem(id)!.path) });
         return this.bind(c, { kind: 'item', id });
       }
       case 'item.to-feature': {   // #861

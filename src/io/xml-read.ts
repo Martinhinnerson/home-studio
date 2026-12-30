@@ -8,7 +8,13 @@ export class XmlError extends Error {
 
 export interface XmlNode { tag: string; attrs: Record<string, string>; kids: XmlNode[] }
 
-export interface XmlLimits { maxDepth: number; maxNodes: number; maxAttrs: number }
+export interface XmlLimits {
+  maxDepth: number; maxNodes: number; maxAttrs: number;
+  /** Refuse even a plain document type. */
+  noDoctype?: boolean;
+  /** Told of every element once its attributes are read; true: it is not kept in the tree (a mesh has a million of them). */
+  take?: (node: XmlNode, parent: XmlNode | undefined) => boolean;
+}
 export const XML_LIMITS: XmlLimits = { maxDepth: 200, maxNodes: 1_000_000, maxAttrs: 5_000_000 };
 
 /** The text of an XML file's bytes: UTF-8, or UTF-16 where a byte order mark says so. */
@@ -62,7 +68,7 @@ export function readXml(text: string, limits: Partial<XmlLimits> = {}): XmlNode 
       // a plain document type is stepped over, and what it points at is never fetched; one with declarations could define entities
       const from = i;
       past('>', 'the document type');
-      if (root || !/^<!DOCTYPE\s/i.test(text.slice(from, from + 10)) || text.slice(from, i).includes('[')) throw new XmlError('it declares entities, which are never read');
+      if (root || L.noDoctype || !/^<!DOCTYPE\s/i.test(text.slice(from, from + 10)) || text.slice(from, i).includes('[')) throw new XmlError('it declares entities, which are never read');
       continue;
     }
     if (text[i + 1] === '/') {
@@ -99,6 +105,7 @@ export function readXml(text: string, limits: Partial<XmlLimits> = {}): XmlNode 
       node.attrs[key] = plain(text.slice(i + 1, end));
       i = end + 1;
     }
+    if (parent && L.take?.(node, parent)) parent.kids.pop();
   }
   if (!root) throw new XmlError('it has no elements');
   if (open.length) throw new XmlError('it ends too early');

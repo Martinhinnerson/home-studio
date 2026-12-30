@@ -200,6 +200,27 @@ export async function keepDesign(ed: Editor, text: string, suggested: string): P
   return true;
 }
 
+/** The house with a look on it (a home style, #978) kept as an alternative of the look only: `edited` is the house text
+ *  as the look leaves it. Asks for its name; false when it was not kept. */
+export async function keepLook(ed: Editor, edited: string, suggested: string): Promise<boolean> {
+  if (ed.designs || ed.editingAlternative || ed.alternative || !ed.fileDoc || !ed.source) return false;
+  const session = ed.session, source = ed.source, house = ed.fileDoc.toString();
+  try {
+    const { write, why } = await alternativesOf(source);
+    if (!write) { ed.toast(why); return false; }
+    const title = await askText(t('Keep as an alternative'), t('Name'), suggested, t('Keep it'));
+    if (title === null || ed.session !== session || ed.fileDoc?.toString() !== house) return false;
+    refuseShownText(edited);
+    await write.add(newLook(title.slice(0, 80), house, () => false, edited));
+    ed.toast(t('Kept “{name}” under Alternatives in the House tab. The house is not changed.', { name: title }));
+  } catch (e) { ed.toast(t('Could not keep the alternative: {n}', { n: said(e) })); return false; }
+  await read(ed);
+  return true;
+}
+
+/** Show the House tab (a place in it is to be opened). */
+export const showHouseTab = (): void => host?.house();
+
 async function remove(ed: Editor, e: AltEntry): Promise<void> {
   const s = stateOf(ed), write = s.list?.write;
   if (!write) return;

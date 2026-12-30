@@ -560,6 +560,33 @@ The state machine is `src/app/live-state.ts`, the element `src/app/render-state.
 `src/app/render-live.ts`; `bun run test:live` and `test:live-workspace` check it in Chrome against the fake
 (`HOME_STUDIO_HA_HEARTBEAT_MS` shortens the heartbeat there).
 
+### Robots (#958)
+
+Live can send the house's vacuums and mowers: Start, Pause, Stop and Go home, **Clean this room** (or several) for a vacuum, and
+Start, Pause and Go home for a mower. The rules are one pure file, `src/ha/robot-control.ts`, used by the server, the page and the panel.
+
+- **Off until switched on.** Robots are a choice of their own inside a control session: a box in the confirmation that is never ticked
+  beforehand, or **Robots too** while control is on. It ends with the session and is in no file, archive, share or browser storage.
+- **Every start asks**, in a box that names the machine, what it will do, where, and that a machine will start moving. A yes counts once.
+  Go home asks too, unless the machine is known to be moving (a state that says so, heard in the last 10 minutes). The box closes
+  with nothing sent if the machine's state, the house or the control session changes under it.
+- **Pause and Stop never ask**, and go out also when the last state is old, unknown or unavailable, or the connection has gone quiet.
+- **Only this house's robots**: an entity bound as a device of kind `vacuum` or `mower`. `vacuum.clean_area` takes 1 to 20 areas that are the
+  `area` of rooms in the house, and only when Home Assistant has the service (2026.3), the vacuum has the feature, and its own rooms are
+  matched to those areas (in the settings of the vacuum entity in Home Assistant). Otherwise the box says which of these is missing.
+- No brand's own services, no areas for a mower, no other data. No answer and an error are said as they are: the machine may have
+  started. Nothing is sent again by itself or kept for later.
+
+| Route | |
+|---|---|
+| `POST /api/ha/control/robots {grant, on}` | robots on or off in this session; `on` must be `true` or `false` |
+| `POST /api/ha/control/robot {grant, id, action: {kind, entity_id, cleaning_area_id?, confirmed?}}` | as `perform`, with a `code` for a refusal; a start without `confirmed: true` is refused |
+| `GET /api/ha/robots` | `{cleanArea, mapped}`: does Home Assistant have `vacuum.clean_area`, and which areas each vacuum knows |
+
+`vacuum` and `lawn_mower` are not in `CONTROL_SERVICES`, so `perform`, a tap in the picture, scenes, `HaConnection.callService` and the panel's
+`serviceAllowed` refuse them. The agent, the MCP tools and the command line have no way to a robot (`test/robot-control.test.ts` checks it).
+Simulated, the made-up robot does what is asked in the picture, with the same question, and nothing is sent. `bun run test:robot-ask`.
+
 ### Live inside Home Assistant's panel (#658)
 
 In the integration's "Home Studio" sidebar panel (`?host=ha`) there is no dev server: the panel page holds `hass` and
@@ -577,6 +604,7 @@ integration says to update it. The checks and the watch are this repository's ow
 | `{op: 'reads', watch, reads: ['<service>@<entity>', …]}` | what this watch asks of [the services that only answer](#services-that-only-answer), answered with `{taken, refused: [{key, why, code?}]}`; `[]` ends it, and so does the end of the watch |
 | `{hs: 'read', watch, key, at, response \| error}` | pushed by the panel: an answer, or the last one there is |
 | `{op: 'service', domain, service, data}` | `hass.callService`, admins only, only `CONTROL_SERVICES` on one watched entity |
+| `{op: 'service', robots: true, confirmed?, domain, service, data}` | a vacuum or a mower (#958), only to a panel whose `features` has `robots`; it asks `hostRobotRefusal` with the **published** house before `hass.callService` |
 
 The panel finds changes by comparing `hass.states` at each `set hass` (Home Assistant replaces the object of each
 state that changed): no subscription of its own is opened. The diff and throttle are `src/ha/panel-live.ts`

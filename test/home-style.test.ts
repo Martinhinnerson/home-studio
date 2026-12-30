@@ -88,3 +88,13 @@ describe('roomKindOf', () => {
   ];
   for (const [room, kind] of cases) test(`${JSON.stringify(room)} is ${kind}`, () => expect(roomKindOf(room)).toBe(kind));
 });
+
+// #978: the editor reads the styles from library/styles/editor/index.json, with a picture of each
+test('the editor\'s index of the styles is up to date, with a small picture of each', async () => {
+  const { indexProblems, readIndex, EDITOR_DIR } = await import('../tools/styles/pictures.ts');
+  expect(await indexProblems()).toEqual([]);
+  const { statSync } = await import('node:fs');
+  for (const e of readIndex()!.styles) expect(statSync(`${EDITOR_DIR}/${e.picture.file}`).size).toBeLessThan(15000);
+  // every style says what it is in Swedish too
+  for (const e of readIndex()!.styles) expect(Object.keys((e.style as any).descriptions ?? {})).toContain('sv');
+});

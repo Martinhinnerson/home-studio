@@ -209,8 +209,11 @@ export function stairsOf(f: FloorBuild): Obj[] {
     if (up) { up.tris.push(...tris); return; }
     found.push({ name: n.name, tris, split: typeof n.extras.stair_cut === 'number', cut: n.extras.stair_cut as number | undefined });
   });
+  // the last tread is drawn a hair under the floor it leads to (geom/floor.ts HAIR); here it has its own height
+  const tops = new Map(((f.bim.stairs ?? []) as { name: string; mesh: { v: number[][] } }[]).map((s) => [s.name, Math.max(...s.mesh.v.map((p) => p[2]!))]));
   return found.map(({ name, tris, cut }) => {
-    const { verts, polys } = polygons(tris);
+    const { verts, polys } = polygons(tris), top = tops.get(name.replace(/ upper$/, '')) ?? -Infinity;
+    for (const p of verts) if (p[2] - f.z < top - 1e-6 && p[2] - f.z > top - 0.003) p[2] = f.z + top;
     const used = new Map<number, number>(), v: number[][] = [];
     const ix = (i: number) => {
       let j = used.get(i);

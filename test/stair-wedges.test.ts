@@ -215,6 +215,7 @@ describe('the file and the commands', () => {
 
 test('the stairs without wedge steps are built and drawn as before', async () => {
   // digests of what the stair itself makes, taken before wedge steps came (2026-12-28)
+  // (stairs.yaml's mesh again for #992: a last tread level with the floor above stops 2 mm under it; its data is the same)
   const out: Record<string, string> = {};
   const h = (x: unknown) => Bun.hash(JSON.stringify(x, (_k, v) => (typeof v === 'number' ? Math.round(v * 1e6) / 1e6 + 0 : v))).toString(16);
   for (const file of ['stairs.yaml', 'stair-railings.yaml']) {
@@ -223,7 +224,7 @@ test('the stairs without wedge steps are built and drawn as before', async () =>
     out[file] = [h(mesh), h((result.building as any).floors.ground.stairs), h(house.floors.map((f) => f.wells ?? [])), h(house.floors.map((f) => planDrawing(f).match(/<g data-src="[^"]*stairs.*?<\/g>/gs)))].join(' ');
   }
   expect(out).toEqual({
-    'stairs.yaml': '1e756133d275698b 2cde6013613ce9a1 746477d5545d9d18 e6253a7f040e9d2e',
+    'stairs.yaml': '70253a050c7282c8 2cde6013613ce9a1 746477d5545d9d18 e6253a7f040e9d2e',
     'stair-railings.yaml': '1bd91a9e06461c3 71597dfba0e533e5 c29293ecf894980e 97848853e801a185',
   });
 });

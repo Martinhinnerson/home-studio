@@ -1,5 +1,5 @@
-// A .glb file of the person's own (#343), dropped on the drawing or picked in the Furniture tab: read and checked
-// here, shown under the pointer by the Place tool, and kept beside the house (models/) once it is placed.
+// A model file of the person's own (#343), dropped on the drawing or picked in the Furniture tab. A .glb is read and checked
+// here; an STL or 3MF file is made into one first (#990, print-model-run.ts). It is shown under the pointer by the Place tool, and kept beside the house (models/) once it is placed.
 import { readGlb } from '../io/glb-read.ts';
 import { glbStats } from '../io/asset-inventory.ts';
 import { t } from './i18n.ts';
@@ -18,8 +18,29 @@ export interface OwnModel {
   bytes: Uint8Array;
   extent: [number, number, number];   // in the file's own unit
   unit: FileUnit;                     // the likely one
+  unitKnown?: boolean;                // the file says it: nothing to choose
+  paint?: string;                     // it is all in this one colour, which can be changed like another piece's
   textures: number;                   // pictures it has, which are not drawn
   triangles: number;
+}
+
+/** The files that can be picked and dropped. */
+export const MODEL_FILE = /\.(glb|3mf|stl)$/i;
+export const MODEL_ACCEPT = '.glb,.3mf,.stl,model/gltf-binary,model/3mf,model/stl';
+
+/** What a file is, by what is in it first: a wrong name is common. Throws, in the editor's language, for what is none. */
+export function modelKind(fileName: string, bytes: Uint8Array): 'glb' | '3mf' | 'stl' {
+  const start = new TextDecoder('latin1').decode(bytes.subarray(0, 256));
+  if (start.startsWith('glTF')) return 'glb';
+  if (start.startsWith('ISO-10303-21') || /\.(step|stp|stpz)$/i.test(fileName)) throw new Error(t('{file} is a STEP file, which cannot be opened here. Export the model as 3MF instead.', { file: fileName }));
+  if (/\.3mf$/i.test(fileName) || (start.startsWith('PK\x03\x04') && MODEL_FILE.test(fileName))) return '3mf';
+  if (/\.stl$/i.test(fileName)) return 'stl';
+  throw new Error(t('{file} is not a model that can be read. Export the model as .glb, .3mf or .stl and try again.', { file: fileName }));
+}
+
+/** What a placed piece says about its file. A model in one colour is painted in it, so that Material changes it. */
+export function ownExtra(m: Pick<OwnModel, 'paint'> & { path: string }, size: [number, number, number]): Record<string, unknown> {
+  return { model: m.path, size, ...(m.paint ? { material: m.paint } : { keep_materials: true }) };
 }
 
 /** The unit that makes the longest side a likely piece of furniture (5 cm to 8 m); metres when none does. */
@@ -39,8 +60,6 @@ export function modelTitle(fileName: string): string {
 
 /** Checks the file and measures it. Throws, in the editor's language, when it cannot be used. */
 export function readOwnModel(fileName: string, bytes: Uint8Array): OwnModel {
-  const magic = bytes.length >= 12 && new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(0, true) === 0x46546c67;
-  if (!magic) throw new Error(t('{file} is not a .glb model. Export the model as glTF binary (.glb) and try again.', { file: fileName }));
   if (bytes.length > MAX_BYTES) throw new Error(t('{file} is too big: {size} MB, and at most {max} MB fits.', { file: fileName, size: Math.ceil(bytes.length / 1048576), max: MAX_BYTES >> 20 }));
   const packed = packing(bytes);
   if (packed) throw new Error(t('{file} is compressed ({how}), which cannot be read yet. Export it without compression.', { file: fileName, how: packed }));

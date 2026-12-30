@@ -230,7 +230,7 @@ try {
     const first = paths.slice(0, paths.indexOf('sw.js'));
     for (const f of ['examples/small-villa/house.yaml', 'build-worker.js']) assert(first.includes(f), `${f} comes before the service worker`);
     assert(first.filter((f) => f.startsWith('library/')).length > 20, 'so do the models of the house');
-    for (const f of ['api/share-runtime', 'view.js', 'examples/bungalow/house.yaml']) { assert(!first.includes(f), `${f} waits until the house is there`); assert(paths.includes(f), `${f} is kept all the same`); }
+    for (const f of ['api/share-page', 'view.js', 'examples/bungalow/house.yaml']) { assert(!first.includes(f), `${f} waits until the house is there`); assert(paths.includes(f), `${f} is kept all the same`); }
     assert(first.length <= 65, `${first.length} requests before the house is there: ${first.join(' ')}`);
     assert.deepEqual(first.filter((f, i) => first.indexOf(f) < i), [], 'nothing twice');
     await c.close();

@@ -54,6 +54,8 @@ export class WalkMode {
 
     stage.append(bar, pad);
     stage.classList.add('walking');
+    const tall = new ResizeObserver(() => stage.style.setProperty('--walk-bar', `${bar.offsetHeight}px`));      // the pad stands above it (walk.css)
+    tall.observe(bar);
     this.parts = [bar, pad];
     this.core = core;
     this.before = before;
@@ -65,6 +67,7 @@ export class WalkMode {
       window.removeEventListener('keyup', up, true);
       window.removeEventListener('blur', blur);
       stage.classList.remove('walking');
+      tall.disconnect();
     };
     if (!startWalk(core, { bar, use }, at, () => { this.clear(); this.ended(); })) { this.clear(); return false; }
     return true;

@@ -9,6 +9,9 @@ import { cachePrefix, editorTabs, hashOf, laterCache, modelOf, OfflineSite, over
 import { buildSite, LATER_LIMIT, MANIFEST } from '../tools/site.ts';
 import { holdsSwedish, startFiles, withImports } from '../src/app/first-scripts.ts';
 import { iconPng } from '../tools/site-icons.ts';
+import { shareRuntime } from '../src/share/bundle.ts';
+import { scriptHash } from '../src/share/files.ts';
+import { PACKED_RUNTIME, unpackRuntime } from '../src/share/packed.ts';
 
 const SCOPE = 'https://someone.github.io/home-studio/';
 const enc = (s: string) => new TextEncoder().encode(s);
@@ -78,8 +81,21 @@ test('every file is listed once with its own hash: the shell at once, library an
   // 9.6 to 9.9: it stood at 9.45, and robots, the home's energy, coloured lamps, the kitchen builder and the tech pieces
   // (#939, #948 to #971) add 0.28: the viewer is in it three times, for the editor, shared views and view.html;
   // 9.9 to 10.1: it stood at 9.82, and people in Live, #967, the air, security, water and occupancy layers, #970, the
-  // vacuum's maps, #957, kitchen corners, #944, and the names of 20 pieces, #979, add 0.16, no part of it large)
-  expect(Object.values(shell).reduce((n, l) => n + l[1], 0)).toBeLessThan(10.1 * 1048576);
+  // vacuum's maps, #957, kitchen corners, #944, and the names of 20 pieces, #979, add 0.16, no part of it large;
+  // 10.1 to 9.35: it stood at 9.98, and the shared page's code, the viewer's second copy, is kept packed, #989: 9.22)
+  expect(Object.values(shell).reduce((n, l) => n + l[1], 0)).toBeLessThan(9.35 * 1048576);
+});
+
+test('the shared page’s code is kept packed, and unpacks to the very code that view.html lets run (#989)', async () => {
+  const bytes = readFileSync(join(dir, PACKED_RUNTIME)), code = await shareRuntime();
+  expect(await unpackRuntime(new Response(bytes))).toBe(code);
+  expect(bytes.length).toBeLessThan(0.4 * 1048576);
+  expect(readFileSync(join(dir, 'view.html'), 'utf8')).toContain(scriptHash(code));
+  // the name it had unpacked is gone: a tab from an older version must not take the packed bytes for the code
+  expect(existsSync(join(dir, 'api/share-runtime'))).toBe(false);
+  // a host's own page, a file cut short and a missing one are refused, so that no broken page is ever saved
+  for (const r of [new Response('<!doctype html>'), new Response(code), new Response(bytes.subarray(0, 5000)), new Response('', { status: 404 })])
+    expect(await unpackRuntime(r).then(() => 'taken', () => 'refused')).toBe('refused');
 });
 
 /** The scripts a page asks for before it can draw anything: its own and those it names ahead, and whatever those import. */
@@ -96,7 +112,8 @@ test('what a first visit fetches before the house is on the screen stays small (
   expect(size(first)).toBeLessThan(2.1 * 1048576);
   // Live comes later (#985): its stage and the automation drafts are in files that only an import() asks for
   const holding = (word: string, l: string[]) => l.filter((p) => readFileSync(join(dir, p), 'utf8').includes(word)), scripts = readdirSync(dir).filter((p) => /^chunk-.*\.js$/.test(p));
-  for (const word of ['render-live-why', 'home-studio-automation']) expect([word, holding(word, first), holding(word, scripts).length > 0]).toEqual([word, [], true]);
+  // and the home styles (#978): their cards and the code that puts one on come with an import() of their own
+  for (const word of ['render-live-why', 'home-studio-automation', 'styles-panel-css']) expect([word, holding(word, first), holding(word, scripts).length > 0]).toEqual([word, [], true]);
   // the build worker's script is the page's own files, so opening a house fetches next to nothing more
   const html = readFileSync(join(dir, 'build-worker.js'), 'utf8');
   const worker = [...html.matchAll(/(?:\bfrom|\bimport)\s*"\.\/([^"]+\.js)"/g)].map((m) => m[1]!);

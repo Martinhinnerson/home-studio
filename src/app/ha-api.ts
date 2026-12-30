@@ -12,6 +12,9 @@
 //   POST /api/ha/control/enable {house, confirm: "<instance url>"}   starts a session, answers {grant, ...}
 //   POST /api/ha/control/disable {grant}                             ends it
 //   POST /api/ha/control/perform {grant, action: {kind, entity_id, ...data}, id}   {outcome: done|denied|timeout}
+//   POST /api/ha/control/robots {grant, on: boolean}                 robots too, or not, in this session (#958); off at first
+//   POST /api/ha/control/robot {grant, action: {kind, entity_id, cleaning_area_id?, confirmed?}, id}   as perform, with `code` saying why not
+//   GET  /api/ha/robots              {cleanArea, mapped}: can vacuums be sent to rooms, and to which areas
 //   GET  /api/ha/scenes?house=<id>   {scenes}: the scenes in the areas of the house's rooms (src/ha/scenes.ts, #965)
 //   GET  /api/ha/snapshot[?refresh=1] the versioned full snapshot with its capability report (src/ha/snapshot.ts, task #278)
 //   GET  /api/ha/capabilities         what this instance and token can read, and why not
@@ -31,6 +34,7 @@ import { configDir, HaConfigError, loadConfig, saveConfig, normalizeUrl, type Ha
 import { HaConnection, HaError } from '../ha/client.ts';
 import type { HaSnapshot } from '../ha/match.ts';
 import { actionKinds, controllableEntities, createControl, specsFor } from '../ha/control.ts';
+import { robotHouse } from '../ha/robot-control.ts';
 import { createLiveHub, parseScope, type LiveEvent, type LiveOptions } from '../ha/live.ts';
 import { isEntityId, usedEntities } from '../ha/match.ts';
 import { createResponsePoller, parseReads } from '../ha/response-poll.ts';
@@ -227,6 +231,13 @@ export function createHaApi(opts: HaApiOptions = {}) {
     lamp: (entity) => hub.lamp(entity),
     scenes: async (house) => (await scenesOf(house)).map((s) => s.entity),
     send: (domain, service, data, ms) => hub.callService(domain, service, data, ms),
+    robots: {
+      house: (house) => { const raw = houseNow(house); return raw ? robotHouse(raw) : null; },
+      state: (entity) => hub.lamp(entity),
+      connected: (house) => hub.openFor(house) && hub.instance === loadConfig(opts)?.url,
+      facts: () => hub.robotFacts(opts.timeoutMs),
+      send: (a, house, x) => hub.callRobot(a, house, x),
+    },
     ...opts.control,
   });
 
@@ -251,9 +262,10 @@ export function createHaApi(opts: HaApiOptions = {}) {
         available: !!cfg && !!entities, instance: cfg?.url ?? null, house, enabled: !!mine,
         expiresAt: mine ? new Date(mine.expiresAt).toISOString() : null, connected: !!house && hub.liveFor(house),
         kinds: actionKinds(), allowed: mine && entities ? specsFor(entities) : [],
+        robots: mine ? control.robots(req.headers.get('x-control-grant')) : null,
       });
     }
-    const known = sub === '' || ['enable', 'disable', 'perform'].includes(sub);
+    const known = sub === '' || ['enable', 'disable', 'perform', 'robots', 'robot'].includes(sub);
     if (!known) return fail(404, 'not found');
     if (req.method !== 'POST' || sub === '') return fail(405, 'method not allowed');
     const b = await readJson(req);
@@ -267,9 +279,11 @@ export function createHaApi(opts: HaApiOptions = {}) {
       if (!confirm || confirm !== cfg.url) return fail(400, `type the instance address to confirm: ${cfg.url}`, 'confirm');
       const s = control.enable(house);
       if (!s) return fail(404, `house '${house}' is not open on this server`, 'no-house');
-      return json({ ...s, instance: cfg.url });
+      return json({ ...s, instance: cfg.url, robots: control.robots(s.grant) });
     }
     if (sub === 'disable') return json({ ok: true, ended: control.disable(b.grant) });
+    if (sub === 'robots') { const ok = control.allowRobots(b.grant, b.on); return json({ ok, robots: control.robots(b.grant) }); }
+    if (sub === 'robot') return json(await control.robot(b.grant, b.action, b.id));
     return json(await control.perform(b.grant, b.action, b.id));
   }
   const controllableEntitiesOf = (house: string) => { try { const raw = opts.houseRaw?.(house); return raw ? controllableEntities(raw) : null; } catch { return null; } };
@@ -400,6 +414,10 @@ export function createHaApi(opts: HaApiOptions = {}) {
       if (rest === 'scenes' && req.method === 'GET') {
         try { return json({ scenes: await scenesOf((url.searchParams.get('house') ?? '').slice(0, 80)) }); }
         catch { return fail(502, 'the scenes could not be read from Home Assistant'); }
+      }
+      if (rest === 'robots' && req.method === 'GET') {
+        try { return json(await hub.robotFacts(opts.timeoutMs)); }
+        catch { return fail(502, 'which rooms a vacuum can be sent to could not be read from Home Assistant'); }
       }
       if (rest === 'camera') return await cameraRoute(req, url, { houseRaw: opts.houseRaw, config: () => loadConfig(opts), notConfigured: NOT_CONFIGURED, timeoutMs: opts.timeoutMs });
       if (rest === 'entities' && req.method === 'GET') return json(await read(url.searchParams.get('refresh') === '1'));

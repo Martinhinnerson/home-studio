@@ -162,7 +162,7 @@ try {
 
   // a server that cannot give the page's code says so
   const online = await browser.newPage({ viewport: { width: 1440, height: 900 } });
-  await online.route('**/api/share-runtime', (r) => r.fulfill({ status: 404, body: 'not found' }));
+  await online.route('**/api/share-page', (r) => r.fulfill({ status: 404, body: 'not found' }));
   await online.goto(`${server.url}?example=villa&view=plan`);
   await online.waitForFunction(() => (window as any).studio?.ed.ready);
   await online.click('#file-button');

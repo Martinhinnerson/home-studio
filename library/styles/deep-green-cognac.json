@@ -5,7 +5,10 @@
   "names": {
     "sv": "Djupgrönt och konjak"
   },
-  "description": "One room in a deep muted green, warm white elsewhere, a dark oak herringbone floor, a cognac sofa, walnut and brass. The bolder of the six.",
+  "description": "One room in a deep muted green, warm white elsewhere, a dark oak herringbone floor, a cognac sofa, walnut and brass. One of the bolder ones.",
+  "descriptions": {
+    "sv": "Ett rum i djupt dovt grönt, varmvitt i övrigt, mörk fiskbensparkett i ek, en konjaksfärgad soffa, valnöt och mässing. En av de djärvare."
+  },
   "household": "A couple who entertain at the dining table",
   "rooms": {
     "default": {

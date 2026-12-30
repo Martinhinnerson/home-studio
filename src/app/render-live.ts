@@ -25,14 +25,18 @@ import { initialState, mayControl, mayEnable, reduce, type LiveEvent, type LiveS
 import type { StatusView } from './render-state.ts';
 import { HistoryStateSource, playbackActions } from '../viewer/history-source.ts';
 import { Playback, type History } from '../core/playback.ts';
+import { slug } from '../core/element-ids.ts';
 import { h } from './panel.ts';
 import { lang, t } from './i18n.ts';
 import { WhyBox, type WhyRead } from './why-ui.ts';
 import { inPanel, onPush, request } from '../ha/panel-channel.ts';
 import { LampExtras } from './render-live-lamp.ts';
+import { refocus, RobotControls } from './render-live-robot.ts';
+import { robotStops, type RobotAsk, type RobotFacts, type RobotPlan } from '../ha/robot-control.ts';
+import type { RobotResult } from './ha-actions.ts';
 import type { RoomScene } from '../ha/scenes.ts';
 import { actionDetail } from '../viewer/dry-run.ts';
-import { createPanelActions, createPanelLive, panelAdmin, panelFeatures, panelHistory, panelInstance, panelPlaces, panelScenes } from './ha-panel-live.ts';
+import { createPanelActions, createPanelLive, panelAdmin, panelRobotFacts, panelFeatures, panelHistory, panelInstance, panelPlaces, panelScenes } from './ha-panel-live.ts';
 import { devServerPictures } from './camera-pictures.ts';
 import { hassPictures } from '../viewer/camera-picture.ts';
 
@@ -67,6 +71,8 @@ export interface LiveHost {
   others?(): string[];
   /** the window coverings' cover entities (#479): what may also be moved */
   covers(): string[];
+  /** the vacuums and mowers of the house as it is open, and its rooms (#958) */
+  robots?(): RobotPlan;
   /** the solar panels against a clear sky at an instant (#962); '' when there is nothing to say */
   solarAt?(states: Readonly<Record<string, EntityState | undefined>>, ms: number): string;
   /** control turned on or off: the host passes `adapter` to the viewer (or null) */
@@ -94,12 +100,22 @@ export interface LiveBackend {
   extras(): Promise<{ colour: boolean; scenes: boolean }>;
   /** the scenes in the areas of the house's rooms (#965) */
   scenes(house: string): Promise<RoomScene[]>;
+  /** may it ask robots for something at all (#958)? */
+  robots(): Promise<boolean>;
+  /** can vacuums be sent to rooms, and to which areas */
+  robotFacts(): Promise<RobotFacts>;
 }
 
 /** The dev server's /api/ha/live, /control, /history and /instance. */
 export function devServerBackend(): LiveBackend {
   return {
     states: createHaLive(), actions: createHaActions(), switching: async () => true, extras: async () => ({ colour: true, scenes: true }), pictures: (house) => devServerPictures(house),
+    robots: async () => true,
+    async robotFacts() {
+      const r = await fetch('/api/ha/robots', { cache: 'no-store' });
+      if (!r.ok) throw new Error(String(r.status));
+      return await r.json();
+    },
     why: async (house) => async (entity, at, signal) => {
       const r = await fetch(`/api/ha/why?${new URLSearchParams({ house, entity, at: new Date(at).toISOString() })}`, { cache: 'no-store', signal });
       const d: any = await r.json();
@@ -145,6 +161,8 @@ export function panelBackend(raw: () => unknown): LiveBackend {
     switching: () => has('switching'),
     extras: async () => ({ colour: await has('lamp-colour'), scenes: await has('scenes') }),
     scenes: () => panelScenes(request, raw()),
+    robots: () => has('robots'),
+    robotFacts: () => panelRobotFacts(request),
     instance: () => panelInstance(request, location.origin),
     history: (ids, start, end) => panelHistory(request, ids, start, end),
     places: (ids, start, end) => panelPlaces(request, ids, start, end),
@@ -178,6 +196,9 @@ export class LiveSession {
   /** the outcomes shown, oldest first (tests read them) */
   readonly log: { entity: string; service: string; outcome: Outcome; detail?: string }[] = [];
   private extra: LampExtras;
+  private robots: RobotControls;
+  /** does this integration take them? null: not known yet */
+  private robotsKnown: boolean | null = null;
   /** the side panel's content (status, control, outcome) */
   readonly panel: HTMLElement;
   closed = false;
@@ -220,19 +241,29 @@ export class LiveSession {
       house, instance: () => this.instance, scenes: (h_) => this.backend.scenes(h_), can: () => this.backend.extras(),
       perform: (a) => this.adapter.perform(a), dry: () => this.dry.on, redraw: () => { this.draw(); this.drawPop(); },
     }, this.pop);
+    this.robots = new RobotControls({
+      stage: host.stage, simulated: false, plan: () => this.plan, state: (id) => this.viewStates.snapshot()[id],
+      epoch: () => `${this.state.epoch} ${this.actions.enabled}`, dry: () => this.dry.on,
+      may: () => this.history ? 'history' : this.robotsKnown === false ? 'old' : !this.controlOn ? 'off' : !this.actions.robots.on ? 'robots-off' : this.states.status === 'stale' ? 'stale' : 'yes',
+      bound: (id, area) => this.actions.robots.entities.includes(id) && (area === undefined || this.actions.robots.areas.includes(area)),
+      facts: async () => { await this.actions.refresh(this.house); return this.backend.robotFacts(); },
+      allow: () => this.actions.allowRobots(true), observing: (why) => this.observing(why),
+      send: (a) => this.askRobot(a), redraw: () => { this.draw(); this.drawPop(); },
+    });
     this.why = new WhyBox({                                    // "Why did this change?" (#284)
       read: (entity, at, signal) => this.whyRead!(entity, at, signal), moment: () => this.history?.position ?? Date.now(),
       known: (id) => id in this.viewStates.snapshot(), select: (id) => { this.inspect(id, null); this.why.focus(); },
       reachable: (ms) => { const e = this.history?.engine; return e ? ms >= e.start && ms <= e.end : ms > Date.now() - HISTORY_HOURS * 3600_000; },
       goTo: (ms) => void (async () => { if (!this.history) await this.openHistory(); this.history?.seek(ms); })(),
     });
-    this.tick = setInterval(() => { this.drawSolar(); this.host.changed(); }, 1000);
+    this.tick = setInterval(() => { this.robots.check(); this.drawSolar(); this.host.changed(); }, 1000);
     this.offs.push(this.states.subscribe((e) => this.onStates(e)));
     this.offs.push(this.actions.onChange(() => { if (!this.actions.enabled) this.dispatch({ type: 'disabled' }); this.sync(); }));
     this.dryBox.onchange = () => { this.viewer?.setDryRun?.(this.dryBox.checked); this.draw(); this.drawPop(); };
     this.states.setScope(house, entities, reads);
     void this.actions.refresh(house);
     void this.backend.why(house).then((read) => { this.whyRead = read; this.drawPop(); });
+    void this.backend.robots().then((yes) => { this.robotsKnown = yes; this.draw(); this.drawPop(); });
     void this.backend.switching().then((yes) => { this.switching = yes; this.drawPop(); });
     this.draw();
   }
@@ -337,7 +368,7 @@ export class LiveSession {
     this.offs = []; this.viewerOffs = [];
     this.states.close();
     if (wasOn) this.host.controlChanged(false);
-    this.pop.remove(); this.why.clear(); this.extra.close();
+    this.pop.remove(); this.why.clear(); this.extra.close(); this.robots.close();
     this.host.stage.querySelector('dialog.render-dialog')?.remove();
   }
 
@@ -365,6 +396,7 @@ export class LiveSession {
     this.dispatch({ type: 'link', link });
     if (link === 'live' && was !== 'live') void this.verify();
     if (this.popEntity && !this.history && (this.popEntity in e.changed || e.removed.includes(this.popEntity))) this.drawPop();
+    else if (this.popElement && !this.popEntity && !this.pop.hidden && !this.history && this.plan.robots.some((r) => r.entity in e.changed)) this.drawPop();
     this.draw();
   }
 
@@ -461,6 +493,7 @@ export class LiveSession {
 
   private draw(): void {
     if (this.closed) return;
+    this.robots.check();
     this.drawSolar();
     const word = this.statusWord, text = this.statusText();
     const status = h('p', { class: `render-live-status s-${word}`, 'data-live': 'status', 'data-status': word },
@@ -483,6 +516,7 @@ export class LiveSession {
       const off = h('button', { type: 'button', 'data-live': 'disable' }, t('Turn control off'));
       off.onclick = () => void this.disableControl();
       ctl.append(h('p', { class: 'render-control-on' }, t('Control on · {n}', { n: this.actions.instance ?? this.instance })), off);
+      if (this.plan.robots.length && this.robotsKnown !== false) ctl.append(this.robotSwitch());
     } else {
       const on = h('button', { type: 'button', 'data-live': 'enable' }, t('Enable control…')) as HTMLButtonElement;
       if (!mayEnable(this.state) || this.loadingHistory) { on.disabled = true; on.title = t('Control needs a live connection'); }
@@ -528,11 +562,47 @@ export class LiveSession {
     return r;
   }
 
+  // --- robots (#958) --------------------------------------------------------------------------------------
+  private get plan(): RobotPlan { return this.host.robots?.() ?? { robots: [], rooms: [] }; }
+
+  /** A tap on a room's floor: its box opens when there is something in it, a vacuum to send (#958) or a scene (#1002). Another
+   *  tap while the scenes are read has the say. */
+  async roomTapped(element: string): Promise<void> {
+    if (this.plan.robots.some((r) => r.entity.startsWith('vacuum.'))) { this.inspect(null, element); return; }
+    this.closeInspect();
+    const tap = ++this.taps;
+    if (await this.extra.inRoom(element) && tap === this.taps && !this.history) this.inspect(null, element);
+  }
+  private taps = 0;
+
+  /** The switch for robots while control is on: off at first, and gone with it. */
+  private robotSwitch(): HTMLElement {
+    const b = h('input', { type: 'checkbox', 'data-live': 'robots' }) as HTMLInputElement;
+    b.checked = this.actions.robots.on;
+    b.onchange = () => { b.disabled = true; void this.actions.allowRobots(b.checked).then(() => this.sync()); };
+    return h('label', { class: 'r', title: t('You are asked each time before a machine starts.') }, b, ' ' + t('Robots too'));
+  }
+
+  /** The one way from this page to a robot. Not through `adapter`: a tap in the picture cannot get here. */
+  private async askRobot(a: RobotAsk): Promise<RobotResult> {
+    const stop = robotStops(a.service), up = this.states.status === 'live' || (stop && this.states.status === 'stale');
+    if (this.closed || this.history || !this.controlOn || !up) return { outcome: 'denied', code: 'offline' };
+    if (!this.actions.robots.on) return { outcome: 'denied', code: 'off' };
+    const entry = { entity: a.data.entity_id, service: a.service, outcome: 'pending' as Outcome, detail: actionDetail(a.data as unknown as Record<string, unknown>) };
+    this.log.push(entry);
+    if (this.dry.on) { entry.outcome = 'dry-run'; return { outcome: 'dry-run' }; }
+    const r = await this.actions.robot(a);
+    entry.outcome = r.outcome;
+    return r;
+  }
+
   // --- the inspect popover ------------------------------------------------------------------------------
   inspect(entity: string | null, element: string | null): void {
     if (this.closed) return;
+    this.taps++;
     this.popEntity = entity; this.popElement = element;
     this.extra.opened(element);
+    this.robots.opened(entity, element);
     this.drawPop();
   }
 
@@ -544,10 +614,11 @@ export class LiveSession {
 
   private drawPop(): void {
     if (this.closed || (!this.popEntity && !this.popElement) || this.extra.holds()) return;
+    const inRoom = this.popEntity ? [] : this.robots.room(this.popElement);
     const id = this.popEntity, s: EntityState | undefined = id ? this.viewStates.snapshot()[id] : undefined;
     const close = h('button', { type: 'button', class: 'x', title: t('Close'), 'aria-label': t('Close'), 'data-live': 'inspect-close' }, '✕');
     close.onclick = () => this.closeInspect();
-    const title = (s?.attributes?.friendly_name as string | undefined) ?? (id ? nice(id) : this.popElement ?? '');
+    const title = (s?.attributes?.friendly_name as string | undefined) ?? (id ? nice(id) : (inRoom.length && this.plan.rooms.find((r) => `floor:${r.floor}:${slug(r.key)}` === this.popElement)?.name) || (this.popElement ?? ''));
     const kids: Node[] = [h('header', {}, h('strong', {}, title), close)];
     if (id && isSimId(id)) kids.push(h('p', { class: 'muted', 'data-live': 'inspect-unlinked' }, t('Not linked to Home Assistant, so it cannot be switched here. Link it to an entity in the editor.')));
     else if (id) {
@@ -555,20 +626,23 @@ export class LiveSession {
       if (s) {
         kids.push(h('p', { class: 'state' }, t('State '), h('b', { 'data-live': 'inspect-state' }, String(s.state)),
           h('small', { class: 'muted' }, t(' · changed {time}', { time: ago(s.last_changed) }))));
+        kids.push(...this.robots.robot(id));
         if (this.whyRead) kids.push(this.why.for(id));
         const rows = Object.entries(s.attributes ?? {}).filter(([k]) => k !== 'friendly_name' && k !== 'effect_list' && !(id.startsWith('camera.') && k === 'entity_picture'));   // (it carries the camera's token)
         if (rows.length) {
           kids.push(h('table', { 'data-live': 'inspect-attrs' }, ...rows.map(([k, v]) =>
             h('tr', {}, h('th', {}, k), h('td', {}, typeof v === 'object' ? JSON.stringify(v) : String(v))))));
         }
-      } else kids.push(h('p', { class: 'muted' }, t('Home Assistant does not report this entity.')));
+      } else kids.push(h('p', { class: 'muted' }, t('Home Assistant does not report this entity.')), ...this.robots.robot(id));
       kids.push(...this.controls(id, s));
-    } else kids.push(h('p', { class: 'muted' }, t('{popElement}: nothing bound to Home Assistant.', { popElement: String(this.popElement) })));
+    } else if (inRoom.length) kids.push(...inRoom);
+    else kids.push(h('p', { class: 'muted' }, t('{popElement}: nothing bound to Home Assistant.', { popElement: String(this.popElement) })));
     if (!this.history) kids.push(...this.extra.room(this.popElement, this.controlOn ? this.adapter.allowed : [], () => this.observing(t('Control is off, so no scene is run.')), (e) => this.outcomeOf(e)));
     const focused = document.activeElement as HTMLElement | null, scrolled = this.pop.scrollTop;
     this.pop.replaceChildren(...kids);
     this.pop.hidden = false;
     if (focused && focused !== document.activeElement && this.pop.contains(focused)) { focused.focus({ preventScroll: true }); this.pop.scrollTop = scrolled; }
+    else if (focused && focused !== document.activeElement) refocus(this.pop, focused);
   }
 
   /** What the last command to an entity came to, for its box. */
@@ -642,6 +716,7 @@ export class LiveSession {
     // TVs, switches and fans the saved file binds too (#836)
     const others = [...new Set(this.host.others?.() ?? [])].filter((id) => !id.startsWith('cover.') && !id.startsWith('light.') && !id.startsWith('scene.') && CONTROL_SERVICES[id.slice(0, id.indexOf('.'))]?.turn_on && this.switching);
     const input = h('input', { type: 'text', 'data-live': 'confirm', autocomplete: 'off', spellcheck: 'false', placeholder: instance, 'aria-label': t('Instance address') }) as HTMLInputElement;
+    const robots = this.plan.robots.length && this.robotsKnown ? h('input', { type: 'checkbox', 'data-live': 'confirm-robots' }) as HTMLInputElement : null;      // off: its own choice, each time
     const err = h('p', { class: 'render-dialog-err', 'data-live': 'confirm-error', role: 'alert' });
     const ok = h('button', { type: 'submit', class: 'primary', 'data-live': 'confirm-enable' }, t('Enable control')) as HTMLButtonElement;
     const cancel = h('button', { type: 'button', 'data-live': 'confirm-cancel' }, t('Cancel'));
@@ -662,6 +737,7 @@ export class LiveSession {
         h('p', {}, t('A tap on a bound switch switches it. TVs, players, fans and helpers have a button in the box a tap opens.')),
         h('p', { class: 'muted' }, t('Only what the saved house file binds can be controlled.'))] : []),
       ...([...lamps.map((l) => l.entity), ...others].some((id) => id.startsWith('switch.')) ? [h('p', { 'data-live': 'switches' }, h('strong', {}, t('Switches are included, and a switch can run a heater or a pump. Check the list before you confirm.')))] : []),
+      ...(robots ? [h('label', { class: 'robots' }, robots, h('span', {}, h('strong', {}, t('Robots too')), h('br'), t('Vacuums and mowers of this house can then be started from here. You are asked each time before a machine starts.')))] : []),
       h('label', {}, t('Type the instance address to confirm'), input), err,
       h('div', { class: 'row' }, cancel, ok));
     const dlg = h('dialog', { class: 'render-dialog', 'data-live': 'dialog', 'aria-label': t('Enable control') }, form) as HTMLDialogElement;
@@ -683,6 +759,7 @@ export class LiveSession {
       this.dispatch({ type: 'enabled', instance: r.instance, epoch });
       // answered after something ended this state (lost connection, playback, another instance): give it back
       if (this.state.mode !== 'controls') { void this.actions.disable(); this.notice = t('Control was not turned on: the connection changed. Try again.'); }
+      else if (robots?.checked) await this.actions.allowRobots(true);
       dlg.close();
       dlg.remove();
       this.sync();

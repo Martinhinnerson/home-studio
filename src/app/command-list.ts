@@ -36,6 +36,7 @@ import { selectedRoof } from './roof-actions.ts';
 import { joinChoices } from '../core/roof-joins.ts';
 import { plotHouseCommands } from './plot-houses-commands.ts';
 import { drawnAreaCommands } from './drawn-area.ts';
+import { dropPieceCommands } from './drop-piece.ts';
 import { siteHandCommands } from './site-handedit-commands.ts';
 import { piecePick } from './piece-pick.ts';
 import { startSolar } from './tool-solar.ts';
@@ -124,6 +125,7 @@ export const WORDS: Record<string, string> = {
   houses: 'houses on the plot|buildings|outbuildings|cottage|shed|garage|guest house|go inside|hus på tomten|byggnader|stugor|bodar|förråd|gäststuga',
   'try-house': 'try another house on the plot|small house|cottage|attefall|compare houses|prova ett hus|testa hus|nytt hus på tomten|stuga|attefallshus|friggebod|jämför hus',
   'make-house': 'shed to house|convert shed into building|cottage|bod till hus|gör om till hus|gör boden till ett hus|förråd|stuga',
+  'drop-down': 'put down|drop down|drop to floor|on the ground|on the deck|floating|hangs in the air|height|sätt ner|ställ på golvet|på marken|på altanen|svävar|hänger i luften|höjd',
   'make-drawn': 'make drawn area|convert to area|paving|hedge|fence|pond|flowerbed|edit points|gör till ritad yta|beläggning|häck|staket|damm|rabatt|ändra punkter',
   'ground-heights': 'terrain import|elevation survey|contour lines|geotiff asc|importera terräng|höjddata|höjdkurvor|markhöjder',
   'suggest-retaining': 'retaining wall|suggest retaining walls|steep ground|slope|föreslå stödmurar|stödmur|brant mark|slänt',
@@ -175,7 +177,8 @@ export const WORDS: Record<string, string> = {
   'save-as': 'save as|download|spara som|ladda ner',
   'menu-save-project': 'save as project|spara som projekt',
   'menu-versions': 'all earlier versions|earlier versions|history|backup|tidigare versioner|historik|versions|yesterday|versioner|gårdagens version',
-  'menu-alternatives': 'alternatives and designs|alternatives|designs|options|variants|compare|choose|alternativ|förslag|varianter|jämför|välj|second design|style|styles|style version|new alternative|edit alternative|stil|stilar|stilversion|nytt alternativ|ändra alternativ',
+  'menu-styles': 'home styles|home style|styles|style|look|interior style|colour scheme|color scheme|paint the house|decorate|hemstilar|hemstil|stilar|stil|inredningsstil|färgskala|färgsättning|måla om|inred',
+  'menu-alternatives': 'alternatives and designs|alternatives|designs|options|variants|compare|choose|alternativ|förslag|varianter|jämför|välj|second design|style version|new alternative|edit alternative|stilversion|nytt alternativ|ändra alternativ',
   'menu-renovation': 'renovation and timeline|demolition|renovering tidslinje|rivning',
   'export-archive': 'export project archive|exportera projektarkiv',
   'export-drawing': 'export drawing|pdf|pdf svg|print|exportera ritning|skriv ut|drawing pdf|print plan|skriva ut|facade|facades|elevation drawing|north facade|east facade|south facade|west facade|fasad|fasader|fasadritning|norrfasad|österfasad|söderfasad|västerfasad|bygglov|building permit',
@@ -519,6 +522,7 @@ export function commandList(deps: CommandDeps): Command[] {
     add(id, t('Panel'), t('Open the {name} tab', { name: name(b) }), () => { b.click(); b.focus(); }, { words: `${name(b)}|${WORDS[id]}|${WORDS.tab}`, reason: noHouse });
   }
   plotHouseCommands(ed, add);
+  dropPieceCommands(ed, add);        // furniture put on what is under it (#1001)
   drawnAreaCommands(ed, add);        // a placed paving, hedge ... made a drawn area (#861)
   siteHandCommands(ed, add);          // level an area, level here, a ramp's profile (#771)
   add('shopping-list', t('House'), t('Shopping list…'), deps.shoppingList, { reason: noHouse });
@@ -532,7 +536,7 @@ export function commandList(deps: CommandDeps): Command[] {
   }, { needs: { level: 'floor' }, reason: hasHa ? '' : t('Needs Home Assistant on the local server') });
 
   // --- files ---
-  const needsHouse = ['menu-save', 'save-as', 'menu-save-project', 'menu-versions', 'menu-alternatives', 'menu-renovation', 'export-archive', 'export-drawing', 'export-drawing-set', 'export-model', 'menu-handbook', 'menu-share', 'menu-sheets', 'menu-quantities', 'menu-measure', 'menu-walk', 'menu-wishes', 'menu-assets', 'changes'];
+  const needsHouse = ['menu-save', 'save-as', 'menu-save-project', 'menu-versions', 'menu-alternatives', 'menu-styles', 'menu-renovation', 'export-archive', 'export-drawing', 'export-drawing-set', 'export-model', 'menu-handbook', 'menu-share', 'menu-sheets', 'menu-quantities', 'menu-measure', 'menu-walk', 'menu-wishes', 'menu-assets', 'changes'];
   const group = (id: string) => (['changes', 'menu-versions'].includes(id) ? t('Edit') : ['menu-ha', 'menu-designer'].includes(id) ? t('Settings')
     : one(`#${id}`)!.closest('#file-menu') ? t('File') : t('House'));
   for (const id of ['menu-new', 'open', 'open-folder', 'open-archive', ...needsHouse, 'menu-ha-house', 'menu-ha', 'menu-designer']) {

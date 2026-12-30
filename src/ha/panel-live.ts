@@ -10,6 +10,8 @@
 //   editor -> panel  {hs: 'req', id, op: 'unwatch', watch}                       stops it (so does leaving the panel)
 //   editor -> panel  {hs: 'req', id, op: 'service', domain, service, data}       hass.callService, admins only, and only
 //                    the registered services (CONTROL_SERVICES) on a watched entity
+//   editor -> panel  {… op: 'service', robots: true, confirmed?, domain, service, data}   a vacuum or a mower (#958), only when
+//                    `features` has 'robots': hostRobotRefusal (robot-control.ts) with the published house, not serviceAllowed
 //
 // A state is {entity_id, state, attributes, last_changed, last_updated}, as hass.states holds it. Changes are found by
 // comparing hass.states as each `set hass` brings it (Home Assistant replaces the object of every state that changed),

@@ -9,7 +9,7 @@ import { ACTING_MESSAGES } from '../src/ha/host-live.ts';
 import { panelHistory, panelInstance, panelPlaces } from '../src/app/ha-panel-live.ts';
 
 const SRC = join(import.meta.dir, '../src');
-const SENT = ['config/area_registry/list', 'config/device_registry/list', 'config/entity_registry/list', 'energy/get_prefs', 'get_config', 'get_states', 'history/history_during_period',
+const SENT = ['config/area_registry/list', 'config/device_registry/list', 'config/entity_registry/list', 'energy/get_prefs', 'get_config', 'get_services', 'get_states', 'history/history_during_period',
   'home_studio/studio/activate', 'home_studio/studio/context', 'home_studio/studio/draft', 'home_studio/studio/files/have', 'home_studio/studio/info', 'home_studio/studio/save', 'home_studio/studio/versions', 'logbook/get_events', 'trace/contexts', 'trace/get'];
 
 test('every message the editor sends through the panel is known, and none is refused', () => {

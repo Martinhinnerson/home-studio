@@ -6,6 +6,9 @@
     "sv": "Salviagrönt sextiotal"
   },
   "description": "Soft sage on the walls of the living room and bedroom, white elsewhere, an oak parquet in herringbone, walnut and light oak furniture, brass lamps and a rust sofa as the one strong colour.",
+  "descriptions": {
+    "sv": "Mjukt salviagrönt på väggarna i vardagsrummet och sovrummet, vitt i övrigt, fiskbensparkett i ek, möbler i valnöt och ljus ek, lampor i mässing och en rostfärgad soffa som den enda starka färgen."
+  },
   "household": "A couple who like old furniture",
   "rooms": {
     "default": {

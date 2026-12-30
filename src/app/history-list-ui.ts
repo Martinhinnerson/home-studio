@@ -4,6 +4,7 @@
 import type { Editor } from './editor.ts';
 import { ago, historyRows, sinceSaving, summary, type Row } from './history-list.ts';
 import { t } from './i18n.ts';
+import { safeBox } from './safe-area.ts';
 import { versionsFor } from './versions-store.ts';
 import { versionTime, versionTitle } from './versions-words.ts';
 
@@ -115,10 +116,10 @@ export function mountHistoryList(ed: Editor, host: HistoryHost): HistoryList {
   }
 
   function place(from: HTMLElement): void {
-    const r = from.getBoundingClientRect();
+    const r = from.getBoundingClientRect(), safe = safeBox();
     pop.style.top = `${Math.round(r.bottom + 4)}px`;
-    pop.style.left = `${Math.round(Math.max(8, Math.min(r.left - 40, window.innerWidth - pop.offsetWidth - 8)))}px`;
-    pop.style.maxHeight = `${Math.round(Math.max(160, window.innerHeight - r.bottom - 12))}px`;
+    pop.style.left = `${Math.round(Math.max(safe.left + 8, Math.min(r.left - 40, safe.right - pop.offsetWidth - 8)))}px`;
+    pop.style.maxHeight = `${Math.round(Math.max(160, safe.bottom - r.bottom - 12))}px`;
   }
 
   function open(from: HTMLElement): void {

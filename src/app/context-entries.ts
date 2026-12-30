@@ -28,6 +28,8 @@ export interface MenuContext {
   replaceable?: boolean;
   /** a single thing that can be opened in the piece editor, or says why not (#856) */
   piece?: boolean;
+  /** furniture or a garden thing is selected that hangs in the air or has sunk in (#1001) */
+  droppable?: boolean;
   /** one placed garden thing is selected that can be made a drawn area or line (#861) */
   drawable?: boolean;
   /** the selected thing can be part of an automation, or would if it were linked to Home Assistant (#286) */
@@ -80,6 +82,7 @@ export function menuEntries(c: MenuContext): Entry[] {
   if (one === 'roof' && c.level !== 'roof') add(0, 'edit-roof');      // its handles are at the roof level (#872)
   if (c.piece) add(1, 'edit-piece', any);
   if (c.replaceable) add(1, 'replace', any);
+  if (c.droppable) add(1, 'drop-down', any);
   if (c.drawable) add(1, 'make-drawn', any);
   if (c.duplicable) add(1, 'duplicate');
   if (c.componentable) add(1, 'make-component', any);

@@ -156,7 +156,7 @@ try {
   // what cannot be used is said, and changes nothing; beside the drawing nothing happens at all
   const now = await text(page);
   await drop(page, 'plan.pdf', new TextEncoder().encode('%PDF-1.7 not a model'), free);
-  await said(page, /plan\.pdf is not a \.glb model/);
+  await said(page, /plan\.pdf is not a model that can be read/);
   await drop(page, 'broken.glb', chair.slice(0, 60), free);
   await said(page, /broken\.glb could not be read/);
   await drop(page, 'small.glb', glb([1, 1, 1], { extensionsRequired: ['KHR_draco_mesh_compression'] }), free);

@@ -6,6 +6,9 @@
     "sv": "Familjehem med blått kök"
   },
   "description": "White walls, a hard-wearing oak floor, a muted blue kitchen with an oak worktop, a large grey corner sofa and soft warm colours in the children's rooms.",
+  "descriptions": {
+    "sv": "Vita väggar, ett tåligt ekgolv, ett dovt blått kök med bänkskiva i ek, en stor grå hörnsoffa och mjuka varma färger i barnrummen."
+  },
   "household": "A family with three children and a dog",
   "rooms": {
     "default": {

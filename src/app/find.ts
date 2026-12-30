@@ -22,6 +22,7 @@ import type { House } from '../core/spec.ts';
 import { h } from './panel.ts';
 import { leaveHouseSettings } from './house-settings-ways.ts';
 import { t, tn } from './i18n.ts';
+import { safeBox } from './safe-area.ts';
 
 const HANDFUL = 5;  // rows of a group before "Show all"
 const MANY = 100;   // rows of a group at most; "Select all" still takes every match
@@ -121,9 +122,9 @@ class FindBox {
   /** Under the field it belongs to, inside the window. */
   private place(): void {
     if (!this.box) return;
-    const f = this.field?.getBoundingClientRect(), w = this.box.offsetWidth, room = document.documentElement.clientWidth;
-    const middle = f?.width ? f.left + f.width / 2 : room / 2;
-    this.box.style.left = `${Math.round(Math.max(8, Math.min(room - w - 8, middle - w / 2)))}px`;
+    const f = this.field?.getBoundingClientRect(), w = this.box.offsetWidth, safe = safeBox();
+    const middle = f?.width ? f.left + f.width / 2 : (safe.left + safe.right) / 2;
+    this.box.style.left = `${Math.round(Math.max(safe.left + 8, Math.min(safe.right - w - 8, middle - w / 2)))}px`;
     this.box.style.top = `${Math.round((f?.width ? f.bottom : 46) + 8)}px`;
   }
 

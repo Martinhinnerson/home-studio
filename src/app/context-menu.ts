@@ -1,7 +1,7 @@
 // The canvas context menu (#332): right click, the Menu key or Shift+F10, and the "more" button in the tool bar
 // (touch: a long press already drags). Right dragging still moves the view. Which entries apply is in
 // context-entries.ts; every one of them runs the action the rest of the editor uses.
-import { menuEntries, placeMenu, typeAhead, type Entry, type MenuContext } from './context-entries.ts';
+import { menuEntries, typeAhead, type Entry, type MenuContext } from './context-entries.ts';
 import type { EditCommand } from './commands.ts';
 import { flipCommands, flipDoor } from './door-flip.ts';
 import type { Draft, Editor, Selection } from './editor.ts';
@@ -10,6 +10,7 @@ import { MOVE_PX } from './gesture.ts';
 import { isPointSelection } from './electrical-view.ts';
 import { menuPreview } from './menu-preview.ts';
 import { isPlantingPath } from './planting-logic.ts';
+import { placeSafeMenu } from './safe-area.ts';
 import { hideDraft } from './removal.ts';
 import { exitRoom, isIsolated, isolateRoom } from './room-view.ts';
 import * as actions from './selection-actions.ts';
@@ -24,6 +25,7 @@ import { keyText, written } from './shortcuts.ts';
 import { canEditPiece, editPiece } from './piece-open.ts';
 import { replaceable, startReplace } from './replace-item.ts';
 import { drawableUid, makeDrawnArea } from './drawn-area.ts';
+import { dropCommands, dropPieces, hanging } from './drop-piece.ts';
 import { canMakeComponent, makeComponentFromSelection } from './component-actions.ts';
 
 export interface MenuDeps {
@@ -122,6 +124,7 @@ export function mountContextMenu(ed: Editor, deps: MenuDeps): ContextMenu {
       automatable: on === 'selection' && sels.length === 1 && automatable(ed, s!),
       piece: on === 'selection' && canEditPiece(ed),
       replaceable: on === 'selection' && !!replaceable(ed),
+      droppable: on === 'selection' && hanging(ed).length > 0,
       drawable: on === 'selection' && !!drawableUid(ed),
       componentable: on === 'selection' && canMakeComponent(ed),
     };
@@ -164,6 +167,7 @@ export function mountContextMenu(ed: Editor, deps: MenuDeps): ContextMenu {
       case 'unlock': return { label: t('Unlock'), key: keyText('sel:lock'), run: () => deps.selectionAction('lock') };
       case 'edit-roof': return { label: t('Edit roof'), run: () => ed.openRoof(s) };
       case 'edit-piece': return { label: t('Edit piece…'), run: () => editPiece(ed) };
+      case 'drop-down': return { label: t('Put it down'), run: () => dropPieces(ed, hanging(ed)), preview: () => dropCommands(hanging(ed)) };
       case 'make-drawn': return { label: t('Make it a drawn area'), run: () => makeDrawnArea(ed, drawableUid(ed)!) };
       case 'replace': return { label: t('Replace with…'), run: () => startReplace(ed) };
       case 'make-component': return { label: t('Make a component from this…'), run: () => { void makeComponentFromSelection(ed); } };
@@ -212,7 +216,7 @@ export function mountContextMenu(ed: Editor, deps: MenuDeps): ContextMenu {
     typed = '';
     menu.hidden = false;
     menu.style.left = menu.style.top = '0px';
-    const p = placeMenu(x, y, menu.offsetWidth, menu.offsetHeight, document.documentElement.clientWidth, window.innerHeight);
+    const p = placeSafeMenu(x, y, menu.offsetWidth, menu.offsetHeight);
     menu.style.left = p.left + 'px';
     menu.style.top = p.top + 'px';
     menu.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true });

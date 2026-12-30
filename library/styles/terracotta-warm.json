@@ -6,6 +6,9 @@
     "sv": "Varm terrakotta"
   },
   "description": "A muted terracotta living room, warm white elsewhere, oak and rattan tones, olive and ochre textiles and brass. The bolder warm one, to set beside the calm styles.",
+  "descriptions": {
+    "sv": "Ett dovt terrakottafärgat vardagsrum, varmvitt i övrigt, toner av ek och rotting, textilier i oliv och ockra, och mässing. Den djärvare varma, att ställa bredvid de lugna stilarna."
+  },
   "household": "A couple who like colour and plants",
   "rooms": {
     "default": {

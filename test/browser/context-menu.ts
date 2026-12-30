@@ -33,6 +33,7 @@ floors:
     furniture:
       - {id: sofa, type: sofa, name: Blue sofa, at: [2, 2], rot: 0}
       - {id: table, type: table, name: Table, at: [2, 4.5], rot: 0}
+      - {id: vase, type: cylinder, name: Vase, at: [7.2, 4.6], size: [0.5, 0.5], h: 0.4, z: 0.7}
       - {id: coats, type: box, name: Coats, at: [6.8, 1], rot: 0, size: [0.6, 0.6, 1]}
     lamps:
       - {id: hall_lamp, kind: ceiling, at: [6.5, 3]}
@@ -303,7 +304,7 @@ try {
   assert.deepEqual((await shown(page)).rooms, ['kitchen'], 'Escape deselects first');
   await page.keyboard.press('Escape');
   await settle(page);
-  assert.deepEqual(await shown(page), { walls: 5, rooms: ['kitchen', 'hall'], furniture: ['sofa', 'table'], lamps: ['hall_lamp'] });
+  assert.deepEqual(await shown(page), { walls: 5, rooms: ['kitchen', 'hall'], furniture: ['sofa', 'table', 'vase'], lamps: ['hall_lamp'] });
   assert.equal(await camera(page), view, 'the camera is back');
   assert.equal(await page.evaluate(() => (window as any).studio.vp.showContext), true);
   assert.equal(await page.evaluate(() => (window as any).studio.vp.hiddenLayers.has('items')), false);
@@ -375,6 +376,26 @@ try {
   await small.locator('#object-states button').first().tap();
   await settle(small);
   assert.deepEqual((await shown(small)).rooms, ['kitchen', 'hall']);
+
+  // #1001: a vase that hangs in the air is put down from the menu and from Properties; what stands well is not offered it
+  const drop = await open(1280, 800), zOf = () => drop.evaluate(() => (window as any).studio.ed.raw.floors[0].furniture.find((i: any) => i.id === 'vase').z);
+  await rightClick(drop, 7.2, 4.6);
+  assert.deepEqual(await selected(drop), ['vase']);
+  await drop.click('#context-menu [data-action=drop-down]');
+  await settle(drop);
+  assert.equal(await zOf(), 0, 'put down on the floor');
+  assert.match((await drop.textContent('#toast'))!, /stands on the floor/);
+  assert.equal(await drop.inputValue('#elevation-base'), '0');
+  await rightClick(drop, 7.2, 4.6);
+  assert.ok(!(await entries(drop)).includes('drop-down'), 'it stands: not offered');
+  await drop.keyboard.press('Escape');
+  await drop.click('#undo');
+  await settle(drop);
+  assert.equal(await zOf(), 0.7, 'one step of undo');
+  await shot(drop, '1280-put-down');
+  await drop.click('#properties [data-act=drop-down]');
+  await settle(drop);
+  assert.equal(await zOf(), 0, 'the button in Properties');
 
   assert.deepEqual(errors, []);
   console.log('context menu and room isolation: ok');

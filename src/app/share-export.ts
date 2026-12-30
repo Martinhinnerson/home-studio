@@ -5,6 +5,7 @@ import type { House } from '../core/spec.ts';
 import type { ReadFile } from '../io/contracts.ts';
 import { shareFileName, singleFile, WARN_BYTES } from '../share/files.ts';
 import { shareModel, shareReader } from '../share/model.ts';
+import { PACKED_RUNTIME, unpackRuntime } from '../share/packed.ts';
 import { downloadBytes, type Source } from './files.ts';
 import { h } from './panel.ts';
 import { t } from './i18n.ts';
@@ -24,11 +25,7 @@ const viewer = (): string => (document.querySelector('meta[name=home-studio-vers
 
 /** The page's code; null when it cannot be had. */
 async function runtime(): Promise<string | null> {
-  try {
-    const r = await fetch('api/share-runtime');
-    // a static host does not know what this is: anything but a page is taken for the code
-    return r.ok && !(r.headers.get('content-type') ?? '').includes('html') ? await r.text() : null;
-  } catch { return null; }
+  try { return await unpackRuntime(await fetch(PACKED_RUNTIME)); } catch { return null; }
 }
 
 export function shareDialog(house: () => House, done: (message: string) => void, source?: Source | null): void {

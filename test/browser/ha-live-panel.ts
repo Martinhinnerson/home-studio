@@ -245,6 +245,12 @@ async function realPanel(): Promise<void> {
   // the scenes of the room, as before
   await a.F.evaluate(() => (window as any).studio.render.live.inspect(null, 'floor:ground:living'));
   await a.F.waitForSelector('[data-live=scenes]:has-text("Dinner")');
+  // a tap on the floor of a room opens them, in a house without a vacuum too; a room without a scene has no box (#1002)
+  await a.F.click('[data-live=inspect-close]');
+  await a.F.evaluate(() => (window as any).studio.render.roomTapped('floor:ground:living'));
+  await a.F.waitForSelector('[data-live=scenes]:has-text("Dinner")');
+  await a.F.evaluate(() => (window as any).studio.render.live.roomTapped('floor:ground:nowhere'));
+  assert.equal(await a.F.locator('[data-live=inspect-close]:visible').count(), 0, 'no scene there: no box');
 
   // leaving Live ends it all
   await a.F.evaluate(() => (window as any).studio.render.setSource('simulated'));

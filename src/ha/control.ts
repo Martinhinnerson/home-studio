@@ -3,15 +3,21 @@
 // server restart drops it), is bound to one house, and expires after 30 minutes without use. `perform`
 // refuses anything that is not a registered action on an entity the house binds, and everything while the
 // live stream is down. Nothing is queued or retried; a repeated id is answered, never sent twice.
+// Robots (#958, robot-control.ts) are switched on for themselves within a grant (`allowRobots`) and asked by a call of
+// their own (`robot`): `perform`, which every tap uses, refuses them.
 
 import { ENTRY_COVERS } from '../core/capabilities.ts';
 import { CONTROL_SERVICES } from './client.ts';
 import { checkedData, LIGHT_DATA, lightRefusal, type ServiceData } from './light-control.ts';
 import { isEntityId, usedEntities } from './match.ts';
+import { ROBOT_NO, robotData, robotMoves, robotRefusal, robotStops, type RobotAsk, type RobotFacts, type RobotHouse, type RobotNo, type RobotState } from './robot-control.ts';
 
 export type Outcome = 'done' | 'denied' | 'timeout';
 export interface ActionRequest extends ServiceData { kind: string }
-export interface Answer { outcome: Outcome; reason?: string; id?: string }
+/** `code`, of a robot's: why nothing was sent, or 'error': it was sent and Home Assistant answered with an error. */
+export interface Answer { outcome: Outcome; reason?: string; id?: string; code?: RobotNo | 'off' | 'offline' | 'ended' | 'error' | 'refused' | 'facts' }
+/** Robots in a session: switched on or not, and what of the house may then be asked. */
+export interface RobotGrant extends RobotHouse { on: boolean }
 export interface ControlSpec { domain: string; service: string; entities: string[]; /** what it may carry besides entity_id, when anything */ data?: string[] }
 
 export const GRANT_IDLE_MS = 30 * 60_000;
@@ -62,12 +68,23 @@ export interface ControlOptions {
   /** The scenes of the rooms of a house, read now (scenes.ts). Absent: no scene is run. */
   scenes?(house: string): Promise<string[]>;
   send(domain: string, service: string, data: ServiceData, timeoutMs: number): Promise<void>;
+  /** Robots; absent: none is ever asked for anything. */
+  robots?: {
+    /** The vacuums, mowers and rooms' areas of a house file as it is now. */
+    house(house: string): RobotHouse | null;
+    state(entity: string): RobotState | undefined;
+    /** Is there a connection at all? Enough for Pause and Stop, also when nothing was heard lately. */
+    connected(house: string): boolean;
+    facts(): Promise<RobotFacts>;
+    /** The call, once. `moving`: a Go home that needed no yes. */
+    send(a: RobotAsk, house: RobotHouse, o: { moving: boolean; timeoutMs: number }): Promise<void>;
+  };
   now?: () => number;
   idleMs?: number;
   timeoutMs?: number;
 }
 
-interface Grant { house: string; instance: string | null; lastUsed: number; ids: Map<string, Promise<Answer>> }
+interface Grant { house: string; instance: string | null; lastUsed: number; ids: Map<string, Promise<Answer>>; robots: boolean }
 
 export function createControl(o: ControlOptions) {
   const now = o.now ?? Date.now, idleMs = o.idleMs ?? GRANT_IDLE_MS, timeoutMs = o.timeoutMs ?? 5000;
@@ -117,7 +134,7 @@ export function createControl(o: ControlOptions) {
       if (!entities) return null;
       for (const [k, g] of grants) if (g.house === house) grants.delete(k);     // one session per house
       const grant = randomHex();
-      grants.set(grant, { house, instance: instanceNow(), lastUsed: now(), ids: new Map() });
+      grants.set(grant, { house, instance: instanceNow(), lastUsed: now(), ids: new Map(), robots: false });
       return { grant, house, expiresInMs: idleMs, allowed: specsFor(entities) };
     },
     disable(token: unknown): boolean { const g = lookup(token, false); if (!g) return false; grants.delete(token as string); return true; },
@@ -127,6 +144,65 @@ export function createControl(o: ControlOptions) {
       return g ? { house: g.house, expiresAt: g.lastUsed + idleMs } : null;
     },
     get sessions() { sweep(); return grants.size; },
+
+    /** The person's own switch for robots in this session; off at first, and gone with it. false: there is no session, or
+     *  no robot in the house. */
+    allowRobots(token: unknown, on: unknown): boolean {
+      const g = lookup(token);
+      if (!g || typeof on !== 'boolean' || (on && !o.robots?.house(g.house)?.entities.length)) return false;
+      g.robots = on;
+      return true;
+    },
+    robots(token: unknown): RobotGrant | null {
+      const g = lookup(token, false), h = g && o.robots?.house(g.house);
+      return h ? { on: g!.robots, entities: h.entities, areas: h.areas } : null;
+    },
+
+    /** Asks a robot for something: {kind: 'vacuum.start', entity_id, cleaning_area_id?, confirmed?}. A start needs its own
+     *  `confirmed: true` each time; nothing remembers one. */
+    async robot(token: unknown, action: unknown, id: unknown): Promise<Answer> {
+      if (typeof id !== 'string' || !/^[\w.:-]{1,64}$/.test(id)) return denied('send an id of 1 to 64 letters, digits or - _ . :');
+      const no = (code: NonNullable<Answer['code']>, reason = ROBOT_NO[code as RobotNo]): Answer => ({ ...denied(reason, id), code });
+      const g = lookup(token), r = o.robots;
+      if (!g || !r) return no('ended', 'controls are not enabled for this session (or the session expired)');
+      if (!g.robots) return no('off', 'robots are not switched on in this session');
+      const dup = g.ids.get(id);
+      if (dup) return { ...(await dup), id };                                    // a double send: answered, not sent again
+      if (!action || typeof action !== 'object' || Array.isArray(action)) return no('data', 'the action must be an object');
+      const { kind, confirmed, ...given } = action as Record<string, unknown>, [domain = '', service = '', more] = String(kind).split('.');
+      if (more !== undefined || (confirmed !== undefined && typeof confirmed !== 'boolean')) return no('service');
+      const house = r.house(g.house), data = robotData(domain, service, given);
+      if (!house) return no('unbound');
+      const ask: RobotAsk = { domain, service, data: (data ?? given) as RobotAsk['data'], ...(confirmed ? { confirmed: true } : {}) };
+      const check = (f?: RobotFacts) => robotRefusal(ask, house, data ? r.state(data.entity_id) : undefined, now(), f), first = check();
+      if (first) return no(first);
+      const online = () => (robotStops(service) ? r.connected(g.house) : o.live(g.house)), OFF = 'not connected to Home Assistant, so nothing is sent';
+      if (!online()) return no('offline', OFF);
+      const run = (async (): Promise<Answer> => {
+        if (service === 'clean_area') {
+          let facts: RobotFacts, timer: ReturnType<typeof setTimeout> | undefined;
+          // not longer than half the time to answer, as for a scene: a page that has given up must not see it start
+          try { facts = await Promise.race([r.facts(), new Promise<never>((_, x) => { timer = setTimeout(() => x(new Error('timeout')), timeoutMs / 2); })]); }
+          catch { return no('facts', 'which rooms the vacuum can be sent to could not be read from Home Assistant, so nothing is sent'); }
+          finally { clearTimeout(timer); }
+          // meanwhile the session, the switch, the house file, the machine or the connection may have changed
+          if (lookup(token, false) !== g) return no('ended', 'controls are not enabled any more, so nothing is sent');
+          if (!g.robots) return no('off', 'robots are not switched on in this session');
+          const h = r.house(g.house), why = h ? robotRefusal(ask, h, r.state(data!.entity_id), now(), facts) : 'unbound';
+          if (why) return no(why);
+          if (!online()) return no('offline', OFF);
+        }
+        try { await r.send(ask, house, { moving: robotMoves(r.state(data!.entity_id), now()), timeoutMs }); return { outcome: 'done', id }; }
+        catch (e) {
+          const code = (e as any)?.code;
+          return code === 'timeout' ? { outcome: 'timeout', reason: 'Home Assistant did not answer in time: the machine may have started', id }
+            : code === 'refused' ? no('refused', String((e as Error).message)) : no('error', 'Home Assistant answered with an error');
+        }
+      })();
+      g.ids.set(id, run);
+      if (g.ids.size > MAX_IDS) g.ids.delete(g.ids.keys().next().value!);
+      return run;
+    },
 
     async perform(token: unknown, action: unknown, id: unknown): Promise<Answer> {
       if (typeof id !== 'string' || !/^[\w.:-]{1,64}$/.test(id)) return denied('send an id of 1 to 64 letters, digits or - _ . :');

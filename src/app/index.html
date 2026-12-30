@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
   <title>home-studio</title>
   <script>
     // Swedish: no word is shown until its own are here (start.ts, #910). The rule is lang/choose.ts's.
@@ -60,6 +60,7 @@
   <link rel="stylesheet" href="./ha-part.css">
   <link rel="stylesheet" href="./touch.css">
   <link rel="stylesheet" href="./home.css">
+  <link rel="stylesheet" href="./safe-area.css">
 </head>
 <body>
   <header id="toolbar">
@@ -151,6 +152,7 @@
   <!-- Work with the house (#757, #868): the House tab takes these while it is shown (house-work.ts); Search presses them here -->
   <div id="house-work-actions" hidden>
     <button id="menu-alternatives" title="Other designs and style versions of this house: make and edit your own, compare one with the house and choose it"><svg class="i"><use href="#i-layers"/></svg>Alternatives and designs…</button>
+    <button id="menu-styles" title="Put a ready-made look on the house: walls, floors, the kitchen and textiles; preview it, apply it or keep it as an alternative"><svg class="i"><use href="#i-layers"/></svg>Home styles…</button>
     <button id="menu-measure" title="Measure the house with a laser meter or a tape: one thing after another, or paste many values"><svg class="i"><use href="#i-list"/></svg>Measuring session…</button>
     <button id="menu-walk" hidden title="Go round the house with a phone and work one thing at a time: Home Assistant says which device it was"><svg class="i"><use href="#i-devices"/></svg>Walk round and link…</button>
     <button id="menu-wishes" hidden title="What people wished for in rooms and on things: show, answer and tick off"><svg class="i"><use href="#i-list"/></svg>Wishes…</button>

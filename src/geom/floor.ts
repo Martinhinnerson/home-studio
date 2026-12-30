@@ -73,6 +73,10 @@ export const OVERLAP = 0.003;
 /** Thickness of the room floor slab laid under each floor's level (see rooms()). */
 export const FLOOR_SLAB = 0.04;
 
+/** What would lie in the same plane as something else in sight stops this short of it: two faces in one plane flicker
+ *  through each other when one walks (#992). */
+const HAIR = 0.002;
+
 /** The play between a door leaf's top and the frame over it. */
 export const LEAF_PLAY = 0.003;
 
@@ -690,8 +694,12 @@ class FloorBuilder {
     // An inner wall whose top is flush with the walking surface of the floor above (floor.add stacks
     // floors exactly that way) would z-fight with that floor: it stops at the floor's underside (#491).
     const cap = !w.outer && this.o.flushAbove ? this.s.height - FLOOR_SLAB : Infinity;
+    // An outer wall behind a façade goes on up to the next floor's level: its top would show in that floor's doorways, level
+    // with the floor in them
+    const next = facade ? this.levelAbove() : null;
     const piece = (part: Part, a: number, b: number, z0: number, z1: number, top: Material | null, openBottom = false) => {
       z1 = Math.min(z1, cap);
+      if (next !== null && Math.abs(z1 - next) < 1e-6) z1 -= HAIR;
       if (z1 - z0 < 1e-4) return;
       const omitStart = first === "corner" && Math.abs(a - lo) < 1e-6;
       const omitEnd = last === "corner" && Math.abs(b - hi) < 1e-6;
@@ -889,6 +897,12 @@ class FloorBuilder {
 
   outSide(w: W): Side { return outerSide(this.s, w); }
 
+  /** The level of the floor on top of this one, from this one's; null without one. */
+  private levelAbove(): number | null {
+    const { flushAbove, skinTop } = this.o;
+    return flushAbove ? this.s.height : skinTop !== undefined && skinTop > this.s.height + 1e-6 ? skinTop : null;
+  }
+
   /** The stretches along an outer wall's outside where a lower roof stands against it (#921, FloorOptions.underRoof):
    *  [from, to, the height the façade and trims there start at]. Also the end of its façade that closes the corner
    *  with a wall the roof stands against, out past that wall's face. None for a wall at an angle (its local copy). */
@@ -1047,12 +1061,14 @@ class FloorBuilder {
       const put = side === outside && feet.length ? (u0: number, u1: number, v0: number, v1: number, z0: number, z1: number, mt = m) => {
         for (const [a, b, foot] of raisedFoot(u0, u1, feet)) putAll(a, b, v0, v1, Math.max(z0, foot), z1, mt);
       } : putAll;
+      // outside, the façade covers these boards: at an opening its cut edge is seen, and theirs stop short of that plane
+      const s = side === outside && this.s.facade ? HAIR : 0;
       let cur = lo;
       for (const op of ops) {
         if (op.kind === 'door' || (op.kind === 'open' && !(op.shape && (op.sill ?? 0) > 0.01))) {
-          const cw = op.kind === 'door' ? casing(op, side)[0] : 0;
-          put(cur, op.a - cw, v0, v1, 0, BB);
-          cur = op.b + cw;
+          const cw = op.kind === 'door' ? casing(op, side)[0] : 0, e = cw ? 0 : s;
+          put(cur, op.a - cw - e, v0, v1, 0, BB);
+          cur = op.b + cw + e;
         }
       }
       put(cur, hi, v0, v1, 0, BB);
@@ -1062,14 +1078,14 @@ class FloorBuilder {
         if (!cw) continue;
         if (op.kind === 'door') {
           const head = op.head ?? this.HEAD;
-          put(op.a - cw, op.a, v0, v1, 0, head + cw, cm);
-          put(op.b, op.b + cw, v0, v1, 0, head + cw, cm);
-          put(op.a - cw, op.b + cw, v0, v1, head, head + cw, cm);
+          put(op.a - cw, op.a - s, v0, v1, 0, head + cw, cm);
+          put(op.b + s, op.b + cw, v0, v1, 0, head + cw, cm);
+          put(op.a - cw, op.b + cw, v0, v1, head + s, head + cw, cm);
         } else {
           const sill = op.sill ?? this.SILL, wh = op.head ?? this.HEAD;
-          put(op.a - cw, op.a, v0, v1, sill - 0.03, wh + cw, cm);
-          put(op.b, op.b + cw, v0, v1, sill - 0.03, wh + cw, cm);
-          put(op.a - cw, op.b + cw, v0, v1, wh, wh + cw, cm);
+          put(op.a - cw, op.a - s, v0, v1, sill - 0.03, wh + cw, cm);
+          put(op.b + s, op.b + cw, v0, v1, sill - 0.03, wh + cw, cm);
+          put(op.a - cw, op.b + cw, v0, v1, wh + s, wh + cw, cm);
         }
       }
     }
@@ -1085,8 +1101,11 @@ class FloorBuilder {
           put(u0, u1, l0, c - 0.028, 0, head, fm);
           put(u0, u1, c + 0.028, l1, 0, head, fm);
         };
-        jamb(op.a, op.a + fw, op.pocket === 'a');
-        jamb(op.b - fw, op.b, op.pocket === 'b');
+        // a door right beside a wall that ends in this one: the lining's face stands clear of that wall's
+        const u = horiz ? 0 : 1, clear = (at: number) => (this.walls.some((o) => o.angle == null && o.horiz !== horiz && o.rect[1 - u] < a1 && o.rect[3 - u] > a0
+          && [o.rect[u], o.rect[u + 2]].some((v) => Math.abs(v - at) < HAIR / 2)) ? HAIR : 0);
+        jamb(op.a, op.a + fw + clear(op.a + fw), op.pocket === 'a');
+        jamb(op.b - fw - clear(op.b - fw), op.b, op.pocket === 'b');
         // the head lining comes down to the leaf (#900); under a transom or between side lights their own frame does
         const down = op.leaf && !op.side_lights && !this.doorTransom(st, head) ? op.leaf.top + LEAF_PLAY : head;
         put(op.a, op.b, l0, l1, Math.min(head - fw, down), head, fm);
@@ -1499,7 +1518,9 @@ class FloorBuilder {
   /** Straight stairs: {rect, up: n|s|e|w, rise (default: the floor's height + 0.2), steps}. Also
    *  their building data (treads and the mesh, as run.py read them from the stairs object). */
   stairs(): void {
-    const out: unknown[] = [];
+    const out: unknown[] = [], next = this.levelAbove();
+    // the last tread at the level of the floor above reaches in under that floor's edge
+    const topOf = (z: number) => (next !== null && Math.abs(z - next) < HAIR ? next - HAIR : z);
     this.s.stairs.forEach((st, i) => {
       const [x0, y0, x1, y1] = st.rect.map(Number);
       const up = st.up ?? 'n';
@@ -1510,7 +1531,7 @@ class FloorBuilder {
       const m = this.M.get(st.material ?? 'oak');
       const data = { name: b.name, treads: [] as unknown[], mesh: { v: [] as number[][], f: [] as number[][] } };
       const step = (bx0: number, by0: number, bx1: number, by1: number, z0: number, z1: number) => {
-        cut.box(bx0, by0, bx1, by1, z0, z1, m);
+        cut.box(bx0, by0, bx1, by1, z0, topOf(z1), m);
         // the vertices and faces of Blender's cube, in its order
         const k = data.mesh.v.length;
         for (const x of [bx0, bx1]) for (const y of [by0, by1]) for (const z of [z0, z1]) data.mesh.v.push([round(x, 4), round(y, 4), round(z, 4)]);
@@ -1521,7 +1542,7 @@ class FloorBuilder {
       const layout: RunPart[] = [];
       if (rail || st.z !== undefined || (st.shape && st.shape !== 'straight') || st.landing !== undefined || st.under !== undefined) {
         const wedge = (p: V2[], z0: number, z1: number) => {
-          cut.slab(p, z0, z1, m);
+          cut.slab(p, z0, topOf(z1), m);
           const k = data.mesh.v.length, c = p.length;
           for (const z of [z0, z1]) for (const [x, y] of p) data.mesh.v.push([round(x, 4), round(y, 4), round(z, 4)]);
           data.mesh.f.push(p.map((_, j) => k + c - 1 - j), p.map((_, j) => k + c + j), ...p.map((_, j) => [j, (j + 1) % c, c + ((j + 1) % c), c + j].map((v) => v + k)));

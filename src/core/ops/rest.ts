@@ -53,14 +53,32 @@ const inside = (s: { at: P2; w: number; d: number; rot: number }, p: P2): boolea
   return Math.abs(dx * Math.cos(a) + dy * Math.sin(a)) <= s.w / 2 + 1e-6 && Math.abs(-dx * Math.sin(a) + dy * Math.cos(a)) <= s.d / 2 + 1e-6;
 };
 
-/** The top of an item things can stand on, metres above the floor; null when it has none. */
-function topOf(it: any, list: string): number | null {
+/** The top of an item things can stand on, metres above the floor; null when it has none. `any`: at whatever height. */
+function topOf(it: any, list: string, any = false): number | null {
   const type = String(it?.type ?? ''), model = typeof it?.model === 'string' ? it.model : '';
   if (model ? !TOP_MODEL.test(model) || NOT_TOP.test(model) : !(type in TOPS)) return null;
   const s = shapeOf(it), z = num(it.z) ?? 0;
   if (!s || (list === 'devices' && z > 0.02)) return null;         // a TV box on a desk is not a place for a lamp
   const top = r3(z + (!model && (type === 'kitchen' || type === 'island') ? WORKTOP : s.h));
-  return top >= LOW && top <= HIGH ? top : null;
+  return any || (top >= LOW && top <= HIGH) ? top : null;
+}
+/** The top of an item with something flat to stand on, when `at` is over it; null otherwise (#1001). */
+export function flatTop(it: any, list: string, at: P2): number | null {
+  const top = topOf(it, list, true), s = top === null ? null : shapeOf(it);
+  return s && inside(s, at) ? top : null;
+}
+/** Points spread over the ground a piece covers, its middle first; only the middle when its size is not known (#1001). */
+export function spread(it: any): P2[] {
+  const own = LIB[String(it?.type)]?.[1], s = shapeOf(it) ?? shapeOf({ ...it, size: [it?.size?.[0] ?? own?.[0], it?.size?.[1] ?? own?.[1], it?.size?.[2] ?? own?.[2] ?? 1] });
+  const at: P2 | null = s?.at ?? (Array.isArray(it?.at) ? [Number(it.at[0]), Number(it.at[1])] : null);
+  if (!at) return [];
+  if (!s) return [at];
+  const a = s.rot * Math.PI / 180, out: P2[] = [at];
+  for (const i of [-2, -1, 0, 1, 2]) for (const j of [-2, -1, 0, 1, 2]) {
+    const x = i / 4.4 * s.w, y = j / 4.4 * s.d;
+    if (i || j) out.push([s.at[0] + x * Math.cos(a) - y * Math.sin(a), s.at[1] + x * Math.sin(a) + y * Math.cos(a)]);
+  }
+  return out;
 }
 
 /** The highest top under a point of a floor. `skip`: uids that do not count (the thing itself, what moves with it). */

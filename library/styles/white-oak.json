@@ -6,6 +6,9 @@
     "sv": "Vitt och ek"
   },
   "description": "White walls throughout, a light oak floor, a white kitchen with an oak worktop, thin floor-length curtains and lamps in the windows. The most common look in the homes studied.",
+  "descriptions": {
+    "sv": "Vita väggar överallt, ljust ekgolv, ett vitt kök med bänkskiva i ek, tunna golvlånga gardiner och lampor i fönstren. Den vanligaste stilen i de hem som studerades."
+  },
   "household": "A couple, sometimes with a small child",
   "rooms": {
     "default": {

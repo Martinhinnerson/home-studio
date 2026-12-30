@@ -193,7 +193,7 @@ export type FakeAnswers = Record<string, (data: any) => unknown>;
 const STUDIO_FILES = ['house.glb', 'twin.json', 'building.json', 'house.yaml', 'sun.json', 'derived-entities.json'];
 const hex = async (b: Uint8Array) => new Bun.CryptoHasher('sha256').update(b).digest('hex');
 
-export function startFakeHa(token = FAKE_TOKEN, o: { live?: boolean; full?: boolean; deny?: string[]; studio?: boolean; recorder?: FakeRecorder; todo?: Record<string, FakeTodo>; answers?: FakeAnswers; states?: any[]; registry?: any[]; /** what energy/get_prefs answers (default in full mode: nothing chosen); null: the Energy dashboard is not set up; 'old': an unknown command */ energy?: unknown } = {}): FakeHa {
+export function startFakeHa(token = FAKE_TOKEN, o: { live?: boolean; full?: boolean; deny?: string[]; studio?: boolean; recorder?: FakeRecorder; todo?: Record<string, FakeTodo>; answers?: FakeAnswers; states?: any[]; registry?: any[]; /** what get_services answers (default: SERVICES in full mode, else an unknown command) */ services?: unknown; /** what energy/get_prefs answers (default in full mode: nothing chosen); null: the Energy dashboard is not set up; 'old': an unknown command */ energy?: unknown } = {}): FakeHa {
   const received: any[] = [];
   const studio: FakeStudio = { versions: new Map(), active: null, draft: { text: null, revision: 0 }, context: null, viewer: '1.8.0', fail: null, refuse: null, posts: [], files: new Map(), fileCalls: [], limits: { file: 62914560, total: 314572800, count: 300 }, editor: null, instance: { id: crypto.randomUUID().replaceAll('-', ''), name: 'Example home' } };
   let clock = 0;
@@ -367,7 +367,7 @@ export function startFakeHa(token = FAKE_TOKEN, o: { live?: boolean; full?: bool
           case 'config/label_registry/list': return o.full ? ok(LABELS) : unknown();
           case 'get_config': return o.full ? ok({ ...CONFIG, ...o.recorder?.config }) : unknown();
           case 'energy/get_prefs': return o.energy !== 'old' && (o.energy || (o.energy === undefined && o.full)) ? ok(o.energy ?? { energy_sources: [], device_consumption: [] }) : o.energy === null ? void ws.send(JSON.stringify({ id: m.id, type: 'result', success: false, error: { code: 'not_found', message: 'No prefs' } })) : unknown();
-          case 'get_services': return o.full ? ok(SERVICES) : unknown();
+          case 'get_services': return o.services ? ok(o.services) : o.full ? ok(SERVICES) : unknown();
           case 'history/history_during_period': {
             if (!o.full) return unknown();
             const out: Record<string, unknown[]> = {};
@@ -392,6 +392,12 @@ export function startFakeHa(token = FAKE_TOKEN, o: { live?: boolean; full?: bool
               try { return ok({ context: { id: 'ctx' }, response: answer(data) }); } catch (e) { return no((e as Error).message); }
             }
             const target = states.find((x) => x.entity_id === data.entity_id);
+            if (['vacuum', 'lawn_mower'].includes(m.domain) && target && mode !== 'fail') {      // robots (#958), as components/vacuum/services.py has it
+              calls.push({ domain: m.domain, service: m.service, data });
+              const to = { start: 'cleaning', clean_area: 'cleaning', start_mowing: 'mowing', pause: 'paused', stop: 'idle', return_to_base: 'returning', dock: 'returning' }[m.service as string];
+              if (to && target.state !== 'unavailable') setState(data.entity_id, to, target.attributes);
+              return ok({ context: { id: 'ctx' } });
+            }
             if (mode === 'fail' || !target || !['light', 'cover', 'switch', 'fan', 'media_player', 'input_boolean', 'scene'].includes(m.domain)) return void ws.send(JSON.stringify({ id: m.id, type: 'result', success: false, error: { code: 'service_error', message: 'cannot run it' } }));
             calls.push({ domain: m.domain, service: m.service, data });
             if (m.domain === 'cover') {                  // open and close run at once; stop leaves it where it is

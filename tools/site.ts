@@ -13,8 +13,9 @@ import { iconPng } from './site-icons.ts';
 import { listExamples } from '../src/app/server.ts';
 import { copyPdfjs } from '../src/app/pdfjs-server.ts';
 import { nameFirstScripts } from '../src/app/first-scripts.ts';
-import { shareRuntime } from '../src/share/bundle.ts';
+import { packedRuntime, shareRuntime } from '../src/share/bundle.ts';
 import { scriptHash } from '../src/share/files.ts';
+import { PACKED_RUNTIME } from '../src/share/packed.ts';
 import { viewPage } from '../src/share/view-page.ts';
 
 const root = resolve(import.meta.dir, '..');
@@ -145,10 +146,9 @@ export async function buildSite(out: string, { offline = OFFLINE, change }: { of
   answer('features', { tasks: false, ha: false });
   answer('palettes', { palettes: [], warnings: [], readOnly: true });
   // the shared read-only page's code (File > Share a view, #645), and view.html which opens a view from elsewhere
-  const runtime = await shareRuntime();
-  writeFileSync(join(out, 'api', 'share-runtime'), runtime);
+  writeFileSync(join(out, PACKED_RUNTIME), await packedRuntime());      // packed: the offline copy keeps it as it is (#989)
   writeFileSync(join(out, 'view.js'), await script('view.ts', 'src/share', [viewSwedish]));
-  writeFileSync(join(out, 'view.html'), viewPage(scriptHash(runtime)));
+  writeFileSync(join(out, 'view.html'), viewPage(scriptHash(await shareRuntime())));
   change?.(out);
   await addApp(out, examples, offline);
 }

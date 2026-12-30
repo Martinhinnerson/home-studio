@@ -6,6 +6,9 @@
     "sv": "Gråbeige och linne"
   },
   "description": "Soft greige on every wall of a room, linen curtains to the floor, light oak, a beige sofa with a chaise and a greige kitchen with a light stone worktop. Warm without strong colours.",
+  "descriptions": {
+    "sv": "Mjukt gråbeige på alla väggar i ett rum, linnegardiner till golvet, ljus ek, en beige soffa med schäslong och ett gråbeige kök med ljus stenskiva. Varmt utan starka färger."
+  },
   "household": "A couple whose children have moved out",
   "rooms": {
     "default": {

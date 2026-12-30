@@ -2,12 +2,14 @@
 // device and entity registries, and follows state_changed: `send` refuses every message type outside
 // READ_ONLY. The one exception is `callService`, a separate explicit path that sends only the registered
 // services of CONTROL_SERVICES (lights, task #82; window coverings, #479); src/ha/control.ts decides when it may be used.
+// Robots have a path of their own, `callRobot` (#958, robot-control.ts): callService refuses them.
 // The other is `readService` (#951): the services that only answer, RESPONSE_SERVICES in src/core/response-services.ts;
 // src/ha/response-poll.ts decides when.
 
 import { isOwnEntity } from '../core/own-entities.ts';
 import { responseMessage } from '../core/response-services.ts';
 import { checkedData, LIGHT_DATA, type ServiceData } from './light-control.ts';
+import { robotData, robotStops, type RobotAsk, type RobotHouse } from './robot-control.ts';
 import { isEntityId, type HaArea, type HaEntity, type HaSnapshot } from './match.ts';
 
 /** The only messages this client ever sends. */
@@ -126,13 +128,29 @@ export class HaConnection {
     if (typeof clean === 'string' || !this.open || !isEntityId(entity_id) || !entity_id.startsWith(domain + '.')) {
       return Promise.reject(new HaError(`refused to call ${domain}.${service}: not a registered control action`, 'protocol'));
     }
+    return this.callOnce(domain, service, { entity_id, ...clean }, timeoutMs);
+  }
+
+  /** The checked call itself; only callService and callRobot come here. */
+  private callOnce(domain: string, service: string, service_data: Record<string, unknown>, timeoutMs: number): Promise<void> {
     const id = this.next++;
     return new Promise((ok, fail) => {
       const timer = setTimeout(() => { this.pending.delete(id); fail(new HaError('Home Assistant did not answer the command in time', 'timeout')); }, timeoutMs);
       this.pending.set(id, { ok: () => { clearTimeout(timer); ok(); }, fail: (e) => { clearTimeout(timer); fail(e); } });
-      try { this.ws!.send(JSON.stringify({ id, type: 'call_service', domain, service, service_data: { entity_id, ...clean } })); }
+      try { this.ws!.send(JSON.stringify({ id, type: 'call_service', domain, service, service_data })); }
       catch (e) { clearTimeout(timer); this.pending.delete(id); fail(e as Error); }
     });
+  }
+
+  /** Asks a robot of `house` for something (#958): only the services of ROBOT_SERVICES, on a vacuum or mower the house names
+   *  and for areas of its rooms, and a start only with `confirmed` or `moving` (the caller has seen that it moves: Go home).
+   *  Otherwise as callService: sent once, never retried. */
+  callRobot(a: RobotAsk, house: RobotHouse, o: { moving?: boolean; timeoutMs?: number } = {}): Promise<void> {
+    const data = robotData(a.domain, a.service, a.data), yes = robotStops(a.service) || a.confirmed === true || (o.moving === true && /^(return_to_base|dock)$/.test(a.service));
+    if (!data || !yes || !this.open || !house.entities.includes(data.entity_id) || data.cleaning_area_id?.some((x) => !house.areas.includes(x))) {
+      return Promise.reject(new HaError(`refused to call ${String(a.domain)}.${String(a.service)}: not something this house's robots are asked`, 'protocol'));
+    }
+    return this.callOnce(a.domain, a.service, { ...data }, o.timeoutMs ?? CONTROL_TIMEOUT_MS);
   }
 
   /** Asks one service of RESPONSE_SERVICES for its answer, and nothing else: responseMessage builds the whole message from

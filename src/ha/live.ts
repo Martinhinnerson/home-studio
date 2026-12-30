@@ -6,6 +6,7 @@
 import { HaConnection, HaError } from './client.ts';
 import type { HaConfig } from './config.ts';
 import type { ServiceData } from './light-control.ts';
+import { robotFacts, type RobotAsk, type RobotFacts, type RobotHouse } from './robot-control.ts';
 import { isEntityId } from './match.ts';
 import { mapAttributes } from '../core/robot-adapters/vacuum-map.ts';
 
@@ -219,6 +220,18 @@ export function createLiveHub(o: LiveOptions) {
     callService(domain: string, service: string, data: ServiceData, timeoutMs?: number): Promise<void> {
       if (!conn?.open) return Promise.reject(new HaError('not connected to Home Assistant', 'connect'));
       return conn.callService(domain, service, data, timeoutMs);
+    },
+    /** Is the socket open with a page on `house`, however long ago something was heard? Enough to stop a machine (#958). */
+    openFor(house: string): boolean { return !!conn?.open && ['connected', 'resynced', 'stale'].includes(status) && [...clients.values()].some((c) => c.house === house); },
+    /** Asks a robot for something, once; see HaConnection.callRobot. */
+    callRobot(a: RobotAsk, house: RobotHouse, r: { moving?: boolean; timeoutMs?: number }): Promise<void> {
+      return conn?.open ? conn.callRobot(a, house, r) : Promise.reject(new HaError('not connected to Home Assistant', 'connect'));
+    },
+    /** Can vacuums be sent to rooms here, and which areas are theirs, read now (#958). */
+    async robotFacts(timeoutMs?: number): Promise<RobotFacts> {
+      if (!conn?.open) throw new HaError('not connected to Home Assistant', 'connect');
+      const c = conn, [services, rows] = await Promise.all([c.request('get_services', {}, timeoutMs), c.request('config/entity_registry/list', {}, timeoutMs)]);
+      return robotFacts(services, rows);
     },
     /** An entity's state as reported now; undefined when it has none. */
     stateOf(entity: string): string | undefined { const s = states.get(entity); return s ? String(s.state ?? '') : undefined; },

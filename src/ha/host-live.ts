@@ -10,6 +10,8 @@ export { createStateWatch, serviceAllowed } from './panel-live.ts';
 export { CONTROL_SERVICES } from './client.ts';
 // what the published house says, and its rooms' scenes
 export { ACTING_MESSAGES, hassScenes, houseOfTwin, sceneRefusal } from './host-house.ts';
+// robots that are asked for something (#958): not in CONTROL_SERVICES and refused by serviceAllowed; by hostRobotRefusal only
+export { hostRobotRefusal, ROBOT_SERVICES, MAX_CLEAN_AREAS, robotAsks, robotCan, robotFacts, robotHouseOfTwin, robotMoves, robotStops } from './robot-control.ts';
 // a lamp
 export { checkedData, LIGHT_DATA, lightOffers, lightRefusal } from './light-control.ts';
 export { hueSat, rgbOf } from '../core/light-colour.ts';

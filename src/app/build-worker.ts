@@ -17,6 +17,7 @@ import { readHeights, summaryOf, type HeightFile, type HeightSummary } from '../
 import { cutHeights, type HeightCut, type Place } from '../io/heights-place.ts';
 import { HeightFileError, type HeightFileProblem } from '../io/terrain-grid.ts';
 import type { ModelFormat } from '../export/model-file.ts';
+import type { Converted, PrintKind, PrintProblem } from '../io/print-model.ts';
 import type { StudyAnswer, StudyAsk } from './study-work.ts';
 import { buffers, rootBuffers, wireRoots, type WireMemo, type WireRoot } from './wire.ts';
 import { BuildKeep } from '../geom/keep.ts';
@@ -40,6 +41,8 @@ export type ToWorker =
   | { type: 'trace'; id: number; raster: Raster; mpp: number }
   /** heat loss, radio reach, cut and fill (#756, study-run.ts) */
   | { type: 'study'; id: number; ask: StudyAsk }
+  /** an STL or 3MF file made into a .glb (#990, print-model-run.ts) */
+  | { type: 'print-model'; id: number; kind: PrintKind; bytes: Uint8Array }
   /** a height file (#385, heights-read.ts): read and kept here, then cut to the plot */
   | { type: 'heights'; id: number; name: string; bytes: Uint8Array }
   | { type: 'heights-cut'; id: number; place: Place; plot: Rect; footprint: Rect; step?: number }
@@ -68,12 +71,17 @@ export type FromWorkerTrace = { type: 'traced'; id: number; result: PlanTrace };
 /** The answer to 'study' (#756). */
 export type FromWorkerStudy = { type: 'studied'; id: number; result: StudyAnswer };
 
+/** The answers to 'print-model' (#990). */
+export type FromWorkerPrintModel =
+  | { type: 'print-modelled'; id: number; result: Converted }
+  | { type: 'failed'; id: number; error: string; problem?: PrintProblem; more?: { n?: number; what?: string } };
+
 /** The answers to 'heights' and 'heights-cut' (#385). */
 export type FromWorkerHeights =
   | { type: 'heights-read'; id: number; result: HeightSummary | HeightCut }
   | { type: 'heights-failed'; id: number; error: string; kind?: HeightFileProblem };
 
-const scope = self as unknown as { postMessage(m: FromWorker | FromWorkerPair | FromWorkerModelFile | FromWorkerIsland | FromWorkerLayouts | FromWorkerTrace | FromWorkerStudy | FromWorkerHeights, transfer?: Transferable[]): void; onmessage: ((e: MessageEvent<ToWorker>) => void) | null };
+const scope = self as unknown as { postMessage(m: FromWorker | FromWorkerPair | FromWorkerModelFile | FromWorkerIsland | FromWorkerLayouts | FromWorkerTrace | FromWorkerStudy | FromWorkerPrintModel | FromWorkerHeights, transfer?: Transferable[]): void; onmessage: ((e: MessageEvent<ToWorker>) => void) | null };
 const sent = new Map<string, string>();
 const parts = new Map<string, string[]>();      // each sent root's children, by hash: a changed root is sent as a patch (wire.ts)
 const reads = new Map<number, { resolve: (d: Uint8Array) => void; reject: (e: Error) => void }>();
@@ -127,6 +135,10 @@ scope.onmessage = (e) => {
   } else if (m.type === 'study') {
     import('./study-work.ts').then(({ studyAnswer }) => scope.postMessage({ type: 'studied', id: m.id, result: studyAnswer(m.ask) }))
       .catch((err) => scope.postMessage({ type: 'failed', id: m.id, error: (err as Error).message ?? String(err) }));
+  } else if (m.type === 'print-model') {
+    import('../io/print-model.ts').then(({ convertPrintModel }) => convertPrintModel(m.kind, m.bytes))
+      .then((result) => scope.postMessage({ type: 'print-modelled', id: m.id, result }, [result.glb.buffer as ArrayBuffer]))
+      .catch((err) => scope.postMessage({ type: 'failed', id: m.id, error: (err as Error).message ?? String(err), problem: err.problem, more: err.more }));
   } else if (m.type === 'heights' || m.type === 'heights-cut') {
     const answer = async () => (m.type === 'heights' ? summaryOf(heights = await readHeights(m.name, m.bytes)) : cutHeights(heights!, m.place, m.plot, m.footprint, m.step));
     answer().then((result) => scope.postMessage({ type: 'heights-read', id: m.id, result }),

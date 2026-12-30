@@ -6,7 +6,7 @@
 // nothing. Text selected in part is the browser's to copy and paste, and so are names and entity ids.
 import { displayUnits, fieldLength } from '../core/display-units.ts';
 import { confirmedRefusal } from '../core/certainty.ts';
-import { placeMenu } from './context-entries.ts';
+import { placeSafeMenu } from './safe-area.ts';
 import { fieldError, inlineError, itemValue } from './controls.ts';
 import type { Editor } from './editor.ts';
 import { materialEntries, materialItems } from './materials-library.ts';
@@ -229,7 +229,7 @@ export function mountFieldCopy(ed: Editor): void {
     (fields[0]!.closest('dialog') ?? document.body).append(menu);      // a modal dialog is above the page
     menu.hidden = false;
     menu.style.left = menu.style.top = '0px';
-    const p = placeMenu(x, y, menu.offsetWidth, menu.offsetHeight, document.documentElement.clientWidth, window.innerHeight);
+    const p = placeSafeMenu(x, y, menu.offsetWidth, menu.offsetHeight);
     menu.style.left = `${p.left}px`;
     menu.style.top = `${p.top}px`;
     menu.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true });

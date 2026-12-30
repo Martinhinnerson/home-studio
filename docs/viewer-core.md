@@ -24,6 +24,8 @@
 | 2 | `light-chunks.ts` | the changes to three.js's own shader chunks, made once when the module loads |
 | 3 | `building-place.ts` | a detached building's place, and boxes in its own metres |
 | 3 | `nav-map.ts`, `figure.ts` | game mode's walkable map and its figures |
+| #993 | `ground-inside.ts` | whether the ground runs through a floor's rooms (a house below ground without a hole for it): only then does a walk indoors hide the ground |
+| #992 | `steady-shadow.ts` | in first person the sun's shadow map stands on a grid of whole texels and moves 25 cm at a time, so shadow edges stand still while one walks |
 | 3 | `soil.ts` | the earth round a basement, the shadow under the exploded view |
 | 4 | `ground-map.ts`, `power-flow.ts` | map tiles and neighbours; the power flow's tubes and dots |
 | #960 | `energy-flow.ts` | the whole power flow from an `EnergyPicture`: panels, inverter, battery and export, arrows, the panels' glow, the list. The core keeps `_power` and calls `apply`, `build` and `ready` |

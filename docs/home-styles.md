@@ -52,6 +52,7 @@ They are mostly calm, with a few bolder ones to compare with:
 | `format` | `home-studio-style/1`. |
 | `id` | Lowercase letters, digits and single hyphens; the file is `<id>.json`. |
 | `name`, `names` | The name, and names by language (`{"sv": …}`). |
+| `description`, `descriptions` | A few lines on the look, and the same by language (`{"sv": …}`; the editor shows the reader's). |
 | `description`, `household` | What it is, and who it was worked out for, in one line. |
 | `rooms` | Surfaces by room kind: `walls`, `ceiling`, `trim`, `floor`. `default` is required and gives all four; a kind gives only what differs. Kinds: `living`, `kitchen`, `dining`, `bedroom`, `child`, `bathroom`, `hall`, `office`, `utility`. There is no accent wall: a room's walls are one colour. |
 | `kitchen` | `fronts` and `worktop` (required), `handles`, `splashback`. |
@@ -106,6 +107,28 @@ until the alternative is adopted.
   same style again finds everything in place and changes nothing.
 
 Code: `src/core/style-apply.ts` (`planStyle`, pure: a raw house and `normalize(raw)` in, ops out) and `src/cli/style.ts`.
+
+## In the editor (#978)
+
+House tab ▸ Alternatives and designs ▸ **Home styles** (a fold at its end, on a floor, at Roof and on the whole plot), or Search
+("style", "stil", "hemstil"): a card for each style with its picture and colours (walls, floor, kitchen fronts,
+worktop, sofa, cushions). **Put it on** the whole house or the chosen rooms. A card chosen shows, right under it, the
+style's description, its main materials, how many changes it makes and what it leaves as it is (kept, marked
+confirmed, linked to Home Assistant, outdoors, a kitchen run with one of those). **Preview** draws the house with it
+until it is stopped (`Editor.hold`); nothing is in the house. **Apply** is one step of undo. **Keep as an
+alternative…** writes an alternative of the look only beside the house (`newLook`, `keepLook`), which the house file
+does not change. While an alternative is shown the House tab has no styles, and the command says why with a way back.
+
+Nothing of it is in the first visit: the fold is `src/app/styles-fold.ts`; the cards and the code that puts a style on
+are `src/app/styles-panel.ts`, loaded with `import()` when the fold is opened, and the styles come from
+`library/styles/editor/index.json` (fetched then, kept for offline use among the library's later files).
+
+The pictures: `bun tools/styles/pictures.ts` puts each style on the made-up room `tools/styles/room.yaml` (a living room
+with a kitchen run along its back wall, the same for every style) and draws it with the editor's own renderer from one
+camera in the room (`preview --camera`), 320 × 240 webp of about 5 kB each, into `library/styles/editor/`, and writes
+the index with every style in it. A picture is drawn again only when the style's look (not its names and
+descriptions), the room or the script changed; `--check` says whether the index is up to date (a test runs it).
+A style may carry its description in other languages as `descriptions: {sv: …}`; the editor shows the reader's.
 
 ## Room kinds
 

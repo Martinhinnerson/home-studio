@@ -5,9 +5,11 @@
 // never copied; and light-colour.ts, how a light's attributes give its colour.
 //
 // Kinds so far: light, contact, cover, climate, battery, charger, solar (#961), lock, leak, presence, air (#970, read only).
-// Still to come (tracked in task #241): garage door, appliance, vacuum, irrigation.
+// and vacuum and mower (#958; their actions are asked for on a path of their own, ROBOT_SERVICES).
+// Still to come (tracked in task #241): garage door, appliance, irrigation.
 
 import { CONTROL_SERVICES } from '../ha/client.ts';
+import { ROBOT_SERVICES } from '../ha/robot-control.ts';
 import { AIR, judge, QUANTITIES } from './air-limits.ts';
 import { lightColour } from './light-colour.ts';
 import { LOCK_LEVEL, lockSays } from './lock-state.ts';
@@ -65,7 +67,7 @@ export interface Capability {
   read(state: string, attrs: Record<string, any>): Omit<VisualState, 'kind' | 'freshness'>;
 }
 
-export type DeviceKind = 'light' | 'contact' | 'cover' | 'climate' | 'battery' | 'charger' | 'solar' | 'lock' | 'leak' | 'presence' | 'air';
+export type DeviceKind = 'light' | 'contact' | 'cover' | 'climate' | 'battery' | 'charger' | 'solar' | 'lock' | 'leak' | 'presence' | 'air' | 'vacuum' | 'mower';
 
 /** Below this many watts a battery, a charger or a panel counts as doing nothing. */
 export const IDLE_WATTS = 20;
@@ -74,6 +76,13 @@ const GIVES = /\bOB\b|on.?batt|discharg|batteridrift|urladd/i, TAKES = /\bCHRG\b
 
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 const num = (v: unknown) => { const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN; return Number.isFinite(n) ? n : undefined; };
+
+/** A robot vacuum or mower. What it may be asked is in ROBOT_SERVICES: never by a tap, and a start only after a yes. */
+const robot = (kind: 'vacuum' | 'mower', domain: string, work: string, wantedActions: string[]): Capability => ({
+  kind, domains: [domain], visuals: [work, 'returning', 'docked', 'paused', 'idle', 'error'], unknownLevel: 0, wantedActions,
+  fallback: { icon: `mdi:robot-${kind}`, badge: 'state-text', hint: 'Show what it does as text' },
+  read(state) { const known = this.visuals.includes(state); return { visual: known ? state : 'unknown', level: state === work || state === 'returning' ? 1 : 0 }; },
+});
 
 export const CAPABILITIES: Record<DeviceKind, Capability> = {
   light: {
@@ -174,6 +183,8 @@ export const CAPABILITIES: Record<DeviceKind, Capability> = {
       return { visual: band ?? 'unrated', level: band === 'poor' ? 1 : band === 'raised' ? 0.5 : 0 };
     },
   },
+  vacuum: robot('vacuum', 'vacuum', 'cleaning', ['vacuum.start', 'vacuum.pause', 'vacuum.stop', 'vacuum.return_to_base', 'vacuum.clean_area']),
+  mower: robot('mower', 'lawn_mower', 'mowing', ['lawn_mower.start_mowing', 'lawn_mower.pause', 'lawn_mower.dock']),
 };
 
 /** A power reading in watts, from a state in W, kW or MW. */
@@ -240,13 +251,14 @@ export function normalise(kind: DeviceKind, raw: RawState, o: NormaliseOptions =
   return { kind, ...cap.read(state, attrs), freshness: o.connectionStale || old ? 'stale' : 'ok' };
 }
 
-/** The `domain.service` actions this kind may send: wanted by the catalogue AND registered in CONTROL_SERVICES. */
-export function allowedActions(kind: DeviceKind, registry: Record<string, Record<string, readonly string[]>> = CONTROL_SERVICES): string[] {
+const REGISTERED = { ...CONTROL_SERVICES, ...ROBOT_SERVICES };
+/** The `domain.service` actions this kind may send: wanted by the catalogue AND registered (for robots in ROBOT_SERVICES). */
+export function allowedActions(kind: DeviceKind, registry: Record<string, Record<string, readonly string[]>> = REGISTERED): string[] {
   return CAPABILITIES[kind].wantedActions.filter((a) => { const [d, s] = a.split('.'); return !!registry[d]?.[s]; });
 }
 
 /** Registered actions no catalogue kind wants (a drift check: should be empty). */
-export function unclaimedActions(registry: Record<string, Record<string, readonly string[]>> = CONTROL_SERVICES): string[] {
+export function unclaimedActions(registry: Record<string, Record<string, readonly string[]>> = REGISTERED): string[] {
   const wanted = new Set(Object.values(CAPABILITIES).flatMap((c) => c.wantedActions));
   return Object.entries(registry).flatMap(([d, s]) => Object.keys(s).map((x) => `${d}.${x}`)).filter((a) => !wanted.has(a));
 }

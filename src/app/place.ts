@@ -17,7 +17,7 @@ import { putInHouse } from './my-models.ts';
 import type { ModelSpec } from '../core/model-spec.ts';
 import { prismEdges, polyline, DRAW } from './overlay.ts';
 import { keepModel, type PlacedFile } from './own-model-ui.ts';
-import { sizeIn, UNITS, type FileUnit } from './own-model.ts';
+import { ownExtra, sizeIn, UNITS, type FileUnit } from './own-model.ts';
 import { t } from './i18n.ts';
 import { offerBelongs } from './belongs-ui.ts';
 
@@ -46,6 +46,7 @@ export class PlaceTool extends Tool {
     // another of a model file the house has: drawn in the same way
     const like = typeof extra?.model === 'string' && /\.glb$/i.test(extra.model) ? this.sameModel(extra.model) : undefined;
     if (like?.keep_materials !== undefined) this.extra = { keep_materials: like.keep_materials, ...extra };
+    else if (typeof like?.material === 'string') this.extra = { material: like.material, ...extra };
     this.item = placeable(type) ?? CATALOGUE[0];
     if (piece) this.item = { ...this.item, name: piece.spec.name, size: piece.spec.size };
     // a library model stands with its own size and name, not its type's (a box's)
@@ -59,7 +60,7 @@ export class PlaceTool extends Tool {
     this.repeat = false;
   }
 
-  /** A .glb of the person's own (#343). */
+  /** A model file of the person's own (#343). */
   chooseFile(file: PlacedFile): void {
     this.choose('box');
     this.file = file;
@@ -73,7 +74,7 @@ export class PlaceTool extends Tool {
     this.unit = unit;
     const size = sizeIn(this.file!.extent, unit);
     this.item = { ...this.item, name: this.file!.name, size };
-    this.extra = { model: this.file!.path, size, keep_materials: true };
+    this.extra = ownExtra(this.file!, size);
   }
 
   private sameModel(model: string): any {
@@ -98,7 +99,7 @@ export class PlaceTool extends Tool {
       size.className = 'file-size';
       show();
       label.append(t('File is in') + ' ', unit);
-      el.querySelector('strong')!.after(label, size);
+      el.querySelector('strong')!.after(...(this.file.unitKnown ? [] : [label]), size);
     }
     const [base, repeat] = el.querySelectorAll('input');
     base.value = String(this.z);

@@ -16,7 +16,7 @@ import { rememberPlaced } from './library.ts';
 import { MODEL_NAMES, modelName } from './model-names.ts';
 import { putInHouse } from './my-models.ts';
 import { keepModel, type PlacedFile } from './own-model-ui.ts';
-import { sizeIn } from './own-model.ts';
+import { ownExtra, sizeIn } from './own-model.ts';
 import { undoStep } from './paint-shown.ts';
 import { replaceKind } from './replace-logic.ts';
 import { loadSwedish, swedishComing } from './lang/pack.ts';
@@ -123,16 +123,16 @@ export function replaceWith(ed: Editor, type: string, extra?: Record<string, unk
   const word = !piece && Object.hasOwn(MODEL_NAMES, model) ? pieceWord(MODEL_NAMES[model]!)
     : !piece && !model ? pieceWord(cardName) : { en: String(name), sv: String(name) };
   const like = /\.glb$/i.test(model) ? [...(ed.raw?.floors ?? []).flatMap((f: any) => f?.furniture ?? []), ...(ed.raw?.site?.outdoor ?? [])].find((x: any) => x?.model === model) : null;
-  const drawn = like?.keep_materials !== undefined ? { keep_materials: like.keep_materials } : {};      // as the house already draws that file
+  const drawn = like?.keep_materials !== undefined ? { keep_materials: like.keep_materials } : typeof like?.material === 'string' ? { material: like.material } : {};      // as the house already draws that file
   if (run(ed, name, word, unit?.builds ?? type, (d) => (piece ? { model: putInHouse(d, piece.id, piece.spec), size: piece.spec.size } : { ...PLACE_DEFAULTS[type], ...drawn, ...made }))) rememberPlaced(type, extra, piece?.id);
   return true;
 }
 
-/** A .glb of one's own was picked. False: nothing is being replaced. */
+/** A model file of one's own was picked. False: nothing is being replaced. */
 export function replaceWithFile(ed: Editor, file: PlacedFile): boolean {
   if (!replacing(ed)) return false;
   if (swedishComing(replaceWith, () => { replaceWithFile(ed, file); })) return true;
-  const size = sizeIn(file.extent, file.unit), extra = { model: file.path, size, keep_materials: true };
+  const size = sizeIn(file.extent, file.unit), extra = ownExtra(file, size);
   if (run(ed, file.name, { en: file.name, sv: file.name }, 'box', () => extra, ' ' + t('Size: {size}.', { size: size.map((v) => showLength(v)).join(' × ') }))) {
     rememberPlaced('box', extra);
     void keepModel(ed, file).catch((e) => ed.toast((e as Error).message));

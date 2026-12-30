@@ -52,6 +52,8 @@ export interface HomeStyle {
   name: string;
   names?: Record<string, string>;
   description?: string;
+  /** The description in other languages, by language code (`sv`), for the editor (#978). */
+  descriptions?: Record<string, string>;
   /** The household it was worked out for, in one line ("a family with two school children"). */
   household?: string;
   /** Surfaces by room kind; `default` is required and must give every surface. */
@@ -75,7 +77,7 @@ const ID_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const HEX_RE = /^#[0-9a-f]{6}$/i;
 const LANG_RE = /^[A-Za-z]{2,3}(-[A-Za-z0-9]+)*$/;
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
-const TOP = ['format', 'id', 'name', 'names', 'description', 'household', 'rooms', 'kitchen', 'textiles', 'metal', 'woods', 'windows', 'lamps', 'models'];
+const TOP = ['format', 'id', 'name', 'names', 'description', 'descriptions', 'household', 'rooms', 'kitchen', 'textiles', 'metal', 'woods', 'windows', 'lamps', 'models'];
 const SWATCH = ['color', 'name', 'names', 'like', 'paint', 'rough', 'metal'];
 /** Library ids that are the builder's internals, never a finish. */
 const NOT_A_FINISH = new Set(['wall_cap', 'room_glow', 'car_glass', 'screen', 'solar_panel']);
@@ -96,6 +98,7 @@ export function parseStyle(input: unknown): StyleResult {
   if (typeof data.id !== 'string' || !ID_RE.test(data.id)) err('id', 'id is lowercase letters, digits and single hyphens');
   if (typeof data.name !== 'string' || !data.name.trim()) err('name', 'name is a non-empty text');
   names(data.names, 'names', err);
+  names(data.descriptions, 'descriptions', err);
   for (const k of ['description', 'household']) if (data[k] !== undefined && (typeof data[k] !== 'string' || !(data[k] as string).trim())) err(k, `${k} is text`);
 
   const material = (v: unknown, at: string) => checkMaterial(v, at, err);

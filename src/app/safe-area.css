@@ -1,0 +1,21 @@
+/* A phone's notch, rounded corners and home indicator (#991). index.html asks for the whole screen
+   (viewport-fit=cover), so the page keeps clear of them itself. Every inset is 0 elsewhere. Loaded last. */
+:root { --safe-t: env(safe-area-inset-top, 0px); --safe-r: env(safe-area-inset-right, 0px); --safe-b: env(safe-area-inset-bottom, 0px); --safe-l: env(safe-area-inset-left, 0px); }
+/* the strips are the colour of the bars that meet them, and so is whatever iOS paints round the page itself */
+html { background: var(--panel); }
+body { padding: var(--safe-t) var(--safe-r) var(--safe-b) var(--safe-l); background: linear-gradient(var(--bg) 0 0) content-box, var(--panel); }
+/* what floats over the whole window is not held in by the body's padding (what a script places asks safe-area.ts) */
+:is(#fits, #measure-panel, #quantities-panel, #picture-panel, #walk-link, #tasks-drawer, #wishes-drawer, .ai-card, #room-ask, #extra-tools) { margin-left: var(--safe-l); margin-right: var(--safe-r); }
+:is(#fits, #measure-panel, #quantities-panel, #picture-panel, #walk-link, #tasks-drawer, #wishes-drawer) { margin-top: var(--safe-t); }
+#extra-tools { margin-bottom: var(--safe-b); }
+#find { max-height: calc(100dvh - 70px - var(--safe-t) - var(--safe-b)); }
+@media (max-width: 700px) { :is(#fits, .ai-card) { padding-bottom: var(--safe-b); } }
+#help { box-sizing: border-box; padding: var(--safe-t) var(--safe-r) var(--safe-b) var(--safe-l); }
+#help .sheet { max-width: calc(100vw - var(--safe-l) - var(--safe-r)); }
+/* dialogs are centred in what is left; the tall ones end there */
+:where(dialog:modal) { inset: var(--safe-t) var(--safe-r) var(--safe-b) var(--safe-l); }
+:is(.sheet-layout, .piece-editor, #house-settings, .place-dialog, .version-plan, .renovation-dialog):modal { inset: var(--safe-t) var(--safe-r) var(--safe-b) var(--safe-l); max-height: calc(100dvh - var(--safe-t) - var(--safe-b)) !important; max-width: calc(100vw - var(--safe-l) - var(--safe-r)); }
+:is(.pj-dialog, .new-house-dialog, .drawing-set-dialog, .parcel-import, .ha-part, .versions-dialog):modal { max-height: calc(100dvh - 24px - var(--safe-t) - var(--safe-b)); max-width: calc(100vw - 24px - var(--safe-l) - var(--safe-r)); }
+/* a phone or tablet: the app is the window itself, not a share of the root's height, which a home screen app on iOS
+   can get wrong after it starts, turns or has had the keyboard open */
+@media screen and (pointer: coarse) { body { position: fixed; inset: 0; height: auto; } }

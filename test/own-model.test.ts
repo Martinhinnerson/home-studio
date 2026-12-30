@@ -22,7 +22,7 @@ describe('a model file', () => {
     expect(modelTitle('.glb')).toBe('Own model');
   });
   test('that cannot be used is refused in words', () => {
-    expect(() => readOwnModel('a.glb', new TextEncoder().encode('solid cube, not a model'))).toThrow(/not a \.glb model/);
+    expect(() => readOwnModel('a.glb', new TextEncoder().encode('solid cube, not a model'))).toThrow(/could not be read/);
     expect(() => readOwnModel('a.glb', glb([1, 1, 1]).slice(0, 40))).toThrow(/could not be read/);
     expect(() => readOwnModel('a.glb', glb([1, 1, 1], { extensionsRequired: ['KHR_draco_mesh_compression'] }))).toThrow(/compressed \(Draco\)/);
     expect(() => readOwnModel('a.glb', glb([1, 1, 1], { scenes: [{ nodes: [] }] }))).toThrow(/nothing to draw/);

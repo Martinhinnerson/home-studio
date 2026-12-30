@@ -155,8 +155,8 @@ const st = (state: string, attributes: any = {}, mins = 30) => ({ state, attribu
     }
     if (core.CONTROL_SERVICES.light.turn_on.length === 1) registry.light.turn_on = ['brightness'];
     expect(core.CONTROL_SERVICES).toEqual(registry);
-    // #961 and #970 added these; only exactly these may be missing from a mirror that is behind
-    const kinds = E3.DEVICE_KINDS.filter((k) => core.CAPABILITIES[k] || !['battery', 'charger', 'solar', 'lock', 'leak', 'presence', 'air'].includes(k));
+    // #961, #970 and #958 added these; only exactly these may be missing from a mirror that is behind
+    const kinds = E3.DEVICE_KINDS.filter((k) => core.CAPABILITIES[k] || !['battery', 'charger', 'solar', 'lock', 'leak', 'presence', 'air', 'vacuum', 'mower'].includes(k));
     expect(Object.keys(core.CAPABILITIES).sort()).toEqual([...kinds].sort());
     for (const k of kinds) {
       const a = core.CAPABILITIES[k], b = E3.CAPABILITIES[k];

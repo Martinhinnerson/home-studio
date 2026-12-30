@@ -9,8 +9,8 @@
   #toolbar { flex-wrap: nowrap; padding-block: 4px; gap: 4px 8px; }
   #toolbar .brand-name, #toolbar .house small, #tasks-button .txt, #file-button .caret, #chat-button .txt, #undo-list-button .txt, #save:not(.primary) { display: none; }
   #status { display: none; }
-  .menu:not(#extra-tools), #file-menu, #settings-menu { max-height: calc(100dvh - 64px); overflow-y: auto; }
-  dialog:not(.ai-card) { max-height: calc(100dvh - 16px); }
+  .menu:not(#extra-tools), #file-menu, #settings-menu { max-height: calc(100dvh - 64px - env(safe-area-inset-bottom, 0px)); overflow-y: auto; }
+  dialog:not(.ai-card) { max-height: calc(100dvh - 16px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); }
 
   main:not(#none) { position: relative; --side-w: min(320px, 60vw); --tools-w: 108px; --rail-w: 52px; --bar-h: 52px;
     grid-template-columns: var(--tools-w) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); grid-template-areas: "tools work"; }
@@ -102,6 +102,7 @@
     background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
   main.side-open > #side-handle { right: calc(var(--side-w) + 4px); }
   main.side-open > #side-handle svg { transform: rotate(180deg); }
+  #find { z-index: 22; }                                  /* over the handle, which would lie on its Close (#991) */
   main.chat-open > #side-handle, .rendering #side-handle, .no-house #side-handle { display: none; }
   .rendering main:not(#none) > #panel, .no-house main:not(#none) > #panel { display: none; }
 

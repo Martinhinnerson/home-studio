@@ -7,6 +7,7 @@ import { VIEW_ERRORS, VIEW_WORDS } from '../app/view-words.ts';
 import { singleFile } from './files.ts';
 import { checkLink, extractData, fetchShare, linkFromHash, MAX_BYTES, ShareError, validateShare, type Why } from './link.ts';
 import type { ShareModel } from './model.ts';
+import { PACKED_RUNTIME, unpackRuntime } from './packed.ts';
 
 const lang = /^sv\b/i.test(navigator.languages?.[0] ?? navigator.language) ? 'sv' : 'en';
 document.documentElement.lang = lang;
@@ -22,7 +23,7 @@ function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, 
 }
 
 // The page's own code, fetched at once: before the policy is narrowed, and while the site is surely the same version.
-const runtime = fetch('api/share-runtime').then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.text(); });
+const runtime = fetch(PACKED_RUNTIME).then(unpackRuntime);
 runtime.catch(() => {});
 
 const app = document.getElementById('app')!;

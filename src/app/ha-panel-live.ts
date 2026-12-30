@@ -29,7 +29,8 @@ import { controllableEntities, createControl } from '../ha/control.ts';
 import { historyFrom, type HassState } from '../ha/panel-live.ts';
 import { HostError, type HostOp } from '../ha/panel-channel.ts';
 import { DASHBOARD_ENTITIES, sourceStatus, type HaLive, type HaState, type LiveStatus } from './ha-live.ts';
-import type { ControlInfo, EnableResult, HaActions } from './ha-actions.ts';
+import { NO_ROBOTS, robotAction, type ControlInfo, type EnableResult, type HaActions, type RobotResult } from './ha-actions.ts';
+import { robotFacts, robotHouse, type RobotFacts } from '../ha/robot-control.ts';
 import { t } from './i18n.ts';
 
 export type Request = <T = any>(op: HostOp, body?: Record<string, unknown>, timeoutMs?: number) => Promise<T>;
@@ -186,8 +187,20 @@ export function createPanelActions(o: PanelActionsOptions): HaActions {
       try { await o.request('service', { domain, service, data }, timeoutMs + 1000); }
       catch (e) { throw (e as HostError).code === 'timeout' ? Object.assign(new Error('timeout'), { code: 'timeout' }) : e; }
     },
+    robots: {
+      house: () => { try { return robotHouse(o.raw()); } catch { return null; } },
+      state: (id) => o.states.snapshot()[id],
+      connected: () => o.states.status === 'live' || o.states.status === 'stale',
+      facts: () => panelRobotFacts(o.request),
+      // the panel asks again itself, by the published house (hostRobotRefusal); one that knows no robots refuses them all
+      async send(a, _house, { timeoutMs }) {
+        try { await o.request('service', { domain: a.domain, service: a.service, data: a.data, robots: true, ...(a.confirmed ? { confirmed: true } : {}) }, timeoutMs + 1000); }
+        catch (e) { const code = (e as HostError).code; throw Object.assign(new Error((e as Error).message), { code: code === 'timeout' ? 'timeout' : code === 'refused' || code === 'not_admin' ? 'refused' : 'error' }); }
+      },
+    },
     timeoutMs: o.waitMs ?? 5000,
   });
+  const hasRobots = () => { try { return robotHouse(o.raw()).entities.length > 0; } catch { return false; } };
   const changed = () => { for (const cb of [...listeners]) { try { cb(); } catch { /* the listener's own error */ } } };
   const reset = () => { if (grant || allowed.length) { if (grant) control.disable(grant); grant = null; allowed = []; changed(); } };
   const isAdmin = async (): Promise<boolean> => {
@@ -201,9 +214,22 @@ export function createPanelActions(o: PanelActionsOptions): HaActions {
     get allowed() { return allowed; },
     get enabled() { return !!grant; },
     get instance() { return o.instance; },
+    get robots() { return (grant && control.robots(grant)) || NO_ROBOTS; },
+    async allowRobots(on) {
+      if (!grant || (on && !await isAdmin())) return false;
+      const ok = control.allowRobots(grant, on);
+      changed();
+      return ok;
+    },
+    async robot(a): Promise<RobotResult> {
+      if (!grant) return { outcome: 'denied', code: 'ended' };
+      const r = await control.robot(grant, robotAction(a), globalThis.crypto.randomUUID());
+      if (r.code === 'ended') reset();
+      return { outcome: r.outcome, ...(r.code ? { code: r.code } : {}) };
+    },
     async info(): Promise<ControlInfo> {
       if (!await isAdmin()) return { available: false, instance: o.instance, why: NOT_ADMIN };
-      if (!entities().length) return { available: false, instance: o.instance, why: t('This house binds no lights or window coverings, so nothing here can be controlled.') };
+      if (!entities().length && !hasRobots()) return { available: false, instance: o.instance, why: t('This house binds no lights or window coverings, so nothing here can be controlled.') };
       return { available: true, instance: o.instance };
     },
     async enable(house, confirm): Promise<EnableResult> {
@@ -250,6 +276,12 @@ export function panelEnergy(request: Request, onPush: OnPush): { settings(): Pro
     },
     live: () => (beside ? createPanelLive({ request, onPush, always: [], part: 'energy', reads: () => has('reads') }) : null),
   };
+}
+
+/** Can vacuums be sent to rooms, and which areas are theirs (#958), read now. */
+export async function panelRobotFacts(request: Request): Promise<RobotFacts> {
+  const ask = (type: string) => request('ws', { msg: { type } }, 10_000), [services, rows] = await Promise.all([ask('get_services'), ask('config/entity_registry/list')]);
+  return robotFacts(services, rows);
 }
 
 /** The scenes in the areas of the house's rooms (#965), read now. */

@@ -6,6 +6,9 @@
     "sv": "Vitt med ekkök"
   },
   "description": "Bright white rooms, wide pale oak boards, an oak kitchen with a light stone worktop, steel and mostly bare windows.",
+  "descriptions": {
+    "sv": "Ljusa vita rum, breda ljusa ekbrädor, ett kök i ek med ljus stenskiva, stål och mest kala fönster."
+  },
   "household": "Two adults who work from home",
   "rooms": {
     "default": {

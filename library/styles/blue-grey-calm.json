@@ -6,6 +6,9 @@
     "sv": "Lugnt blågrått"
   },
   "description": "A soft blue-grey in the living room and the bedroom, white elsewhere, mid oak, a dark blue armchair, steel and white linen. A cool colour that stays calm.",
+  "descriptions": {
+    "sv": "Mjukt blågrått i vardagsrummet och sovrummet, vitt i övrigt, mellanek, en mörkblå fåtölj, stål och vitt linne. En kall färg som förblir lugn."
+  },
   "household": "Two adults, one of them working from home",
   "rooms": {
     "default": {

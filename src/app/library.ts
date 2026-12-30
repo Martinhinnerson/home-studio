@@ -415,7 +415,7 @@ export function furnitureLibrary(place: PlaceItem, raw?: any, replaces = false, 
   refreshTab = () => { if (root.isConnected) update(); };
   const file = el('button', 'own-model');
   file.type = 'button';
-  file.append(icon('file'), el('span', '', t('Model file (.glb)…')));
+  file.append(icon('file'), el('span', '', t('Model file (.glb, .3mf, .stl)…')));
   file.title = t('Place a 3D model of your own. You can also drop the file on the drawing.');
   file.onclick = pickModel;
   root.append(searchBox, create, ...(canPickModel() ? [file] : []), chips, results);

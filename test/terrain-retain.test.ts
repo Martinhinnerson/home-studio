@@ -143,7 +143,7 @@ describe('retaining wall: the wall', () => {
     const h = house();
     const [lo, hi] = zs(h, 'terrace-wall');
     expect(lo).toBeCloseTo(LOWER - 0.1, 6);
-    expect(hi).toBeCloseTo(UPPER, 6);                   // no parapet by default
+    expect(hi).toBeCloseTo(UPPER + 0.01, 6);            // no parapet by default: a hair over the ground it holds (#992)
     const [lo2, hi2] = zs(h, 'bed-wall');
     expect(lo2).toBeCloseTo(0.15 - 0.1, 6);
     expect(hi2).toBeCloseTo(0.9 + 0.4, 6);
@@ -155,7 +155,7 @@ describe('retaining wall: the wall', () => {
     expect(h.site.terrain).toBeUndefined();
     const [lo, hi] = zs(h, 'terrace-wall');
     expect(lo).toBeCloseTo(LOWER - 0.1, 6);
-    expect(hi).toBeCloseTo(UPPER, 6);
+    expect(hi).toBeCloseTo(UPPER + 0.01, 6);
   });
 });
 

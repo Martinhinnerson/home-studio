@@ -6,6 +6,9 @@
     "sv": "Lantligt med furu"
   },
   "description": "Cream walls, a pine floor, a grey-green kitchen with framed fronts and a wooden worktop, black iron handles and lamps, checked and striped cotton. An old house in the country.",
+  "descriptions": {
+    "sv": "Gräddvita väggar, furugolv, ett gröngrått kök med ramluckor och bänkskiva i trä, handtag och lampor i svart järn, rutig och randig bomull. Ett gammalt hus på landet."
+  },
   "household": "A family in an old wooden house",
   "rooms": {
     "default": {

@@ -17,10 +17,19 @@ import { msg, t, tn } from './i18n.ts';
 import { freeId, hasLibrary, myModels, saveMyModel } from './my-models.ts';
 import { undoStep } from './paint-shown.ts';
 import { h } from './panel.ts';
-import { openPieceEditor, pieceEditorOpen, type PieceTask } from './piece-editor.ts';
+import type { PieceTask } from './piece-editor.ts';
 import { replaceable, replaceWith, startReplace } from './replace-item.ts';
 import { docHouse } from './tool-roof.ts';
 import { itemWord } from './words.ts';
+
+const pieceEditorOpen = (): boolean => !!document.querySelector('dialog.piece-editor[open]');
+/** The editor's window is a file of its own, fetched when it is opened (docs/performance.md, Opening). */
+let opening = 0;
+function openPieceEditor(ed: Editor, task: PieceTask): void {
+  const mine = ++opening, session = ed.session;
+  import('./piece-editor.ts').then((m) => { if (mine === opening && ed.session === session && !pieceEditorOpen()) m.openPieceEditor(ed, task); },
+    () => { if (mine === opening) ed.toast(t('The piece editor could not be loaded. Check the connection and try again.')); });
+}
 
 export const EDIT_PIECE_WHAT = msg('Select one piece of furniture first');
 

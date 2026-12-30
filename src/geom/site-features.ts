@@ -30,6 +30,8 @@ import {
 const DIRS: Record<Side, P> = { n: [0, 1], s: [0, -1], e: [1, 0], w: [-1, 0] };
 /** How far above the base the flat things' tops lie, so nothing lies in the same plane as another. */
 const LIFT: Record<string, number> = { lawn: 0.01, bed: 0.05, paving: 0.02, road: 0.02, driveway: 0.028, path: 0.03 };   // a road's centre marks reach 4 mm over it: a drive's mouth stays above them (#520)
+/** How far a retaining wall's top stands over the ground it holds when it has no parapet. */
+const PROUD = 0.01;
 const CUTS_LAWN = new Set(['path', 'road', 'driveway', 'kerb', 'edging', 'hedge', 'wall', 'paving', 'deck', 'bed', 'water', 'terrace', 'pool']);
 /** The garden things a lawn is cut round. */
 export const FLAT_ITEMS = new Set(['paving', 'water', 'flowerbed', 'stones', 'shed']);
@@ -555,8 +557,12 @@ export function buildFeature(house: House, f: SiteFeature, mats: Materials, k = 
     }
     case 'wall': {
       // a retaining wall (#160) runs from the lower side's ground up to the upper side's plus its parapet (height)
-      const r = f.retain, bot = r ? G + Math.min(r.upper, r.lower) - 0.1 : base - 0.1, wtop = r ? G + Math.max(r.upper, r.lower) + h : base + h;
-      const cap = f.rim ? mats.get(f.rim) : null, ch = cap ? Math.min(0.06, (r ? wtop - bot - 0.1 : h) / 4) : 0;
+      // without a parapet it stands a hair over the ground it holds, which runs on to its middle: level with it, grass and
+      // stone flickered through each other (#992)
+      const r = f.retain, up = r ? Math.max(h, PROUD) : h, bot = r ? G + Math.min(r.upper, r.lower) - 0.1 : base - 0.1, wtop = r ? G + Math.max(r.upper, r.lower) + up : base + h;
+      // the cap's height by the wall's own; where that varies along it, by its highest place (from the two ends alone it could be nothing)
+      const tall = r ? Math.max(wtop - bot - 0.1, ...(r.stations ?? []).map((t) => Math.abs(t.upper - t.lower) + up)) : h;
+      const cap = f.rim ? mats.get(f.rim) : null, ch = cap ? Math.min(0.06, tall / 4) : 0;
       if (r?.stations && !f.gates?.length) {
         // heights that vary along the wall (#383): a point at each station, the foot and top following the heights there
         const line2 = shapeOf(f), ring = f.closed ? [...line2, line2[0]] : line2, pts: P[] = [], arcs: number[] = [];
@@ -569,7 +575,7 @@ export function buildFeature(house: House, f: SiteFeature, mats: Materials, k = 
         }
         if (!f.closed) { pts.push(ring[ring.length - 1]); arcs.push(s); }
         const hs = arcs.map((x) => retainAt(r, x));
-        const foot = hs.map((v) => G + Math.min(v.upper, v.lower) - 0.1), crest = hs.map((v) => G + Math.max(v.upper, v.lower) + h);
+        const foot = hs.map((v) => G + Math.min(v.upper, v.lower) - 0.1), crest = hs.map((v) => G + Math.max(v.upper, v.lower) + up);
         sweep(mesh, pts, !!f.closed, rectProfile(-w / 2, w / 2, 0, 1), m, undefined, true, undefined, undefined, (i, z) => foot[i] + z * (crest[i] - ch - foot[i]));
         if (cap) sweep(mesh, pts, !!f.closed, rectProfile(-w / 2 - 0.03, w / 2 + 0.03, 0, 1), cap, undefined, true, undefined, undefined, (i, z) => crest[i] - ch + z * ch);
         break;

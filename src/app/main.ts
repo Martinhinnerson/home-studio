@@ -164,6 +164,7 @@ import { watchDisk } from './disk-watch.ts';
 import { mountCameraBack } from './camera-back.ts';
 import { HistoryFlash } from './history-flash.ts';
 import { mountAlternatives, openAlternatives, saveEditing, showAgain, shownFile } from './alternatives-panel.ts';
+import { openStyles } from './styles-fold.ts';
 import { designNames, mountDesigns } from './designs-view.ts';
 import { openDesigns } from './designs-panel.ts';
 import { mountHistoryList } from './history-list-ui.ts';
@@ -182,6 +183,7 @@ import { startFromPlan } from './start-plan.ts';
 import { examplePicture, rememberExamplePicture } from './start-examples.ts';
 import { lang, t, chooseLanguage, reloadKeeping, type Lang } from './i18n.ts';
 import { keepHidden } from './house-parts-ui.ts';
+import { safeBox } from './safe-area.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
 
@@ -1417,7 +1419,7 @@ vpEl.addEventListener('drop', (ev) => {
   place.click(ev as unknown as PointerEvent);
 });
 
-ownModels(ed, vpEl, (model, at) => { if (!at && replaceWithFile(ed, model)) return; place.chooseFile(model); setTool('place'); place.showAt(at); });      // a .glb of one's own (#343)
+ownModels(ed, vpEl, (model, at) => { if (!at && replaceWithFile(ed, model)) return; place.chooseFile(model); setTool('place'); place.showAt(at); });      // a model file of one's own (#343, #990)
 
 /** H and C: the row's button; where it does nothing (the walls of a whole house) the key says why. */
 function pressRow(id: 'whole' | 'site'): void {
@@ -1724,7 +1726,7 @@ async function openDropped(d: Dropped): Promise<void> {
   openIfHouse(r);
   if (d.others) ed.toast(t('One house at a time: {file}.', { file: d.name }));
 }
-// before the drawing's own drop (a .glb) and the palettes' see the file
+// before the drawing's own drop (a model file) and the palettes' see the file
 document.addEventListener('drop', (ev) => {
   const house = droppedHouse((ev.dataTransfer?.items ?? []) as any);
   const file = house ? null : [...(ev.dataTransfer?.files ?? [])].find((f) => files.FOREIGN_FILE.test(f.name));
@@ -1743,7 +1745,7 @@ function showFileMenu(open = fileMenu.hidden): void {
   fileMenu.hidden = !open;
   fileButton.setAttribute('aria-expanded', String(open));
   // never taller than what is below it: a short window scrolls the menu (#573)
-  if (open) fileMenu.style.maxHeight = `${innerHeight - fileMenu.getBoundingClientRect().top - 8}px`;
+  if (open) fileMenu.style.maxHeight = `${safeBox().bottom - fileMenu.getBoundingClientRect().top - 8}px`;
   if (open) $('#menu-history-group').hidden = $('#menu-history').hidden = !ed.doc || !!historyButton.offsetWidth;      // a phone's way to History (#757)
   if (open) $('#menu-start').hidden = !ed.doc || inHomeAssistant();
   if (open) { void fillDraftMenu(); void recent.fillMenu(); void keptLists.fillMenu(); (fileMenu.querySelector('button:not([hidden])') as HTMLElement | null)?.focus(); }
@@ -2011,6 +2013,12 @@ $('#menu-alternatives').onclick = () => {
   if (!panel.commitPending()) return;
   if (!ed.doc) return ed.toast(t('Open a house first.'));
   openAlternatives(ed);
+};
+$('#menu-styles').onclick = () => {
+  if (!panel.commitPending()) return;
+  if (!ed.doc) return ed.toast(t('Open a house first.'));
+  if (ed.alternative) return ed.toast(t('An alternative is shown. Go back to the house to put a style on it.'), { label: t('Back to the house'), run: () => { ed.leaveAlternative(); openStyles(); } });
+  openStyles();
 };
 $('#menu-measure').onclick = () => { if (panel.commitPending()) openMeasurePanel(ed, () => panel.commitPending()); };
 void canWalk().then((can) => { $('#menu-walk').hidden = !can; if (can) panel.render(); });      // #323

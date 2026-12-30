@@ -1,0 +1,32 @@
+# A made-up room that each home style's picture is drawn from (tools/styles/pictures.ts, #978): a living room with a
+# kitchen along its back wall, a window with nothing on it, a sofa, an armchair, a rug, a coffee table and a dining
+# table. Whole metres; nobody's house.
+house: Style picture room
+floors:
+  - id: ground
+    z: 0
+    height: 2.5
+    walls:
+      - {from: [0, 0], to: [6, 0], outer: true}
+      - {from: [6, 0], to: [6, 4], outer: true}
+      - from: [6, 4]
+        to: [0, 4]
+        outer: true
+        openings:
+          - {type: window, offset: 4.2, width: 1.4, sill: 0.6, head: 2.1}
+      - from: [0, 4]
+        to: [0, 0]
+        outer: true
+        openings:
+          - {type: window, offset: 1.5, width: 1.2, sill: 0.9, head: 2.1}
+    rooms:
+      - {key: living, name: Living room, rects: [[0, 0, 6, 4]]}
+    furniture:
+      - {type: sofa, model: lib:sofa-3-seat, at: [1.6, 0.6], name: Sofa}
+      - {type: armchair, model: lib:armchair-tub, at: [0.6, 2.2], rot: -90, name: Armchair}
+      - {type: rug, at: [1.7, 1.9], size: [2.2, 1.6, 0.012], name: Rug}
+      - {type: table, model: lib:coffee-table, at: [1.7, 1.9], name: Coffee table}
+      - {type: box, model: lib:cushions-mixed, at: [1.6, 0.45], z: 0.45, name: Cushions}
+      - {type: table, model: lib:dining-table-round, at: [4.6, 1.6], name: Dining table}
+      - {type: chair, model: lib:chair-spindle, at: [4.6, 0.95], name: Chair}
+      - {type: chair, model: lib:chair-spindle, at: [4.6, 2.25], rot: 180, name: Chair}

@@ -14,19 +14,22 @@ export interface Ground {
 }
 
 /** A way over all of the free ground that can be reached from `start`: stripes `gap` apart, joined by the shortest way
- *  round what is in between. Empty when there is nowhere to drive. */
-export function coverPath(g: Ground, start: P2, gap: number, cell = 0.15): P2[] {
+ *  round what is in between. Empty when there is nowhere to drive. `o.only`: stripes only there, the rest is driven through
+ *  (#958); `o.end`: where it stops, when that is not where it began. */
+export function coverPath(g: Ground, start: P2, gap: number, cell = 0.15, o: { only?: (p: P2) => boolean; end?: P2 } = {}): P2[] {
   const [x0, y0, x1, y1] = g.box, w = Math.ceil((x1 - x0) / cell), h = Math.ceil((y1 - y0) / cell);
   if (!(w > 1) || !(h > 1) || w * h > 400_000) return [];
   const at = (k: number): P2 => [x0 + (k % w + 0.5) * cell, y0 + (Math.floor(k / w) + 0.5) * cell];
   const free = new Uint8Array(w * h);
-  let from = -1, near = Infinity;
+  let from = -1, near = Infinity, to = -1, nearEnd = Infinity;
   for (let k = 0; k < free.length; k++) {
     const p = at(k);
     if (!g.free(p)) continue;
     free[k] = 1;
     const d = Math.hypot(p[0] - start[0], p[1] - start[1]);
     if (d < near) { near = d; from = k; }
+    const e = o.end ? Math.hypot(p[0] - o.end[0], p[1] - o.end[1]) : Infinity;
+    if (e < nearEnd) { nearEnd = e; to = k; }
   }
   if (from < 0) return [];
   const steps = (k: number) => { const i = k % w, out: number[] = []; if (i) out.push(k - 1); if (i < w - 1) out.push(k + 1); if (k >= w) out.push(k - w); if (k < w * (h - 1)) out.push(k + w); return out; };
@@ -63,12 +66,12 @@ export function coverPath(g: Ground, start: P2, gap: number, cell = 0.15): P2[] 
   for (let i = Math.floor(every / 2); i < w; i += every) {
     let a = -1;
     for (let j = 0; j <= h; j++) {
-      const k = j * w + i, ok = j < h && reach[k] && (a < 0 || !g.part || g.part(at(k)) === g.part(at(a)));
+      const k = j * w + i, ok = j < h && reach[k] && (!o.only || o.only(at(k))) && (a < 0 || !g.part || g.part(at(k)) === g.part(at(a)));
       if (ok && a < 0) a = k;
       else if (!ok && a >= 0) {
         const b = (j - 1) * w + i;
         if (b - a >= w * 2) runs.push({ a, b, part: g.part?.(at(a)) ?? 0, col: i });
-        a = j < h && reach[k] ? k : -1;
+        a = j < h && reach[k] && (!o.only || o.only(at(k))) ? k : -1;
       }
     }
   }
@@ -85,7 +88,7 @@ export function coverPath(g: Ground, start: P2, gap: number, cell = 0.15): P2[] 
     path.push(...link(here, s), at(e));
     here = e; part = r.part;
   }
-  path.push(...link(here, from));
+  path.push(...link(here, to < 0 ? from : to));
   return path.filter((q, i) => !i || Math.hypot(q[0] - path[i - 1]![0], q[1] - path[i - 1]![1]) > 1e-6);
 }
 
@@ -129,9 +132,11 @@ export function gardenGround(house: House, at: P2, size = 16): Ground {
   return { free: (p) => (!lawns.length || lawns.some((l) => inside(p, l))) && (!parcel || parcel.length < 3 || inside(p, parcel)) && off(p) && offHouse(p), box };
 }
 
-/** A robot's way over its ground, on the site. */
-export function robotWay(house: House, robot: { kind: 'mower' | 'vacuum'; id: string; floor: string; at: P2 }): P2[] {
-  if (robot.kind === 'mower' || robot.floor === 'site') return coverPath(gardenGround(house, robot.at), robot.at, 0.6, 0.2);
+/** A robot's way over its ground, on the site. `trip` (#958): from where it stands now to chosen rooms (by their number on
+ *  the floor; none: straight home) and back to its dock. */
+export function robotWay(house: House, robot: { kind: 'mower' | 'vacuum'; id: string; floor: string; at: P2 }, trip?: { from: P2; rooms: number[] }): P2[] {
+  if (robot.kind === 'mower' || robot.floor === 'site') return trip ? coverPath(gardenGround(house, robot.at), trip.from, 0.6, 0.2, { only: () => false, end: robot.at }) : coverPath(gardenGround(house, robot.at), robot.at, 0.6, 0.2);
   const f = house.floors.find((x) => x.id === robot.floor), g = floorGround(house, robot.floor, robot.id);
+  if (g && trip) return coverPath(g, toOwn(f?.frame, trip.from), 0.3, 0.1, { only: (p) => trip.rooms.includes(g.part!(p)), end: toOwn(f?.frame, robot.at) }).map((p) => toSite(f?.frame, p));
   return g ? coverPath(g, toOwn(f?.frame, robot.at), 0.3, 0.1).map((p) => toSite(f?.frame, p)) : [];
 }

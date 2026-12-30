@@ -10,6 +10,7 @@ import { itemPlace } from './edits.ts';
 import { r3 } from './snap.ts';
 import { t } from './i18n.ts';
 import { rawGrade } from '../core/within.ts';
+import { dropButton } from './drop-piece.ts';
 
 interface Elevation {
   base: number;
@@ -110,7 +111,8 @@ export function elevationInspector(ed: Editor, s: Selection): HTMLElement | null
     group.append(row);
     return vals;
   };
-  const base = input('base', t('Base'), e.base);
+  const base = input('base', t('Base'), e.base), drop = dropButton(ed, s);
+  if (drop) base.querySelector('.unit')!.after(drop);
   if (ed.doc.get([...path, 'z']) !== undefined) {
     const reset = document.createElement('button');
     reset.textContent = t('Reset');

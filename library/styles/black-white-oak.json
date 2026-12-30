@@ -6,6 +6,9 @@
     "sv": "Svart, vitt och ek"
   },
   "description": "White walls, a light oak floor, a kitchen with black fronts and an oak worktop, black lamps and handles, a grey sofa and white bedding. Clear contrasts kept to a few big things.",
+  "descriptions": {
+    "sv": "Vita väggar, ljust ekgolv, ett kök med svarta luckor och bänkskiva i ek, svarta lampor och handtag, en grå soffa och vita sängkläder. Tydliga kontraster i några få stora saker."
+  },
   "household": "A single person in a new-built flat",
   "rooms": {
     "default": {

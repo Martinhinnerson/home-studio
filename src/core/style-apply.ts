@@ -14,7 +14,10 @@ import { coveringFor, roomKindOf, surfacesFor, type HomeStyle, type RoomKind, ty
 
 type Obj = Record<string, any>;
 export type StyleOp = Record<string, unknown> & { op: string };
-export interface StyleKept { ref: string; name?: string; why: string }
+/** Why it keeps its look, for words of the reader's own (the editor's, #978): the owner kept it (a room: with all in it),
+ *  it is marked confirmed, linked to Home Assistant, outdoors, or a kitchen run with one of these in it. */
+export type KeptCode = 'owner' | 'room' | 'confirmed' | 'linked' | 'outdoor' | 'run';
+export interface StyleKept { ref: string; name?: string; why: string; code: KeptCode; kind?: 'room' | 'wall' | 'window' | 'item' | 'run' }
 export interface StylePlan {
   style: string;
   ops: StyleOp[];
@@ -117,7 +120,7 @@ export function planStyle(raw: Obj, h: House, style: HomeStyle, o: StyleOptions 
     for (const r of inScope) {
       const room = f.rooms[r.ri]!, rr = rawAt(raw, room.src);
       const ref = `${f.id}/${room.key}`;
-      if (isKept(f.id, r.label)) { kept.push({ ref, name: room.name, why: 'kept by the owner, with all that is in it' }); continue; }
+      if (isKept(f.id, r.label)) { kept.push({ ref, name: room.name, why: 'kept by the owner, with all that is in it', code: 'room', kind: 'room' }); continue; }
       const s = surfacesFor(style, kindOf(f.id, r.label)!);
       const set: Obj = {};
       const floorM = mat(s.floor), ceil = mat(s.ceiling);
@@ -144,7 +147,7 @@ export function planStyle(raw: Obj, h: House, style: HomeStyle, o: StyleOptions 
           if (shown.some((l) => scoped.has(l))) notes.push(`${ref} ${face.side}: also faces ${shown.filter((l) => !scoped.has(l)).join(', ')}, outside the rooms given; left as it is`);
           continue;
         }
-        if (keep.has(ref)) { kept.push({ ref, why: 'kept by the owner' }); break; }
+        if (keep.has(ref)) { kept.push({ ref, why: 'kept by the owner', code: 'owner', kind: 'wall' }); break; }
         const keptHere = shown.filter((l) => isKept(f.id, l));
         if (keptHere.length === shown.length) continue;   // only kept rooms look at it
         const wantOf = (l: string) => mat(surfacesFor(style, kindOf(f.id, l)!).walls)!;
@@ -190,9 +193,9 @@ export function planStyle(raw: Obj, h: House, style: HomeStyle, o: StyleOptions 
         if (!label || !scoped.has(label) || isKept(f.id, label)) continue;
         const oref = typeof oraw.id === 'string' ? oraw.id : src!;
         const c = isObj(oraw.covering) ? oraw.covering : undefined;
-        if (keep.has(oref)) { kept.push({ ref: oref, why: 'kept by the owner' }); continue; }
-        if (c?.entity) { kept.push({ ref: oref, why: `its ${c.type ?? 'covering'} is linked to Home Assistant (${c.entity})` }); continue; }
-        if (c && (c.side === 'out' || (c.type === 'shutter' && c.side !== 'in'))) { kept.push({ ref: oref, why: `its ${c.type} is outdoors: not the style's` }); continue; }
+        if (keep.has(oref)) { kept.push({ ref: oref, why: 'kept by the owner', code: 'owner', kind: 'window' }); continue; }
+        if (c?.entity) { kept.push({ ref: oref, why: `its ${c.type ?? 'covering'} is linked to Home Assistant (${c.entity})`, code: 'linked', kind: 'window' }); continue; }
+        if (c && (c.side === 'out' || (c.type === 'shutter' && c.side !== 'in'))) { kept.push({ ref: oref, why: `its ${c.type} is outdoors: not the style's`, code: 'outdoor', kind: 'window' }); continue; }
         const type = coveringFor(style, kindOf(f.id, label)!);
         if (type === 'none') { if (c) notes.push(`${oref}: the style leaves windows in ${label} bare; its ${c.type} stays (nothing is removed)`); continue; }
         const m = mat(type === 'curtain' ? style.textiles.curtains : style.textiles.blinds ?? style.textiles.curtains);
@@ -224,7 +227,7 @@ export function planStyle(raw: Obj, h: House, style: HomeStyle, o: StyleOptions 
       const name = typeof iraw.name === 'string' ? iraw.name : undefined;
       const why = keep.has(it.uid) ? 'kept by the owner' : iraw.confirmed !== undefined ? 'marked confirmed: it is as it is' : null;
       if (why) {
-        kept.push({ ref: it.uid, name, why });
+        kept.push({ ref: it.uid, name, why, code: keep.has(it.uid) ? 'owner' : 'confirmed', kind: 'item' });
         if (it.type === 'kitchen_unit' && typeof iraw.run === 'string' && !keptRuns.has(iraw.run)) keptRuns.set(iraw.run, it.uid);
         continue;
       }
@@ -233,7 +236,7 @@ export function planStyle(raw: Obj, h: House, style: HomeStyle, o: StyleOptions 
       if (Object.keys(change).length) ops.push({ op: 'item.set', id: it.uid, ...change });
     }
     for (const [run] of kitchenRuns) {
-      if (keptRuns.has(run)) { kept.push({ ref: `${f.id}/run:${run}`, why: `the kitchen run '${run}' is styled as one, and ${keptRuns.get(run)} in it is not to change: the whole run stays` }); continue; }
+      if (keptRuns.has(run)) { kept.push({ ref: `${f.id}/run:${run}`, name: run, code: 'run', kind: 'run', why: `the kitchen run '${run}' is styled as one, and ${keptRuns.get(run)} in it is not to change: the whole run stays` }); continue; }
       const units = f.furniture.filter((u) => u.type === 'kitchen_unit' && rawAt(raw, u.src)?.run === run).map((u) => rawAt(raw, u.src)!);
       const want: Obj = { material: mat(style.kitchen.fronts), worktop: mat(style.kitchen.worktop), ...(style.kitchen.handles ? { metal: mat(style.kitchen.handles) } : {}) };
       const change = Object.fromEntries(Object.entries(want).filter(([k, v]) => v !== undefined && units.some((u) => (k === 'worktop' && u.worktop === false) ? false : u[k] !== v)));

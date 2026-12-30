@@ -6,6 +6,9 @@
     "sv": "Varmgrått med ramluckor"
   },
   "description": "Warm grey-beige on every wall of a room, white ceilings and trim, a mid oak floor and a kitchen with framed grey fronts, a dark worktop and black details.",
+  "descriptions": {
+    "sv": "Varmt gråbeige på alla väggar i ett rum, vita tak och lister, mellanekgolv och ett kök med grå ramluckor, mörk bänkskiva och svarta detaljer."
+  },
   "household": "A family with two school children",
   "rooms": {
     "default": {

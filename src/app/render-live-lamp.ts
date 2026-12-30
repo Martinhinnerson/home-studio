@@ -27,6 +27,9 @@ export interface LampExtrasHost {
   redraw(): void;
 }
 
+/** Is the scene in the room with this element? */
+const sceneIn = (s: RoomScene, element: string) => s.rooms.some((r) => `floor:${r.floor}:${slug(r.key)}` === element);
+
 export class LampExtras {
   can = { colour: false, scenes: false };
   scenes: RoomScene[] | null = null;
@@ -82,6 +85,12 @@ export class LampExtras {
     this.asking = null;
     if (!element?.startsWith('floor:')) return;
     this.o.scenes(this.o.house).then((s) => { this.scenes = s; this.failed = false; }, () => { this.failed = true; }).then(() => { if (!this.closed) this.o.redraw(); });
+  }
+
+  /** Has this room a scene (#1002)? Read anew; false when that cannot be known. */
+  async inRoom(element: string): Promise<boolean> {
+    if (!this.can.scenes) return false;
+    try { return (await this.o.scenes(this.o.house)).some((s) => sceneIn(s, element)); } catch { return false; }
   }
 
   nameOf(entity: string): string | undefined { return this.scenes?.find((s) => s.entity === entity)?.name; }
@@ -187,7 +196,7 @@ export class LampExtras {
     const line = (text: string) => [h('p', { class: 'muted', 'data-live': 'scenes-none' }, text)];
     if (this.failed) return line(t('The scenes could not be read from Home Assistant.'));
     if (!this.scenes) return line(t('Reading the scenes…'));
-    const mine = this.scenes.filter((s) => s.rooms.some((r) => `floor:${r.floor}:${slug(r.key)}` === element));
+    const mine = this.scenes.filter((s) => sceneIn(s, element));
     if (!mine.length) return line(t('No scenes here. A scene shows when it is in the Home Assistant area this room is linked to.'));
     const out: Node[] = [h('h5', {}, t('Scenes'))];
     if (!allowed.length) return [...out, h('p', { 'data-live': 'scenes' }, mine.map((s) => s.name).join(', ')), ...observing()];

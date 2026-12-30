@@ -6,6 +6,9 @@
     "sv": "Ljusgrått och björk"
   },
   "description": "Light grey and white rooms, pale birch furniture and floor, white kitchen with a light grey worktop, roller blinds and a few muted blue textiles. Calm and bright, as in the Finnish homes studied.",
+  "descriptions": {
+    "sv": "Ljusgrå och vita rum, möbler och golv i ljus björk, vitt kök med ljusgrå bänkskiva, rullgardiner och några dovt blå textilier. Lugnt och ljust, som i de finska hem som studerades."
+  },
   "household": "A young family in a flat",
   "rooms": {
     "default": {

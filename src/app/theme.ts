@@ -13,7 +13,11 @@ function init(): void {
   const system = matchMedia('(prefers-color-scheme: dark)');
   let choice: ThemeChoice = 'system';
   try { choice = themeChoice(localStorage.getItem(THEME_KEY)); } catch { /* storage unavailable */ }
-  const apply = () => { document.documentElement.dataset.theme = resolveTheme(choice, system.matches); };
+  const apply = () => {
+    const theme = document.documentElement.dataset.theme = resolveTheme(choice, system.matches);
+    // what a phone paints behind its status bar (the published site's metas, tools/site.ts): the top bar's colour (#991)
+    for (const meta of document.querySelectorAll<HTMLMetaElement>('meta[name=theme-color]')) meta.content = theme === 'dark' ? '#1b201d' : '#fdfcf9';
+  };
   apply();
   system.addEventListener('change', apply);
   const select = document.querySelector<HTMLSelectElement>('#theme-choice');

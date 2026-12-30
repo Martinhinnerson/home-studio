@@ -81,7 +81,7 @@ const PLACES: Record<string, [Kind, Home]> = {
   'house-today': ['see', 'panel'], 'house-planned': ['see', 'panel'], 'part-replaces': ['selection', 'panel'],      // #935
   houses: ['house', 'plot'], 'try-house': ['house', 'plot'], 'make-house': ['house', 'plot'],
   'ground-heights': ['house', 'plot'], 'suggest-retaining': ['house', 'plot'], 'level-area': ['draw', 'tools'], 'level-here': ['selection', 'panel'], 'ramp-profile': ['selection', 'panel'], plot: ['house', 'plot'], automations: ['house', 'render'],
-  'menu-alternatives': ['house', 'house'], 'menu-measure': ['house', 'house'], 'menu-walk': ['house', 'house'], 'menu-wishes': ['house', 'house'], 'menu-assets': ['house', 'settings-general'], 'house-settings': ['house', 'house'],
+  'menu-alternatives': ['house', 'house'], 'menu-styles': ['house', 'house'], 'menu-measure': ['house', 'house'], 'menu-walk': ['house', 'house'], 'menu-wishes': ['house', 'house'], 'menu-assets': ['house', 'settings-general'], 'house-settings': ['house', 'house'],
   'menu-renovation': ['study', 'studies'], 'menu-quantities': ['study', 'studies'], 'shopping-list': ['study', 'studies'], 'line-up': ['house', 'show'],
   'menu-new': ['file', 'open'], open: ['file', 'open'], 'open-folder': ['file', 'open'], 'open-archive': ['file', 'open'], example: ['file', 'open'],
   'menu-save': ['file', 'save'], 'save-as': ['file', 'save'], 'menu-save-project': ['file', 'save'], 'menu-ha-house': ['file', 'save'],

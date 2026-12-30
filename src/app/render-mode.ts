@@ -44,6 +44,9 @@ import type { WalkAt } from '../viewer/walk.ts';
 import { solarLine } from './solar-live.ts';
 import { haAvailability, type HaAvailability } from './ha-availability.ts';
 import { LiveSession, houseKey, panelBackend } from './render-live.ts';
+import { robotPlan } from '../ha/robot-control.ts';
+import { SimRobotBox } from './render-sim-robot.ts';
+import { watchRoomTaps } from './render-room-tap.ts';
 import { inPanel, onPush, request } from '../ha/panel-channel.ts';
 import { panelEnergy } from './ha-panel-live.ts';
 import { houseEntities } from './ha-live.ts';
@@ -208,7 +211,7 @@ export class RenderMode {
       const camera = this.stage?.querySelector<HTMLElement>('.hv-camera .close');
       if (dlg) dlg.close();                                  // Escape closes the dialog, then a camera's box (#969), the inspector, the walk, then Render
       else if (camera) camera.click();
-      else if (!this.live?.closeInspect() && !this.automation?.stopPointing()) { if (this.walking.active || (this.wanted && this.fromEditor)) this.leaveWalk(); else this.leave(); }
+      else if (!this.live?.closeInspect() && !this.simRobot?.hide() && !this.automation?.stopPointing()) { if (this.walking.active || (this.wanted && this.fromEditor)) this.leaveWalk(); else this.leave(); }
       return;
     }
     if (this.walking.key(e)) return;
@@ -388,6 +391,7 @@ export class RenderMode {
     this.simEl = null;
     this.robots?.stop();
     this.robots = null;
+    this.simRobot?.close(); this.simRobot = null;
     this.people?.stop();
     this.people = null;
     this.builder?.dispose();
@@ -697,6 +701,8 @@ export class RenderMode {
     this.twin = pair.twin;
     this.robots?.stop();
     this.robots = new SimRobots(this.drawn, () => sim.now(), (tracks) => { if (this.source === 'simulated') { this.viewer?.setRobotTracks?.(tracks); this.syncLayers(); } }, this.robots);
+    this.simRobot ??= new SimRobotBox({ stage: this.stage!, robots: () => this.robots, house: () => this.drawn });
+    this.robots.onStep = () => this.simRobot?.step();
     this.people?.stop();
     this.people = new SimPeople(sim, pair.twin, () => this.peopleOn, this.people);
     const live = this.source === 'live' ? this.live : null;
@@ -719,6 +725,7 @@ export class RenderMode {
     this.drawNetwork();
     v.on('layers', (e) => { if (this.viewer === v) { this.layers = e.layers; this.drawLayers(); this.energy.update(); } });
     v.on('select', (e) => { if (this.viewer === v) this.tapped(v, e); });
+    watchRoomTaps(v, canvas.firstElementChild as HTMLElement, () => this.drawn, (el) => { if (this.viewer === v) this.roomTapped(el); });
     // walking, "use" on a TV asks for its details: simulated, it switches it (#836)
     v.on('request', (r) => { if (this.viewer === v && r.type === 'more-info' && this.walking.active) this.tapped(v, { entityId: r.entityId, elementId: null }); });
     this.robotNotice.show([], false);
@@ -763,7 +770,18 @@ export class RenderMode {
   private tapped(v: HouseViewer, e: { entityId: string | null; elementId: string | null; problem?: unknown }): void {
     if (this.automation?.isPointing) { if (!e.entityId || !isSimId(e.entityId)) this.automation.pointed(e.entityId); return; }
     if (this.source === 'simulated' && this.sim && !e.problem && simSelect(this.sim, v, e)) this.simChanged();
+    if (this.source === 'simulated') this.simRobot?.tapped(e.problem ? null : e.entityId, e.entityId || e.problem || this.walking.active ? null : e.elementId);
   }
+
+  /** A tap on a room's floor: its box, when the house has a vacuum that can be sent there (#958). */
+  private roomTapped(element: string): void {
+    if (this.automation?.isPointing || this.walking.active) return;
+    if (this.source === 'simulated') this.simRobot?.tapped(null, element);
+    else void this.live?.roomTapped(element);
+  }
+
+  /** What a made-up robot is asked in the simulation (#958). */
+  private simRobot: SimRobotBox | null = null;
 
   private simChanged(): void { if (this.simEl && this.sim) syncBoxes(this.simEl, this.sim); }
 
@@ -814,6 +832,7 @@ export class RenderMode {
     if (to === this.source && (to === 'simulated' || this.live)) return;
     this.automation?.reset();                            // a try-out is of simulated states only
     this.closeLive();
+    this.simRobot?.hide();
     this.source = to;
     if (to === 'live' && this.ha?.ok) {
       this.liveHouse = this.houseKey();
@@ -826,6 +845,7 @@ export class RenderMode {
           const ls = Array.isArray(this.twin?.lamps) ? this.twin!.lamps as { entity?: string; main?: string }[] : [];
           return [...new Set(ls.flatMap((l) => [l.main, l.entity]).filter((x): x is string => !!x && !isSimId(x)))].map((entity) => ({ entity, label: entity }));
         },
+        robots: () => { try { return robotPlan(this.host.ed.raw); } catch { return { robots: [], rooms: [] }; } },
         controlChanged: (on) => { if (this.viewer && this.live) this.viewer.setActions(on ? this.live.adapter : null); },
         changed: () => this.drawStatus(),
         also: () => this.energy.entities,
