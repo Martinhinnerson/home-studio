@@ -1,0 +1,428 @@
+# The species the observed-flowering table is asked for (tools/garden-observed.ts, #1022). One scientific name a line;
+# `| test` marks the 40 plants the coverage figure in docs/garden-observed.md is counted on. The plants of library/plants
+# are added by the tool itself. A longer list: `--species <file>` in the same form.
+#
+# Why these: (1) what Swedish gardens grow most, by plant group: spring bulbs, border perennials, flowering shrubs,
+# hedges, fruit and berries, herbs and kitchen plants, climbers, annuals that seed themselves; (2) the wild trees,
+# shrubs and flowers that stand in or beside gardens and that everyone knows, because those have the most records and
+# make the year's calendar readable (hazel, coltsfoot, wood anemone, bird cherry, rowan, heather). Chosen by hand from
+# general knowledge of Swedish gardens, not copied from any catalogue or list.
+
+# -- the 40 test plants: the 27 that docs/garden-data-sources.md names, and 13 more garden plants
+Syringa vulgaris | test
+Narcissus pseudonarcissus | test
+Tulipa gesneriana | test
+Phlox paniculata | test
+Paeonia lactiflora | test
+Crocus vernus | test
+Amelanchier lamarckii | test
+Malus domestica | test
+Philadelphus coronarius | test
+Lavandula angustifolia | test
+Echinacea purpurea | test
+Nepeta × faassenii | test
+Hydrangea paniculata | test
+Astilbe × arendsii | test
+Calamagrostis × acutiflora | test
+Prunus padus | test
+Sorbus aucuparia | test
+Anemone nemorosa | test
+Tussilago farfara | test
+Forsythia × intermedia | test
+Galanthus nivalis | test
+Pyrus communis | test
+Prunus avium | test
+Ribes rubrum | test
+Ribes uva-crispa | test
+Solanum lycopersicum | test
+Brassica oleracea | test
+Betula pendula | test
+Ligustrum vulgare | test
+Clematis viticella | test
+Hosta | test
+Spiraea × cinerea | test
+Thuja occidentalis | test
+Rosa rugosa | test
+Rhododendron catawbiense | test
+Hylotelephium telephium | test
+Fragaria × ananassa | test
+Rubus idaeus | test
+Aquilegia vulgaris | test
+Geranium sanguineum | test
+
+# -- trees
+Betula pubescens
+Acer platanoides
+Acer pseudoplatanus
+Aesculus hippocastanum
+Alnus glutinosa
+Alnus incana
+Carpinus betulus
+Corylus avellana
+Fagus sylvatica
+Fraxinus excelsior
+Quercus robur
+Tilia cordata
+Ulmus glabra
+Populus tremula
+Salix caprea
+Scandosorbus intermedia
+Aria edulis
+Prunus cerasus
+Prunus domestica
+Prunus cerasifera
+Prunus spinosa
+Malus sylvestris
+Crataegus monogyna
+Crataegus laevigata
+Laburnum anagyroides
+Robinia pseudoacacia
+Picea abies
+Pinus sylvestris
+Juniperus communis
+Taxus baccata
+Larix decidua
+
+# -- shrubs, hedges and climbers
+Amelanchier spicata
+Aronia melanocarpa
+Berberis thunbergii
+Berberis vulgaris
+Buddleja davidii
+Buxus sempervirens
+Cornus alba
+Cornus sanguinea
+Cornus mas
+Cotoneaster lucidus
+Cytisus scoparius
+Daphne mezereum
+Euonymus europaeus
+Frangula alnus
+Hippophae rhamnoides
+Hydrangea macrophylla
+Hydrangea arborescens
+Hydrangea petiolaris
+Ilex aquifolium
+Lonicera caprifolium
+Lonicera periclymenum
+Lonicera xylosteum
+Lonicera tatarica
+Mahonia aquifolium
+Dasiphora fruticosa
+Rhododendron tomentosum
+Rhododendron luteum
+Ribes alpinum
+Ribes nigrum
+Ribes sanguineum
+Rosa canina
+Rosa dumalis
+Rosa spinosissima
+Rosa majalis
+Rosa glauca
+Rubus fruticosus
+Rubus odoratus
+Sambucus nigra
+Sambucus racemosa
+Sorbaria sorbifolia
+Spiraea × vanhouttei
+Spiraea japonica
+Spiraea salicifolia
+Spiraea × billardii
+Symphoricarpos albus
+Viburnum opulus
+Viburnum lantana
+Weigela florida
+Physocarpus opulifolius
+Caragana arborescens
+Chaenomeles japonica
+Kerria japonica
+Hedera helix
+Parthenocissus quinquefolia
+Parthenocissus inserta
+Clematis vitalba
+Clematis alpina
+Clematis tangutica
+Humulus lupulus
+Vitis vinifera
+Calluna vulgaris
+Erica carnea
+Vaccinium myrtillus
+Vaccinium vitis-idaea
+Vaccinium corymbosum
+Hamamelis mollis
+Salix cinerea
+Salix aurita
+
+# -- spring bulbs and early flowers
+Eranthis hyemalis
+Leucojum vernum
+Scilla siberica
+Scilla forbesii
+Scilla luciliae
+Muscari botryoides
+Muscari armeniacum
+Puschkinia scilloides
+Crocus tommasinianus
+Crocus flavus
+Crocus chrysanthus
+Narcissus poeticus
+Tulipa sylvestris
+Tulipa tarda
+Fritillaria meleagris
+Fritillaria imperialis
+Hyacinthus orientalis
+Hyacinthoides non-scripta
+Hyacinthoides hispanica
+Ornithogalum umbellatum
+Ornithogalum nutans
+Allium ursinum
+Allium schoenoprasum
+Allium aflatunense
+Convallaria majalis
+Anemone ranunculoides
+Hepatica nobilis
+Pulsatilla vulgaris
+Primula veris
+Primula elatior
+Primula vulgaris
+Corydalis solida
+Corydalis cava
+Gagea lutea
+Ficaria verna
+Pulmonaria officinalis
+Pulmonaria obscura
+Viola odorata
+Viola riviniana
+Viola tricolor
+Helleborus niger
+Helleborus orientalis
+Lathyrus vernus
+Petasites hybridus
+Caltha palustris
+Chionodoxa sardensis
+Colchicum autumnale
+Lilium martagon
+Lilium bulbiferum
+Iris pseudacorus
+Iris sibirica
+Iris germanica
+
+# -- border perennials and garden flowers
+Achillea millefolium
+Achillea ptarmica
+Aconitum napellus
+Aconitum lycoctonum
+Alchemilla mollis
+Alcea rosea
+Anemone hupehensis
+Anemone sylvestris
+Aruncus dioicus
+Aster amellus
+Symphyotrichum novi-belgii
+Symphyotrichum novae-angliae
+Astrantia major
+Aubrieta deltoidea
+Bergenia cordifolia
+Bergenia crassifolia
+Brunnera macrophylla
+Campanula persicifolia
+Campanula glomerata
+Campanula latifolia
+Campanula rapunculoides
+Campanula rotundifolia
+Campanula trachelium
+Centaurea montana
+Centaurea jacea
+Centaurea scabiosa
+Cerastium tomentosum
+Delphinium elatum
+Dianthus deltoides
+Dianthus barbatus
+Lamprocapnos spectabilis
+Digitalis purpurea
+Doronicum orientale
+Doronicum pardalianches
+Echinops sphaerocephalus
+Epimedium alpinum
+Eryngium planum
+Eupatorium cannabinum
+Euphorbia cyparissias
+Euphorbia epithymoides
+Filipendula ulmaria
+Filipendula vulgaris
+Geranium sylvaticum
+Geranium pratense
+Geranium macrorrhizum
+Geranium phaeum
+Geranium robertianum
+Geum rivale
+Geum urbanum
+Geum coccineum
+Helenium autumnale
+Helianthus annuus
+Helianthus tuberosus
+Hemerocallis fulva
+Hemerocallis lilioasphodelus
+Hesperis matronalis
+Heuchera sanguinea
+Hylotelephium spectabile
+Hypericum perforatum
+Inula helenium
+Knautia arvensis
+Lamium maculatum
+Lamium album
+Lamium galeobdolon
+Lathyrus latifolius
+Lathyrus odoratus
+Leucanthemum vulgare
+Leucanthemum × superbum
+Ligularia dentata
+Linaria vulgaris
+Lunaria annua
+Lupinus polyphyllus
+Lychnis chalcedonica
+Viscaria vulgaris
+Lysimachia punctata
+Lysimachia vulgaris
+Lysimachia nummularia
+Lythrum salicaria
+Malva moschata
+Malva alcea
+Meconopsis cambrica
+Monarda didyma
+Myosotis sylvatica
+Myosotis scorpioides
+Nepeta cataria
+Oenothera biennis
+Omphalodes verna
+Origanum vulgare
+Paeonia officinalis
+Paeonia anomala
+Papaver orientale
+Papaver rhoeas
+Papaver somniferum
+Papaver nudicaule
+Bistorta officinalis
+Phlox subulata
+Polemonium caeruleum
+Polygonatum multiflorum
+Polygonatum odoratum
+Potentilla erecta
+Primula denticulata
+Rudbeckia fulgida
+Rudbeckia laciniata
+Rudbeckia hirta
+Salvia nemorosa
+Salvia pratensis
+Saponaria officinalis
+Saxifraga granulata
+Saxifraga × urbium
+Sedum acre
+Sedum album
+Phedimus spurius
+Sempervivum tectorum
+Solidago canadensis
+Solidago virgaurea
+Stachys byzantina
+Stachys macrantha
+Symphytum officinale
+Symphytum × uplandicum
+Tanacetum vulgare
+Tanacetum parthenium
+Thalictrum aquilegiifolium
+Thymus serpyllum
+Thymus vulgaris
+Tradescantia virginiana
+Trollius europaeus
+Verbascum thapsus
+Verbascum nigrum
+Veronica chamaedrys
+Veronica spicata
+Veronica longifolia
+Veronicastrum virginicum
+Vinca minor
+Waldsteinia ternata
+Galium odoratum
+Galium verum
+Aegopodium podagraria
+Anthriscus sylvestris
+Chamaenerion angustifolium
+Impatiens glandulifera
+Reynoutria japonica
+Heracleum mantegazzianum
+Taraxacum officinale
+Bellis perennis
+Trifolium pratense
+Trifolium repens
+Ranunculus acris
+Ranunculus repens
+Lotus corniculatus
+Vicia cracca
+Silene dioica
+Lychnis flos-cuculi
+Cardamine pratensis
+Dactylorhiza maculata
+Linnaea borealis
+Oxalis acetosella
+Maianthemum bifolium
+Lysimachia europaea
+Fragaria vesca
+Rubus chamaemorus
+Rubus arcticus
+Rubus saxatilis
+Centaurea cyanus
+Cichorium intybus
+Echium vulgare
+Campanula patula
+Jasione montana
+Succisa pratensis
+Scorzoneroides autumnalis
+Hylotelephium maximum
+
+# -- annuals that seed themselves or escape
+Calendula officinalis
+Cosmos bipinnatus
+Tropaeolum majus
+Borago officinalis
+Nigella damascena
+Eschscholzia californica
+Phacelia tanacetifolia
+Lobularia maritima
+Antirrhinum majus
+Tagetes patula
+
+# -- herbs, vegetables and berries
+Mentha spicata
+Mentha × piperita
+Melissa officinalis
+Salvia officinalis
+Hyssopus officinalis
+Levisticum officinale
+Anethum graveolens
+Petroselinum crispum
+Foeniculum vulgare
+Artemisia absinthium
+Artemisia abrotanum
+Rheum rhabarbarum
+Armoracia rusticana
+Asparagus officinalis
+Solanum tuberosum
+Cucurbita pepo
+Pisum sativum
+Phaseolus coccineus
+Vicia faba
+Daucus carota
+Brassica napus
+Linum usitatissimum
+Fagopyrum esculentum
+
+# -- grasses and ferns grown for their look (grasses: flowering records are the plumes)
+Calamagrostis epigejos
+Calamagrostis arundinacea
+Deschampsia cespitosa
+Molinia caerulea
+Miscanthus sinensis
+Phalaris arundinacea
+Phragmites australis
+Luzula sylvatica
+Carex pendula

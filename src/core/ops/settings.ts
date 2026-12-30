@@ -6,6 +6,7 @@ import type { HouseDocument } from '../document.ts';
 import { OpError, floorIndex } from '../edit-ops.ts';
 import { DEFAULTS } from '../normalize.ts';
 import { limitProblem, RULE_LEVELS, ruleDef, RULES, type RuleLevel } from '../rules.ts';
+import { CLIMATE_KEYS, climateProblem } from '../climate.ts';
 import { bearing, geoProblem } from '../geo.ts';
 import { parseLength } from '../units.ts';
 import { buildupRaw, zonesRaw } from '../buildup.ts';
@@ -244,7 +245,7 @@ export function setRule(doc: HouseDocument, c: { rule?: unknown; level?: unknown
 
 // ---- site -----------------------------------------------------------------------------------------
 
-export const SITE_FIELDS = ['grade', 'plot', 'ground', 'geo', 'datum', 'latitude', 'longitude', 'center', 'outdoor_center', 'lift', 'context', 'within'] as const;
+export const SITE_FIELDS = ['grade', 'plot', 'ground', 'geo', 'datum', 'latitude', 'longitude', 'center', 'outdoor_center', 'lift', 'context', 'within', 'climate'] as const;
 
 const GEO_KEYS = ['lat', 'lon', 'north_deg', 'anchor'] as const;
 
@@ -312,6 +313,18 @@ function mergeWithin(site: Record<string, any>, v: unknown): Record<string, unkn
   return change;
 }
 
+/** site.set climate (#1015): the keys given, checked; null takes one away. */
+function climateChange(v: unknown): Record<string, unknown> {
+  if (!isObj(v)) throw new OpError(`climate is {${CLIMATE_KEYS.join(', ')}}, or null to remove it`, 'climate');
+  const out = Object.fromEntries(Object.entries(v).filter(([, x]) => x !== undefined));
+  if (!Object.keys(out).length) throw new OpError(`give climate a key: ${CLIMATE_KEYS.join(', ')}`, 'climate');
+  for (const [k, x] of Object.entries(out)) {
+    const why = x === null && (CLIMATE_KEYS as readonly string[]).includes(k) ? null : climateProblem(k, x);
+    if (why) throw new OpError(`climate: ${why}`, `climate.${k}`);
+  }
+  return out;
+}
+
 /** site.set: the site's scalar settings. Roofs, features and outdoor things have their own commands. */
 export function setSite(doc: HouseDocument, fields: Record<string, unknown>) {
   const raw = doc.raw();
@@ -324,6 +337,7 @@ export function setSite(doc: HouseDocument, fields: Record<string, unknown>) {
     if (!(SITE_FIELDS as readonly string[]).includes(k)) throw new OpError(`site.set has no setting '${k}'; use ${SITE_FIELDS.join(', ')}`, k);
     if (v === null) next = null;
     else if (k === 'geo') next = geoChange(v);
+    else if (k === 'climate') next = climateChange(v);
     else if (k === 'within') next = mergeWithin(isObj(raw.site) ? raw.site : {}, v);
     else if (k === 'grade') next = len(v, k, { signed: true, min: -20, max: 20 });
     else if (k === 'datum') next = len(v, k, { signed: true, min: -500, max: 9000 });
@@ -366,11 +380,13 @@ export function setSite(doc: HouseDocument, fields: Record<string, unknown>) {
     }
   }
   const geo = change === undefined ? undefined : mergeGeo(site, change);
-  const rest = keys.filter((k) => k !== 'geo' && !(k === 'within' && out.within) && !(change !== undefined && (old as string[]).includes(k)));
+  const rest = keys.filter((k) => k !== 'geo' && !((k === 'within' || k === 'climate') && out[k]) && !(change !== undefined && (old as string[]).includes(k)));
   if (raw.site === undefined) {
     const set = Object.fromEntries(rest.filter((k) => out[k] !== null).map((k) => [k, out[k]]));
     if (geo) set.geo = geo;
     if (out.within) set.within = withoutNulls(out.within as Record<string, unknown>);
+    const climate = withoutNulls((out.climate ?? {}) as Record<string, unknown>);
+    if (Object.keys(climate).length) set.climate = climate;
     if (Object.keys(set).length) doc.set(['site'], set);
     return { fields: out };
   }
@@ -378,6 +394,12 @@ export function setSite(doc: HouseDocument, fields: Record<string, unknown>) {
   if (out.within) {
     if (!isObj(site.within)) doc.set(['site', 'within'], withoutNulls(out.within as Record<string, unknown>));
     else for (const [k, v] of Object.entries(out.within)) if (JSON.stringify(site.within[k]) !== JSON.stringify(v)) put(doc, ['site', 'within', k], v);   // key by key: its comments stay
+  }
+  if (out.climate) {
+    const next = withoutNulls({ ...(isObj(site.climate) ? site.climate : {}), ...(out.climate as Record<string, unknown>) });
+    if (!Object.keys(next).length) put(doc, ['site', 'climate'], null);
+    else if (!isObj(site.climate)) doc.set(['site', 'climate'], next);
+    else for (const [k, v] of Object.entries(out.climate)) if (site.climate[k] !== v) put(doc, ['site', 'climate', k], v);   // key by key: its comments stay
   }
   if (geo === null) put(doc, ['site', 'geo'], null);
   else if (geo) {

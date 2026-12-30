@@ -1,0 +1,40 @@
+# Silver birch. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: betula-pendula
+names: {scientific: Betula pendula, sv: Vårtbjörk, en: Silver birch, also: [Björk]}
+type: tree
+uses: [specimen]
+size:
+  height: [20, 25]
+  spread: [8, 12]
+  years_to_maturity: 40
+  note: "A forest tree: far too large for a small plot. 'Youngii' (hängbjörk) stays at 5-7 m."
+evergreen: false
+hardiness: {zone: 7, note: "The species is given as zone 1-7; seed sources and cultivars differ ('Youngii' 1-6)."}
+sun: [sun]
+soil: {types: [any, sandy, well-drained]}
+moisture: [dry, medium]
+foliage:
+  periods: [may-1, may-3]
+  colours: [green]
+  autumn: {periods: [sep-3, oct-2], colours: [yellow]}
+  note: "The light green leafing in May is its spring moment. Thin shade; takes a lot of water from the ground beneath."
+winter: {periods: [nov-1, apr-3], what: "White bark and a fine hanging twig pattern."}
+pruning:
+  group: bleeder
+  prefer: [[jul-1, sep-2]]
+  avoid: [[feb-1, jun-2]]
+  avoid_reason: "The sap rises from late winter and a cut bleeds heavily until the tree is in full leaf. Wait until after midsummer."
+  amount: "As little as possible; a birch never needs pruning for its own sake. Large limbs are a job for an arborist."
+care: []
+cultivars:
+  - {name: Youngii, note: "Weeping, 5-7 m high, 4-6 m wide, zone 1-6."}
+  - {name: Dalecarlica, note: "Ornäsbjörk, cut leaves, 20-25 m, zone 1-7."}
+drawn: {as: tree, species: birch}
+guessed: [foliage, winter.periods, moisture]
+sources:
+  - {name: "Splendor Plant: Betula pendula", url: "https://www.splendorplant.se/sortiment/betula-pendula-betpen3494", for: [size, hardiness]}
+  - {name: "E-planta: Betula pendula fk Julita E (size after 40-60 years)", url: "https://eplanta.com/vaxter_yrkesanvandar/betula-pendula-fk-julita-e/", for: [size.years_to_maturity]}
+  - {name: "Splendor Plant: Betula pendula 'Youngii'", url: "https://www.splendorplant.se/sortiment/betula-pendula-youngii/"}
+  - {name: "Riksförbundet Svensk Trädgård: Beskära buskar (bleeders)", url: "https://svensktradgard.se/tradgardsrad/beskarning/beskara-buskar/", for: [pruning.avoid]}
+  - {name: "Yle: beskära björk och lönn efter midsommar", url: "https://yle.fi/a/7-565692", for: [pruning.prefer]}

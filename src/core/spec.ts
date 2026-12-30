@@ -246,6 +246,7 @@ export interface Item {
   material?: string;
   sensor_doors?: number[]; // closet: its sliding doors (1-based from the left, seen from the front) that `entity` (a binary_sensor) slides open
   model?: string;          // a library model ("lib:<id>"), a house model ("house:<id>"), a kit model name, or a .glb path relative to the house file
+  plant?: string; cultivar?: string;   // a garden thing that grows (#1014): which plant it is (plant-identity.ts); `planted` as written
   source?: string;         // a garden thing from open data (#726): chm (a canopy height model) or osm; `site trees` replaces its own
   [key: string]: unknown;
 }
@@ -536,7 +537,10 @@ export interface SiteFeature {
   zs?: number[];           // railing on a stair: the tread's top under each point, above its floor (derived, not in the file)
   pattern?: 'herringbone' | 'stretcher' | 'slabs' | 'gravel';   // paving
   fill?: 'soil' | 'mulch';                                  // bed
+  plants?: import('./plant-identity.ts').BedPlant[];   // bed: what grows in it (#1014)
+  plant?: string; cultivar?: string; planted?: string;   // hedge: which plant it is and when it was planted (#1014)
   colors?: string[]; density?: number;   // bed: flowers and low shrubs on it (#861; geom/bed-plants.ts)
+  soil?: import('./climate.ts').Soil; moisture?: import('./climate.ts').Moisture;   // bed: what it grows in, where it is not as the plot (#1015)
   depth?: number;          // water: how deep the pond is; pool: how deep its floor lies below the rim
   rim?: string | null;     // water, pool: the stones (coping) round it (null: none); wall: its coping
   sides?: string | null;   // deck, terrace: the material of its sides
@@ -683,6 +687,8 @@ export interface Site {
   /** Where the house is on the earth (site.geo, #406): lat/lon of `anchor`, the bearing of +y. Legacy
    *  site.latitude/longitude load as a geo with north 0 at the origin. */
   geo?: import('./geo.ts').SiteGeo;
+  /** The growing zone, and the soil and wind as usual on the plot (site.climate, #1015). */
+  climate?: import('./climate.ts').Climate;
   /** Neighbouring building footprints (site.context, #406): a GeoJSON file next to the house; context only. */
   context?: string;
   latitude?: number;       // = geo.lat, kept for the sun and the viewer

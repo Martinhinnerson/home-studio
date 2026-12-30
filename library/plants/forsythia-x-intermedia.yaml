@@ -1,0 +1,33 @@
+# Border forsythia. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: forsythia-x-intermedia
+names: {scientific: Forsythia × intermedia, sv: Hybridforsythia, en: Border forsythia, also: [Forsythia]}
+type: shrub
+uses: [specimen, hedge, cut-flower]
+size: {height: [2, 3], spread: [1.5, 3], years_to_maturity: 8}
+evergreen: false
+hardiness: {zone: 4, note: "Nurseries give the genus as zone 1-5. The wood survives further north than the flower buds: after a hard winter it may flower only below the snow line."}
+sun: [sun, part-shade]
+soil: {types: [any, well-drained]}
+moisture: [medium]
+bloom: {periods: [apr-2, may-2], colours: [yellow], note: "On bare twigs before the leaves."}
+pruning:
+  group: after-bloom
+  prefer: [[may-2, jun-2]]
+  avoid: [[jul-3, apr-1]]
+  avoid_reason: "It flowers on bare last-year wood; anything cut from high summer to spring takes next spring's flowers with it."
+  amount: "Some of the oldest stems out at the base every year or two, about a third of the old ones when it has grown dense."
+  how: "Right after flowering. Do not shear it into a ball: that leaves flowers only on the surface."
+care:
+  - {task: fertilise, when: [apr-3, may-2]}
+cultivars:
+  - {name: Lynwood, note: "2-3 m, rich golden yellow."}
+  - {name: Freja, note: "E-planta, 2-2.5 m."}
+  - {name: Northern Gold, note: "Hardier flower buds."}
+drawn: {as: bush, species: shrub}
+guessed: [hardiness.zone, size.spread, size.years_to_maturity, moisture, care]
+sources:
+  - {name: "E-planta: Forsythia x intermedia 'Freja' E", url: "https://eplanta.com/vaxter_hemtradgarden/forsythia-x-intermedia-freja-e/", for: [size.height, bloom]}
+  - {name: "Splendor Plant: Forsythia × intermedia 'Lynwood'", url: "https://www.splendorplant.se/sortiment/forsythia-intermedia-lynwood/", for: [size.height, bloom]}
+  - {name: "Essunga Plantskola: Forsythia", url: "https://essungaplantskola.se/produkt-kategori/trad-buskar/forsythia/", for: [hardiness, bloom]}
+  - {name: "Riksförbundet Svensk Trädgård: Beskära buskar", url: "https://svensktradgard.se/tradgardsrad/beskarning/beskara-buskar/", for: [pruning]}

@@ -1,0 +1,35 @@
+# Catawba rhododendron 'Catawbiense Grandiflorum'. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: rhododendron-catawbiense-grandiflorum
+names: {scientific: Rhododendron (Catawbiense-gruppen) 'Catawbiense Grandiflorum', sv: Parkrododendron, en: Catawba rhododendron, also: [Rododendron]}
+type: shrub
+uses: [specimen, screen, woodland]
+size:
+  height: [1.5, 4]
+  spread: [1.5, 4]
+  years_to_maturity: 20
+  note: "About 1.5-3 m after ten years; old bushes reach 3-5 m and as wide."
+evergreen: true
+hardiness: {zone: 5, note: "One of the hardiest large-leaved rhododendrons (zone 1-5)."}
+sun: [part-shade, sun]
+soil: {types: [humus-rich, well-drained], ph: acid, note: "Peat or leaf mould; never lime. Shallow roots: do not dig under it."}
+moisture: [moist, medium]
+bloom: {periods: [may-3, jun-2], colours: [purple]}
+winter: {periods: [nov-1, mar-3], what: "Evergreen, dark leaves; they curl in hard frost and open again."}
+pruning:
+  group: evergreen-light
+  prefer: [[jun-2, jul-1]]
+  amount: "None as a rule. A bush that has outgrown its place can be cut back into old wood over a few years."
+  how: "Break off the spent flower trusses by hand right after flowering, above the new buds."
+care:
+  - {task: deadhead, when: [jun-2, jul-1]}
+  - {task: fertilise, when: [apr-3, may-3], note: "Rhododendron fertiliser; nothing after midsummer."}
+  - {task: mulch, when: [may-1, may-3], note: "Bark, leaves or needles over the roots."}
+  - {task: water, when: [[jun-1, aug-3], [sep-3, oct-3]], note: "In dry weeks, and well before the ground freezes: an evergreen dries out in winter."}
+  - {task: winter-protect, when: [feb-2, apr-1], note: "Shade a young or exposed bush from the spring sun while the ground is frozen."}
+drawn: {as: bush, species: shrub}
+guessed: [size.years_to_maturity, winter, pruning, care]
+sources:
+  - {name: "Splendor Plant: Rhododendron (Catawbiense) 'Catawbiense Grandiflorum'", url: "https://www.splendorplant.se/sortiment/rho-(cataw-)-catawbiense-grandiflorum-rhocatcg4159c050", for: [size, hardiness, soil, sun]}
+  - {name: "Essunga Plantskola: Rhododendron (Catawbiense) 'Catawbiense Grandiflorum'", url: "https://essungaplantskola.se/katalog/rhododendron/storbladiga-hybrider/rhododendron-catawbiense-catawbiense-grandiflorum/", for: [size, hardiness]}
+  - {name: "Hornbach: Rhododendron 'Catawbiense Grandiflorum'", url: "https://www.hornbach.se/p/rhododendron-floraself-rhododendron-catawbiense-grandiflorum-60-70cm-co-15l/10323707/", for: [bloom, soil]}

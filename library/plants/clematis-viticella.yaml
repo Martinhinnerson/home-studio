@@ -1,0 +1,38 @@
+# Viticella clematis as a group. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: clematis-viticella
+names: {scientific: Clematis (Viticella-gruppen), sv: Italiensk klematis, en: Viticella clematis, also: [Viticella-klematis]}
+type: climber
+uses: [screen, pollinators]
+size:
+  height: [3, 4]
+  spread: [1, 2]
+  years_to_maturity: 3
+  note: "Regrows from the ground each year. Needs a trellis, wires or a shrub to climb."
+evergreen: false
+hardiness: {zone: 5, note: "Zone 1-5; the easiest and healthiest clematis group."}
+sun: [sun, part-shade]
+soil: {types: [humus-rich, well-drained]}
+moisture: [medium, moist]
+bloom: {periods: [jul-1, sep-3], colours: [purple, blue, red, pink, white]}
+pruning:
+  group: clematis-3
+  prefer: [[mar-2, apr-2]]
+  avoid: [[may-2, aug-3]]
+  avoid_reason: "It flowers on this year's growth: cutting in the growing season removes the flowers."
+  amount: "Everything down to two pairs of buds, about 20 cm above the ground."
+  how: "Late autumn works too; in a cold place wait for early spring so the old stems shelter the base."
+care:
+  - {task: tie-in, when: [may-2, jul-2], note: "Lead the new shoots onto the support while they are short."}
+  - {task: fertilise, when: [apr-3, jun-2]}
+  - {task: water, when: [jun-1, aug-3], note: "Keep the root cool and moist: shade the base with a low plant or mulch."}
+cultivars:
+  - {name: Étoile Violette, note: "Deep violet, 3-4 m, July to September."}
+  - {name: Södertälje, note: "E-planta, red-pink."}
+drawn: {as: bed, note: "No climber is drawn yet: record it as a row in a bed, or on the bush or wall it climbs."}
+guessed: [size.spread, size.years_to_maturity, moisture, care]
+sources:
+  - {name: "Splendor Plant: Clematis (Viticella) 'Étoile Violette'", url: "https://www.splendorplant.se/sortiment/clematis-(viticella)-etoile-violette-clevitev7020cp020", for: [size.height, hardiness, bloom, sun, soil]}
+  - {name: "Blomsterlandet: Viticella-klematis 'Étoile Violette'", url: "https://www.blomsterlandet.se/tips-rad/vaxtinformation/utomhus/klangvaxter/klematis/viticella-klematis-etoile-violette/", for: [pruning]}
+  - {name: "Blomsterlandet: Så här beskär du klematis", url: "https://www.blomsterlandet.se/tips-rad/tradgard/klangvaxter/sa-har-beskar-du-klematis", for: [pruning.group]}
+  - {name: "RHS: Clematis pruning, group three", url: "https://www.rhs.org.uk/plants/clematis/group-three-pruning-guide", for: [pruning.prefer]}

@@ -1,0 +1,49 @@
+# Apple. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: malus-domestica
+names: {scientific: Malus domestica, sv: Äpple, en: Apple, also: [Äppelträd]}
+type: fruit
+uses: [edible, specimen, pollinators]
+size:
+  height: [2.5, 6]
+  spread: [2.5, 6]
+  years_to_maturity: 15
+  note: "The rootstock decides the size: B9 gives a small tree that needs a stake for life, A2 (the usual one in Sweden) a fairly large and hardy tree."
+evergreen: false
+hardiness:
+  zone: 4
+  note: "Depends on the cultivar: 'Discovery' zone 1-3 (4), 'Aroma' 1-4, 'Transparente Blanche' 1-5 (6). Set the cultivar on the tree and check its own zone."
+sun: [sun]
+soil: {types: [loam, humus-rich, well-drained]}
+moisture: [medium]
+bloom: {periods: [may-2, jun-1], colours: [white, pink], note: "Pink in bud, white when open. Most cultivars need another apple cultivar in flower nearby."}
+berries: {periods: [aug-2, oct-3], colours: [red, yellow, green], edible: true, note: "The fruit. Early cultivars ripen in August, winter apples in late October."}
+pruning:
+  group: pome-fruit
+  prefer: [[mar-1, apr-2], [jul-1, sep-3]]
+  avoid: [[may-1, jun-2]]
+  avoid_reason: "Bud burst and flowering: the tree spends its reserves then and cuts cost flowers and fruit."
+  amount: "Little and every year. At most about a fifth of the crown in one year; a hard winter cut answers with a forest of water shoots."
+  how: "Young trees that are being built up are cut in late winter to spring, which makes them grow. Older trees are thinned in July to September (JAS), which calms growth and heals fast. Take whole branches back to a side branch, never stubs."
+care:
+  - {task: fertilise, when: [apr-2, may-1], note: "Compost or manure under the crown, not against the trunk."}
+  - {task: thin, when: [jun-3, jul-2], note: "After the June drop, thin to one or two fruits a cluster for larger apples and a crop every year."}
+  - {task: water, when: [jun-1, aug-2], note: "Newly planted trees and trees on weak rootstocks in dry weeks."}
+  - {task: pest-check, when: [may-3, jul-3], note: "Scab, canker on branches, codling moth."}
+  - {task: winter-protect, when: [oct-3, nov-2], note: "A guard round the trunk of a young tree against voles and hares."}
+cultivation: {harvest: [aug-2, oct-3]}
+cultivars:
+  - {name: Transparente Blanche, note: "Early, ripe in August to September, hardy (zone 1-5)."}
+  - {name: Discovery, note: "Ripe from mid September, zone 1-3 (4)."}
+  - {name: Aroma, note: "Ripe in late October, keeps until Christmas, zone 1-4."}
+drawn: {as: tree, species: tree}
+guessed: [size.spread, size.years_to_maturity, pruning.amount, pruning.avoid, care]
+sources:
+  - {name: "Riksförbundet Svensk Trädgård: Välja äppelträd", url: "https://svensktradgard.se/tradgardsrad/hallbar-odling/valja-vaxter/valja-appeltrad/", for: [size]}
+  - {name: "E-planta: Malus domestica 'Aroma' E", url: "https://eplanta.com/vaxter_yrkesanvandar/malus-domestica-aroma-e/", for: [hardiness, berries]}
+  - {name: "E-planta: Malus domestica 'Discovery' E", url: "https://eplanta.com/vaxter_yrkesanvandar/malus-domestica-discovery-e/", for: [hardiness, berries]}
+  - {name: "Essunga Plantskola: Malus domestica 'Transparente blanche'", url: "https://essungaplantskola.se/katalog/frukt-bar/apple/malus-domestica-transparente-blanche/", for: [bloom, hardiness]}
+  - {name: "Splendor Plant: Malus domestica 'Mantet' (height on A2)", url: "https://www.splendorplant.se/sortiment/malus-domestica-mantet-mant-maa0190c", for: [size.height]}
+  - {name: "Plantagen: JAS, den bästa tiden för beskärning", url: "https://plantagen.se/artiklar/tips-och-rad/tradgardsskotsel/jas-den-basta-tiden-for-beskarning", for: [pruning.prefer]}
+  - {name: "Gardena: Beskär fruktträd", url: "https://www.gardena.com/se/c/discover/gardening/magazine/prune-fruit-tree", for: [pruning.prefer]}
+  - {name: "Artportalen through GBIF: 196 reports in flower at 58.5-60.5°N, as counted in library/plants-observed", url: "https://doi.org/10.15468/kllkyl", for: [bloom.periods]}

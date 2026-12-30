@@ -52,12 +52,14 @@ import { haSensorsOf } from './spatial-sensors.ts';
 import { outlineProblem } from '../geom/setbacks.ts';
 import { closedBy, lowestHomeZ, parseWithin, rawGrade, withinGrade, withinStoreys } from './within.ts';
 import { bearing, geoProblem, type SiteGeo } from './geo.ts';
+import { parseClimate } from './climate.ts';
 import { fitDatum, UNIT_FACTOR } from '../io/registration.ts';
 import { parseLimits } from './limits.ts';
 import { parseRules } from './rules.ts';
 import { PartError, partsOf, resolveParts } from './house-parts.ts';
 import { buildupOf, buildupWarnings, zonesOf } from './buildup.ts';
 import { heatSettingsOf, thermalOf } from './heat-spec.ts';
+import { plantKeysProblem } from './plant-identity.ts';
 import { trackProblem } from './robot-track.ts';
 import { deviceRadioProblem, radioMaterialOf, radioSettingsOf } from './radio-spec.ts';
 import { continueRoofs } from './lean-to.ts';
@@ -1166,6 +1168,7 @@ function items(list: unknown, sec: string, lst: string, ids: Map<string, string>
       if (!Array.isArray(d) || !d.every((k) => Number.isInteger(k) && k >= 1)) throw new HouseError(`${where}[${i}]: sensor_doors is a list of door numbers counted from the left, 1 or more (e.g. [2, 3])`);
     }
     if (e.source !== undefined && e.source !== null && (typeof e.source !== 'string' || !e.source.trim())) throw new HouseError(`${where}[${i}]: source is a word for where it came from, such as chm or osm`);   // #726
+    if (lst === 'outdoor') { const pp = plantKeysProblem(e, ['plant', 'cultivar']); if (pp) throw new HouseError(`${where}[${i}]: ${pp.message}`); }   // #1014
     if (lst === 'lamps') { const lp = lightingProblem(e) ?? segmentsProblem(e.segments); if (lp) throw new HouseError(`${where}[${i}]: ${lp}`); }
     if (e.radio !== undefined) { const rp = deviceRadioProblem(e.radio); if (rp) throw new HouseError(`${where}[${i}]: ${rp}`); }   // #589
     if (e.track !== undefined && lst !== 'lamps') { const tp = trackProblem(e.track, e.kind ?? null); if (tp) throw new HouseError(`${where}[${i}]: ${tp}`); }   // #948
@@ -1840,6 +1843,9 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
   const geo = geoOf(site0, site, warn);
   delete (site as any).geo;
   if (geo) { site.geo = geo; site.latitude = geo.lat; site.longitude = geo.lon; }
+  delete (site as any).climate;
+  const climate = parseClimate(site0.climate, (m) => { throw new HouseError(m); });
+  if (climate) site.climate = climate;
   delete (site as any).context;
   if (has(site0, 'context') && site0.context !== null) {
     if (typeof site0.context !== 'string' || !site0.context.trim()) throw new HouseError('site.context: the path of a GeoJSON file of neighbouring buildings');

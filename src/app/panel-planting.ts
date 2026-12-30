@@ -9,6 +9,7 @@ import { h } from './panel.ts';
 import { textField } from './controls.ts';
 import { SPECIES } from '../core/plantings.ts';
 import { allPlants, houseNow, mixFields, mixName, presetOf, PRESETS, SPECIES_LABELS, type Mix } from './planting-logic.ts';
+import { gardenRows } from './panel-garden-later.ts';
 import { t, tn } from './i18n.ts';
 
 export function plantingSections(ui: SiteUi, s: Selection, v: any): boolean {
@@ -33,6 +34,8 @@ export function plantingSections(ui: SiteUi, s: Selection, v: any): boolean {
     ui.row(t('Plants'), h('span', { class: 'ro', 'data-planting-count': '' }, tn(g.instances.length, '{n} plant', '{n} plants'))),
     g.left > 0 ? h('div', { class: 'sub' }, tn(g.left, '{n} place left out (house, paths, decks, water or other plants).', '{n} places left out (house, paths, decks, water or other plants).')) : null,
     g.warning ? h('div', { class: 'sub' }, t('Too many plants for one stroke, so they are spaced wider.')) : null);
+
+  ui.add(t('Which plant'), gardenRows((m) => m.plantRows(ui.row, 'planting', v, set)));   // #1014
 
   const now = presetOf(p.mix);
   const select = h('select', { id: 'planting-mix', 'aria-label': t('Mix') }) as HTMLSelectElement;

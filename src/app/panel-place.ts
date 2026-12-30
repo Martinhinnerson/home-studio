@@ -16,6 +16,7 @@ import { startLineUp } from './align-map.ts';
 import { followedRobots, startAlignRobot } from './align-robot-open.ts';
 import { placeLinks, roadLines } from '../core/place-links.ts';
 import { leaveHouseSettings } from './house-settings-ways.ts';
+import { gardenRows } from './panel-garden-later.ts';
 import { t } from './i18n.ts';
 
 /** "59.32507, 18.07078" (also with ; or spaces) as [lat, lon]; null for anything else, "59,3" (a decimal comma) too. */
@@ -188,7 +189,7 @@ export function placeSection(ed: Editor): HTMLElement {
     for (const el of [north.input, pick, reset, ...root.querySelectorAll<HTMLInputElement>('input[id^=hs-geo-anchor]')]) (el as HTMLInputElement).disabled = true;
     root.append(note(t('Give latitude and longitude first.')));
   }
-  root.append(lookSection(geo, site));
+  root.append(gardenRows((m) => [m.climateSection(ed)]), lookSection(geo, site));
   return root;
 }
 

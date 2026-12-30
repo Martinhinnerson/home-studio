@@ -15,6 +15,7 @@ import { HOUSE_MODEL } from '../model-spec.ts';
 import { houseModel } from './model.ts';
 import { componentProblem } from './component.ts';
 import { resolveComponents } from '../components.ts';
+import { isPlantType, PLANT_KEYS, PLANT_TYPES, plantKeysProblem } from '../plant-identity.ts';
 import modelIndex from '../../../library/models/index.json';
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000 + 0;
@@ -26,6 +27,8 @@ export const ITEM_EXTRA_KEYS = ['facing', 'style', 'frame', 'fabric', 'soft', 'm
   'leafy', 'roof', 'rim', 'colors', 'density', 'door', 'open', 'sink', 'hob', 'upper', 'exterior', 'points', 'lamp', 'role', 'keep_materials',
   // a garden thing held at a floor's level, like a deck's `level` (#682): the floor views below that floor leave it out
   'level',
+  // which plant a tree, bush, hedge, flowerbed or planter is, and since when (#1014, src/core/plant-identity.ts)
+  ...PLANT_KEYS,
   // what a garden thing belongs to (#857): a detached building's name, or `house`
   'building',
   // what a thing with an entity is to the viewer (screen, speaker ...), as on a device
@@ -93,6 +96,16 @@ function checkOwner(doc: HouseDocument, outdoor: boolean, f: { extra?: Record<st
   checkBelongs(doc.raw(), f.extra.building);
 }
 
+/** The plant keys (#1014) go on garden things that grow, in the form the file takes. */
+function checkPlant(doc: HouseDocument, outdoor: boolean, extra: Record<string, unknown> | undefined, type: unknown, component: unknown) {
+  const given = PLANT_KEYS.find((k) => extra?.[k] !== undefined && extra[k] !== null);
+  if (!given) return;
+  const is = type ?? (typeof component === 'string' ? resolveComponents(doc.raw().components).defs[component]?.type : undefined) ?? 'box';
+  if (!outdoor || !isPlantType(is)) throw new OpError(`${given} is for a ${PLANT_TYPES.join(', ')} in the garden, not for a ${is}${outdoor ? '' : ' on a floor'}`, given);
+  const why = plantKeysProblem(extra!);
+  if (why) throw new OpError(why.message, why.key);
+}
+
 export function addItem(doc: HouseDocument, target: number | 'site', f: ItemFields) {
   checkCommon(f);
   checkOwner(doc, target === 'site', f);
@@ -102,6 +115,7 @@ export function addItem(doc: HouseDocument, target: number | 'site', f: ItemFiel
   if (!type) throw new OpError('give a type (or a model)', 'type');
   if (comp !== undefined && comp !== null) { const why = componentProblem(doc.raw(), comp, type); if (why) throw new OpError(why, 'component'); }
   if (ITEM_TYPES.length && !ITEM_TYPES.includes(type)) throw new OpError(`unknown type '${type}'${didYouMean(type, ITEM_TYPES) || '; types are ' + ITEM_TYPES.join(', ')}`, 'type');
+  checkPlant(doc, target === 'site', f.extra, type, comp);
   const placed = [f.at, f.rect, f.extra?.points].filter((v) => v !== undefined).length;
   if (placed !== 1) throw new OpError('give at [x, y] or rect [x0, y0, x1, y1] (or points)', 'at');
   if (f.at !== undefined) checkAt(f.at);
@@ -150,6 +164,7 @@ export function setItem(doc: HouseDocument, uid: string, f: Omit<ItemFields, 'ty
   checkOwner(doc, path[0] === 'site', f);
   const comp = f.extra?.component;
   if (comp !== undefined && comp !== null) { const why = componentProblem(doc.raw(), comp, item.type); if (why) throw new OpError(why, 'component'); }
+  checkPlant(doc, path[0] === 'site', f.extra, item.type, comp ?? item.component);
   if (f.entity === null && typeof item.entity === 'string' && item.entity && !f.dropRefs) {
     const blocking = referenceImpact(doc.raw(), { kind: 'item', id: uid }, 'delete').filter((r) => r.blocking);
     if (blocking.length) throw new OpError(`removing the entity of '${uid}' would drop ${item.entity}; pass drop_refs: true to drop it`, 'drop_refs');

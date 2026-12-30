@@ -16,6 +16,7 @@ const NOTES: Record<DrawnNote, () => string> = {
   laid: () => t('The plain colour is drawn laid in a paving pattern.'),
   'ha-none': () => t('The mark that it has no Home Assistant entity is gone.'),
   exterior: () => t('It is now also shown in the views inside the house.'),
+  grows: () => t('It no longer grows from its planting date in a simulated season.'),
   marks: () => t('Its height above the ground is no longer protected as measured.'),
 };
 

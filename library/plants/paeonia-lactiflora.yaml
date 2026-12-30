@@ -1,0 +1,41 @@
+# Garden peony. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: paeonia-lactiflora
+names: {scientific: Paeonia lactiflora, sv: Luktpion, en: Garden peony, also: [Pion]}
+type: perennial
+uses: [cut-flower, specimen]
+size:
+  height: [0.7, 0.9]
+  spread: [0.6, 0.9]
+  years_to_maturity: 4
+  note: "Plant 80-100 cm apart. It can stay in the same place for decades and sulks for a few years after a move."
+evergreen: false
+hardiness: {class: A, note: "A long-lived, very hardy perennial; no official zone."}
+sun: [sun, part-shade]
+soil: {types: [loam, clay, humus-rich, well-drained], ph: neutral, note: "Rich, with some clay and lime."}
+moisture: [medium]
+bloom: {periods: [jun-2, jul-1], colours: [pink, white, red], scented: true, note: "Sparse flowering in part shade."}
+foliage: {periods: [apr-3, may-2], colours: [red], note: "Red shoots in spring; the leaves stay handsome all summer."}
+pruning:
+  group: cut-back
+  prefer: [[mar-3, apr-2]]
+  amount: "The old stems down to the ground."
+  how: "Before the new shoots are up; they are brittle."
+care:
+  - {task: fertilise, when: [apr-1, apr-3], note: "Manure and bone meal round the plant, not on the crown."}
+  - {task: stake, when: [may-1, may-3], note: "Put the support in early; the shoots grow fast and the flowers are heavy."}
+  - {task: deadhead, when: [jul-1, jul-2]}
+  - {task: water, when: [may-2, jun-2], note: "Drought makes the buds stop."}
+  - {task: divide, when: [sep-1, sep-3], every_years: 15, note: "Only when needed. Autumn is the time to move or split it."}
+  - {task: plant, when: [sep-1, oct-1], note: "Shallow: the top of the root at most 5 cm under the surface, or it will not flower."}
+cultivation: {depth: 0.05, spacing: 0.9}
+cultivars:
+  - {name: Sarah Bernhardt, note: "Double pink."}
+  - {name: Duchesse de Nemours, note: "Double white."}
+  - {name: Karl Rosenfield, note: "Double red."}
+drawn: {as: bed, species: shrub}
+guessed: [hardiness.class, size.years_to_maturity, size.spread, foliage]
+sources:
+  - {name: "Blomsterlandet: Älskade pioner", url: "https://www.blomsterlandet.se/tips-rad/tradgard/perenner/alskade-pioner-lyckas-med-tradgardens-doftande-favorit/", for: [size.height, bloom, care]}
+  - {name: "Rydlinge Plantskola: Paeonia lactiflora 'Karl Rosenfield'", url: "https://www.rydlingeplantskola.se/vaxter/paeonia-lactiflora-´karl-rosenfield´", for: [soil, care, cultivation]}
+  - {name: "Plantagen: Pion, plantering och skötsel", url: "https://plantagen.se/artiklar/tips-och-rad/vaxtguider/pion-plantering-och-skotsel", for: [care, cultivation, size.note]}

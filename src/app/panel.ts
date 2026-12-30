@@ -97,6 +97,8 @@ import { housesSection, makeHouseOfShed } from './houses-panel.ts';
 import { drawableUid, makeDrawnArea } from './drawn-area.ts';
 import { makePart } from './house-parts-ui.ts';
 import { tryoutSection } from './tryout-panel.ts';
+import { gardenRows } from './panel-garden-later.ts';   // #1014
+import { isPlantType } from '../core/plant-identity.ts';
 import { plantingSections } from './panel-planting.ts';
 import { isPlantingPath } from './planting-logic.ts';
 import { terrainSections } from './panel-terrain.ts';
@@ -587,6 +589,7 @@ export class Panel {
     }
     if (s.kind === 'item') {
       add(t('Item'), this.row(t('Name'), this.text([...p, 'name'], v.name, v.type ? itemWord(String(v.type)) : '')), this.row(t('Type'), h('span', { class: 'ro' }, v.type ? itemWord(String(v.type)) : '—'), ...(replaceable(ed) ? [this.replaceButton()] : []), ...pieceButton(ed)), ...[treeKindRow(ed, [s], (l, ...c) => this.row(l, ...c))].filter((x) => !!x));
+      if (p[0] === 'site' && p[1] === 'outdoor' && s.uid && isPlantType(v.type)) add(t('Which plant'), gardenRows((m) => m.itemPlantRows(ed, s, v, (l, ...c) => this.row(l, ...c)) ?? []));
       kitchenRunSection(ed, s, v, add, (l, ...c) => this.row(l, ...c));   // #945
       const look = isDeviceSelection(s) ? null : lookSection(ed, s, v, () => this.render());      // a lamp drawn as a model (#493); a device's is above
       if (look) this.el.append(inGroup(look, 'appearance'));

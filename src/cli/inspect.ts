@@ -14,8 +14,10 @@ import { didYouMean } from '../core/unrecognized.ts';
 import { CliFailure } from './failure.ts';
 import { loadSnapshot, saveSnapshot, type Lookup, type Snapshot, type RowSig } from './revision-store.ts';
 
-const fields = ['id','kind','floor','type','name','at','size','z','rot','bounds','approx','ref','material','offset','width','src','certainty','dims','covering','window_well','outer','ceiling'];
-const kinds = ['furniture','devices','lamps','outdoor','room','wall','opening','stair','chimney'];
+/** Which plant a garden thing is (#1014); a bed's list is `plants`. */
+const PLANT_FIELDS = ['plant','cultivar','planted','plants'];
+const fields = ['id','kind','floor','type','name','at','size','z','rot','bounds','approx','ref','material','offset','width','src','certainty','dims','covering','window_well','outer','ceiling',...PLANT_FIELDS];
+const kinds = ['furniture','devices','lamps','outdoor','room','wall','opening','stair','chimney','feature','planting'];
 const flags = ['floor','kind','id','fields','bounds','limit','cursor','since'];
 export const inspectHelp = `home-studio inspect <house.yaml> [--floor ID] [--kind KIND] [--id ID]
   [--fields LIST] [--bounds xmin,ymin,xmax,ymax] [--limit 1..100] [--cursor TOKEN]
@@ -23,6 +25,8 @@ export const inspectHelp = `home-studio inspect <house.yaml> [--floor ID] [--kin
 Summary by default (an empty seed file gives its revision and no floors). Any filter requests rows. Coordinates are metres, rot is degrees.
 Kinds: ${kinds.join(', ')} (comma list; plurals ok)
 Fields: ${fields.join(', ')}
+feature (site.features: paths, hedges, beds ...) and planting (site.plantings) rows come only when asked for by --kind or --id,
+and --since does not follow them. plant, cultivar, planted: which plant a garden thing is; plants: what a bed holds.
 A wall or opening with a durable id (D5: edits give one to what they change) is listed by it; src is
 its position ("main.walls[3]"), and --id takes either. Repeat the same filters with --cursor. Bounds use XY intersections. Approximate
 items use declared dimensions or anchors. Opening bounds are the opening's own stretch of its wall. outer is true on outer walls.
@@ -76,7 +80,7 @@ function parse(args: string[]) {
   if (pos.length !== 1) throw new QueryError('expected one house file. See inspect --help');
   if (opts.since && Object.keys(opts).some(k => k !== 'since' && k !== 'limit')) throw new QueryError('--since only combines with --limit');
   if (opts.kind) opts.kind = normalizeKinds(opts.kind);
-  const select = opts.fields?.split(',') ?? ['id','kind','floor','type','name','at','bounds','approx','certainty','covering','window_well'];
+  const select = opts.fields?.split(',') ?? ['id','kind','floor','type','name','at','bounds','approx','certainty','covering','window_well',...PLANT_FIELDS];
   const odd = select.find(k => !fields.includes(k));
   if (odd !== undefined) throw new QueryError(`unknown field '${odd.slice(0, 32)}'${didYouMean(odd, fields)}; fields: ${fields.join(', ')}`);
   const limit = Number(opts.limit ?? 20);
@@ -143,7 +147,7 @@ function* rows({ house, document }: Loaded, revision: string) {
     if (ref.kind === 'item') {
       yield { ref, floor, id: ref.id, kind: String(path.at(-2)), type: value.type ?? (path.at(-2) === 'lamps' ? 'lamp' : 'box'),
         name: value.name, at: value.at, size: value.size, z: value.z, rot: value.rot,
-        material: value.material, bounds: itemBox(value), approx: !value.rect, ...mark(path) };
+        material: value.material, bounds: itemBox(value), approx: !value.rect, ...(floor === 'site' ? plantOf(value) : {}), ...mark(path) };
     } else if (ref.kind === 'room') {
       const room = f!.rooms[Number(path.at(-1))];
       yield { ref, floor, kind: ref.kind, id: ref.key, name: room.name, bounds: union(room.rects), material: room.floor, ...(room.ceiling ? { ceiling: room.ceiling } : {}), ...mark(path) };
@@ -170,9 +174,25 @@ function* rows({ house, document }: Loaded, revision: string) {
   }
 }
 
+const plantOf = (v: any) => Object.fromEntries(PLANT_FIELDS.filter((k) => v[k] !== undefined && v[k] !== null).map((k) => [k, v[k]]));
+
+/** The drawn garden and the plantings (#1014), for --kind feature|planting or --id. */
+function* gardenRows({ house, document }: Loaded) {
+  const site = document.raw()?.site ?? {};
+  for (const [i, f] of (house.site.features ?? []).entries()) {
+    yield { ref: { kind: 'feature' as const, id: f.uid }, floor: 'site', kind: 'feature', id: f.uid, src: f.src, type: f.type, name: f.name, z: f.z, material: f.material,
+      bounds: union(f.points.map(([x, y]) => [x, y, x, y])), ...plantOf(site.features[i]) };
+  }
+  for (const [i, p] of (house.site.plantings ?? []).entries()) {
+    const w = (p.stroke?.width ?? 0) / 2;
+    yield { ref: { kind: 'planting' as const, id: p.id }, floor: 'site', kind: 'planting', id: p.id, src: p.src, type: p.mix.map((m) => m.species).join(', '), ...(p.name ? { name: p.name } : {}),
+      bounds: union((p.area ?? p.stroke!.points).map(([x, y]) => [x - w, y - w, x + w, y + w])), ...plantOf(site.plantings[i]) };
+  }
+}
+
 // the content only: a row's reference is its key, so a renumbered or newly named row hashes the same
 const rowHash = (row: object) => createHash('sha256').update(JSON.stringify(row, (k, v) => k === 'ref' || k === 'id' || k === 'src' ? undefined : v)).digest('base64url').slice(0, 10);
-export const SNAPSHOT_FORMAT = 4;   // 2: content-only row hashes and durable keys (D5); 3: an opening's bounds are its own; 4: outer walls say so
+export const SNAPSHOT_FORMAT = 5;   // 2: content-only row hashes and durable keys (D5); 3: an opening's bounds are its own; 4: outer walls say so; 5: which plant a garden thing is
 
 /** Compact summary of one revision: a content hash and bounds per row, room bounds and warnings. */
 export function snapshotOf(loaded: Loaded, revision: string, file: string): Snapshot {
@@ -251,11 +271,15 @@ export async function inspect(args: string[]) {
   if (lookup && 'found' in lookup) return { ...envelope, since: opts.since, result: delta(lookup.found, now, loaded, revision, limit) };
   if (!Object.keys(opts).length || lookup) {
     const terrain = house.site.terrain;
-    const site = terrain ? { site: { grade: house.site.grade, plot: house.site.plot, terrain: {
+    // the growing conditions (#1015): the plot's, and the beds that say otherwise
+    const climate = house.site.climate ? { climate: house.site.climate } : {};
+    const own = (house.site.features ?? []).filter((f) => f.soil || f.moisture).map((f) => ({ id: f.uid, ...(f.soil ? { soil: f.soil } : {}), ...(f.moisture ? { moisture: f.moisture } : {}) }));
+    const grows = { ...climate, ...(own.length ? { beds: own } : {}) };
+    const site = terrain ? { site: { ...grows, grade: house.site.grade, plot: house.site.plot, terrain: {
       corners: terrain.corners, step: terrain.step, tension: terrain.tension,
       points: terrain.points.length, contours: terrain.lines.filter(line => !line.flat).length,
       pads: terrain.lines.filter(line => line.flat).length,
-    } } } : {};
+    } } } : Object.keys(grows).length ? { site: grows } : {};
     const full = (r: object) => lookup && 'missing' in lookup ? { mode: 'full', reason: lookup.missing, base: opts.since, ...r } : r;
     return { ...envelope, result: full({ floors: house.floors.map(f => ({
       id: f.id, z: f.z, bounds: union([...f.walls.map(w => w.rect), ...f.rooms.flatMap(r => r.rects)]) ?? null,
@@ -269,7 +293,9 @@ export async function inspect(args: string[]) {
   }
   const result = [];
   let seen = 0;
-  for (const row of rows(loaded, revision)) {
+  const garden = opts.id || opts.kind?.split(',').some(k => k === 'feature' || k === 'planting');
+  const all: Iterable<any> = garden ? (function* () { yield* rows(loaded, revision); yield* gardenRows(loaded); })() : rows(loaded, revision);
+  for (const row of all) {
     if (opts.floor && row.floor !== opts.floor || opts.kind && !opts.kind.split(',').includes(row.kind) || opts.id && row.id !== opts.id && (row as { src?: string }).src !== opts.id) continue;
     const b = row.bounds;
     if (bounds && (!b || b[2] < bounds[0] || b[3] < bounds[1] || b[0] > bounds[2] || b[1] > bounds[3])) continue;

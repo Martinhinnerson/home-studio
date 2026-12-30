@@ -464,7 +464,7 @@ function leavesOf(a: Obj, b: Obj, at = ''): [string, unknown][] {
 }
 function siteOps(a: Obj, b: Obj): Op[][] {
   const some = (o: Obj) => Object.fromEntries(Object.entries(o).filter(([k]) => (SITE_FIELDS as readonly string[]).includes(k)));
-  const out = single(setting('site.set', {}, some(a), some(b), { merge: ['geo', 'within'].filter((k) => isObj(a[k]) && isObj(b[k])) }));
+  const out = single(setting('site.set', {}, some(a), some(b), { merge: ['geo', 'within', 'climate'].filter((k) => isObj(a[k]) && isObj(b[k])) }));
   const t: Obj = a.terrain ?? {}, u: Obj = b.terrain ?? {};
   if (!same(t, u)) {
     out.push(...single(setting('terrain.set', {}, t, u)));

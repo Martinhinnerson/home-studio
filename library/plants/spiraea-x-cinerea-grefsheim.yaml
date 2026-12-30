@@ -1,0 +1,28 @@
+# Spirea 'Grefsheim'. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: spiraea-x-cinerea-grefsheim
+names: {scientific: Spiraea × cinerea 'Grefsheim', sv: Norsk brudspirea, en: Grefsheim spirea, also: [Norskspirea]}
+type: shrub
+uses: [hedge, specimen, pollinators]
+size: {height: [1, 1.5], spread: [1, 1.5], years_to_maturity: 5}
+evergreen: false
+hardiness: {zone: 6, note: "Zone 1-6 (one seller says 1-7)."}
+sun: [sun, part-shade]
+soil: {types: [any]}
+moisture: [medium, dry]
+bloom: {periods: [may-1, may-3], colours: [white], note: "Arching branches covered in small white flowers before most shrubs are out; late April in an early spring."}
+foliage: {autumn: {periods: [oct-1, oct-2], colours: [yellow]}}
+pruning:
+  group: after-bloom
+  prefer: [[jun-1, jun-3]]
+  avoid: [[aug-1, apr-3]]
+  avoid_reason: "It flowers along last year's shoots; a later cut removes the buds."
+  amount: "A few of the oldest stems out at the base each year. A clipped hedge is clipped once, right after flowering."
+care:
+  - {task: fertilise, when: [apr-3, may-2]}
+drawn: {as: bush, species: shrub}
+guessed: [size.years_to_maturity, foliage, moisture, care]
+sources:
+  - {name: "Hornbach: Norskspirea Spiraea x cinerea 'Grefsheim'", url: "https://www.hornbach.se/p/norskspirea-omnia-garden-spiraea-x-cinerea-grefsheim-60-100cm-5-pack/10610412/", for: [size, hardiness, bloom, sun]}
+  - {name: "Bauhaus: Brudspirea häck", url: "https://www.bauhaus.se/hack-goliat-brudspirea-60-100cm-5-pack", for: [hardiness, pruning.prefer]}
+  - {name: "Riksförbundet Svensk Trädgård: Beskära buskar", url: "https://svensktradgard.se/tradgardsrad/beskarning/beskara-buskar/", for: [pruning.amount]}

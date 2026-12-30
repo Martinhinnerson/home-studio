@@ -110,6 +110,16 @@ try {
     await p.waitForFunction(() => (window as any).studio.ed.raw.site.features[1].style === undefined);
     await p.evaluate(() => { const { ed } = (window as any).studio; ed.select(ed.selectionFrom({ uid: 'site:bed:bed' })); });
 
+    // #1015: a bed's own soil and moisture; the first choice takes the key away
+    await props.locator('#bed-soil').selectOption('peat');
+    await p.waitForFunction(() => (window as any).studio.ed.raw.site.features[5].soil === 'peat');
+    await props.locator('#bed-moisture').selectOption('wet');
+    await p.waitForFunction(() => (window as any).studio.ed.raw.site.features[5].moisture === 'wet');
+    assert.equal(await props.locator('#bed-soil').inputValue(), 'peat');
+    await shot('garden-bed-soil');
+    await props.locator('#bed-soil').selectOption('');
+    await p.waitForFunction(() => (window as any).studio.ed.raw.site.features[5].soil === undefined);
+
     // a handle drag is a feature.set of the points
     const before = JSON.stringify((await features())[5].points);
     const [fx, fy] = await at(px(0.3), py(0.85)), [tx, ty] = await at(px(0.38), py(0.95));

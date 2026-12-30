@@ -1,0 +1,37 @@
+# Feather reed grass 'Karl Foerster'. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: calamagrostis-karl-foerster
+names: {scientific: Calamagrostis × acutiflora 'Karl Foerster', sv: Tuvrör, en: Feather reed grass}
+type: grass
+uses: [specimen, screen]
+size:
+  height: [1.5, 1.8]
+  spread: [0.5, 0.8]
+  years_to_maturity: 3
+  note: "The leaves make a clump of 80-100 cm; the flower stems stand at 1.5-1.8 m. Does not seed about."
+evergreen: false
+hardiness: {class: B, note: "Sellers print A or B."}
+sun: [sun, part-shade]
+soil: {types: [any, clay]}
+moisture: [medium, moist]
+bloom: {periods: [jul-1, aug-2], colours: [bronze], note: "Loose pinkish plumes that close to narrow, upright, straw-coloured spikes."}
+foliage:
+  periods: [may-2, sep-2]
+  colours: [green]
+  autumn: {periods: [sep-3, oct-3], colours: [yellow]}
+  note: "Early into growth for a grass; strictly upright."
+winter: {periods: [nov-1, mar-2], what: "The straw-coloured stems and plumes stand upright all winter, also under snow."}
+pruning:
+  group: cut-back
+  prefer: [[mar-2, apr-2]]
+  avoid: [[oct-1, feb-3]]
+  avoid_reason: "The standing straw is the plant's winter show and shelters the crown."
+  amount: "The whole clump down to about 10 cm, before the new green comes."
+care:
+  - {task: divide, when: [apr-2, may-2], every_years: 6, note: "When the middle of the clump thins out."}
+drawn: {as: bush, species: grass}
+guessed: [hardiness.class, size.spread, size.years_to_maturity, foliage, winter.periods, pruning.avoid, moisture]
+sources:
+  - {name: "Splendor Plant: Calamagrostis acutiflora 'Karl Foerster'", url: "https://www.splendorplant.se/sortiment/calamagrostis-acutiflora-karl-foerster/", for: [size, bloom, sun, soil, care]}
+  - {name: "Blomsterlandet: Tuvrör 'Karl Foerster'", url: "https://www.blomsterlandet.se/produkter/vaxter/utomhus/perenner/hoga-perenner/tuvror-karl-foerster-18990/", for: [pruning.prefer]}
+  - {name: "Wexthuset: Tuvrör 'Karl Foerster'", url: "https://www.wexthuset.com/froer-lokar/perenna-vaxter-och-buskar/prydnadsgras-i-kruka/prydnadsgras-tuvror-karl-foerster-krukodlad-perenn", for: [winter, size.height]}

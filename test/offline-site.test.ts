@@ -82,8 +82,9 @@ test('every file is listed once with its own hash: the shell at once, library an
   // (#939, #948 to #971) add 0.28: the viewer is in it three times, for the editor, shared views and view.html;
   // 9.9 to 10.1: it stood at 9.82, and people in Live, #967, the air, security, water and occupancy layers, #970, the
   // vacuum's maps, #957, kitchen corners, #944, and the names of 20 pieces, #979, add 0.16, no part of it large;
-  // 10.1 to 9.35: it stood at 9.98, and the shared page's code, the viewer's second copy, is kept packed, #989: 9.22)
-  expect(Object.values(shell).reduce((n, l) => n + l[1], 0)).toBeLessThan(9.35 * 1048576);
+  // 10.1 to 9.35: it stood at 9.98, and the shared page's code, the viewer's second copy, is kept packed, #989: 9.22;
+  // 9.35 to 9.38: it stood at 9.347, and the garden's plants, growing conditions and their fields, #1014 and #1015, add 0.02)
+  expect(Object.values(shell).reduce((n, l) => n + l[1], 0)).toBeLessThan(9.38 * 1048576);
 });
 
 test('the shared page’s code is kept packed, and unpacks to the very code that view.html lets run (#989)', async () => {

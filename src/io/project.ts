@@ -23,6 +23,8 @@ export interface ProjectPaths {
   haDraftBase: string;
   /** The saved radio map (#968, core/mesh.ts): private, it holds device addresses and names. */
   mesh: string;
+  /** The garden journal (#1016, core/garden-journal.ts): private. */
+  garden: string;
   /** The private folder of a folder project; null for a loose house (its private sidecars are listed one by one). */
   private: string | null;
   proposals: string; out: string; tasks: string | null;
@@ -38,7 +40,7 @@ export function loosePaths(house: string): ProjectPaths {
   return {
     records: s + '.records.yaml', alts: s + '.alts', measure: s + '.measure.yaml', measureDir: s + '.measure',
     photos: join(s + '.measure', 'photos'), links: s + '.links.json', annotations: s + '.annotations.json',
-    capture: s + '.capture', attachments: s + '.attachments', history: s + '.history', automations: s + '.automations', haDraft: s + '.ha-draft.json', haDraftBase: s + '.ha-draft.base.txt', mesh: s + '.mesh.json',
+    capture: s + '.capture', attachments: s + '.attachments', history: s + '.history', automations: s + '.automations', haDraft: s + '.ha-draft.json', haDraftBase: s + '.ha-draft.base.txt', mesh: s + '.mesh.json', garden: s + '.garden.yaml',
     assets: dir, palettes: join(dir, 'palettes'), private: null,
     proposals: join(dirname(resolve(house)), '.home-studio', 'proposals'), out: join(dir, 'out'), tasks: null,
   };
@@ -49,7 +51,7 @@ export function folderPaths(root: string): ProjectPaths {
   return {
     records: p('private', 'records.yaml'), alts: p('alts'), measure: p('private', 'measure.yaml'), measureDir: p('private', 'measure'),
     photos: p('private', 'measure', 'photos'), links: p('private', 'links.json'), annotations: p('private', 'annotations.json'),
-    capture: p('private', 'capture'), attachments: p('private', 'attachments'), history: p('history'), automations: p('private', 'automations'), haDraft: p('private', 'ha-draft.json'), haDraftBase: p('private', 'ha-draft.base.txt'), mesh: p('private', 'mesh.json'),
+    capture: p('private', 'capture'), attachments: p('private', 'attachments'), history: p('history'), automations: p('private', 'automations'), haDraft: p('private', 'ha-draft.json'), haDraftBase: p('private', 'ha-draft.base.txt'), mesh: p('private', 'mesh.json'), garden: p('private', 'garden.yaml'),
     assets: p('assets'), palettes: p('assets', 'palettes'), private: p('private'),
     proposals: join(resolve(root), '.home-studio', 'proposals'), out: p('out'), tasks: p('private', 'tasks'),
   };
@@ -97,7 +99,7 @@ export function openProject(pathOrFolder: string): Project {
   if (isDir(pathOrFolder)) {
     const dir = resolve(pathOrFolder);
     if (isProjectFolder(dir)) return folderProject(dir);
-    const house = existsSync(join(pathOrFolder, 'house.yaml')) ? 'house.yaml' : readdirSync(pathOrFolder).sort().find((n) => /\.ya?ml$/i.test(n));
+    const house = existsSync(join(pathOrFolder, 'house.yaml')) ? 'house.yaml' : readdirSync(pathOrFolder).sort().find((n) => /\.ya?ml$/i.test(n) && !PRIVATE_FILE.test(n.toLowerCase()));
     if (!house) throw new ProjectError(`no project.yaml or .yaml house file in ${pathOrFolder}`);
     return looseProject(join(pathOrFolder, house));
   }

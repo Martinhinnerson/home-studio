@@ -165,6 +165,17 @@
      "required": ["lat", "lon"],
      "additionalProperties": false
     },
+    "climate": {
+     "type": ["object", "null"],
+     "description": "the garden's growing conditions (#1015); a bed says otherwise with its own soil and moisture",
+     "additionalProperties": false,
+     "properties": {
+      "zone": {"type": ["integer", "null"], "minimum": 1, "maximum": 8, "description": "the Swedish growing zone (Riksförbundet Svensk Trädgård), 1 mildest to 8; read it at https://zonkartan.se/"},
+      "zone_source": {"type": ["string", "null"], "minLength": 1, "maxLength": 200, "description": "where the zone comes from, such as \"zonkartan.se 2026-12\""},
+      "soil": {"enum": ["sand", "loam", "clay", "peat", "unknown", null], "description": "the soil as it usually is on the plot"},
+      "exposure": {"enum": ["sheltered", "normal", "windy", null], "description": "how much wind the garden gets"}
+     }
+    },
     "limits": {
      "type": "array",
      "description": "the owner's limits on what may be built on the plot (#687): a limit is met when any one option is met and the height and distance rules hold for its buildings. check and health report what is not met",
@@ -216,6 +227,9 @@
        "confirmed": {"$ref": "#/$defs/certainty", "description": "quantities a person measured or confirmed (#362): the truth, never changed without unlock"},
        "guessed": {"$ref": "#/$defs/certainty", "description": "quantities that are rough estimates (#362): to be corrected when better information appears"}, "provenance": {"$ref": "#/$defs/provenance"},
        "building": {"type": ["string", "null"], "description": "what it belongs to (#857): a detached building's name, or house for the house's own floors. It then goes with that building when it is moved, turned, copied, saved to My houses or tried on another spot"},
+       "plant": {"type": ["string", "null"], "description": "a tree, bush, hedge, flowerbed or planter (#1014): which plant it is, an id such as syringa-vulgaris. It is drawn as before"},
+       "cultivar": {"type": ["string", "null"], "description": "its variety (#1014)"},
+       "planted": {"description": "when it was planted: a year or YYYY-MM-DD; a tree, bush or hedge grows from then in a simulated season"},
        "source": {"type": "string", "minLength": 1, "description": "where a garden thing came from (#726): chm (a canopy height model) or osm (OpenStreetMap); `site trees` replaces the trees of the source it reads"},
         "component": {"type": "string", "description": "the id of one of the house's `components:` (#222): its keys apply under this thing's own, which override them; null on a key here drops the component's value"},
        "type": {
@@ -4180,8 +4194,19 @@
      ],
      "description": "a bed"
     },
+    "plants": {"type": ["array", "null"], "description": "a bed (#1014): what grows in it, [{plant, count, cultivar, planted}]", "items": {"type": "object", "required": ["plant"], "additionalProperties": false, "properties": {
+     "plant": {"type": "string", "description": "the plant's id, such as salvia-nemorosa"},
+     "count": {"type": ["integer", "null"], "minimum": 1, "description": "how many there are"},
+     "cultivar": {"type": ["string", "null"], "description": "the variety"},
+     "planted": {"type": ["string", "number", "null"], "description": "a year or YYYY-MM-DD"}
+    }}},
+    "plant": {"type": ["string", "null"], "description": "a hedge (#1014): which plant it is, an id such as fagus-sylvatica"},
+    "cultivar": {"type": ["string", "null"], "description": "a hedge: its variety"},
+    "planted": {"type": ["string", "number", "null"], "description": "a hedge: when it was planted, a year or YYYY-MM-DD"},
     "colors": {"type": "array", "items": {"type": "string"}, "description": "a bed: flowers on it in these colours (material ids or \"#rrggbb\")"},
     "density": {"type": "number", "minimum": 0, "maximum": 30, "description": "a bed: flowers and low shrubs per square metre (7 with colors); neither colors nor density: a bare bed"},
+    "soil": {"enum": ["sand", "loam", "clay", "peat", "unknown", null], "description": "a bed: its soil, where it is not as the plot's (site.climate.soil)"},
+    "moisture": {"enum": ["dry", "normal", "moist", "wet", null], "description": "a bed: how wet its soil usually is (normal)"},
     "depth": {
      "type": "number",
      "minimum": 0,

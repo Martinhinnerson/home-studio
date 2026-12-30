@@ -325,11 +325,25 @@ site:
   ground: grass                # the ground plate's material, or false for none
   geo: {lat: 59.32507, lon: 18.07078, north_deg: 12}   # where it is on the earth (see Place on the map)
   context: house.context.geojson   # neighbouring buildings, for context only
+  climate: {zone: 3, zone_source: zonkartan.se 2026-12, soil: clay}   # the garden's growing conditions (see Growing conditions)
   outdoor: [...]               # trees, paving, hedges ... (see Furniture; `at` in house coordinates)
   features: [...]              # paths, roads, fences, lawns, ponds ... drawn as lines and areas (see Garden features)
 ```
 
 Optional, for the viewer: `center` (`[x, y]`, the middle of the house it turns round), `outdoor_center` (`[x, y]`, the same for the garden view) and `lift` (how high it looks at, metres). `rain` (`{axis, ridge, half, eave, slope, low}`, a gable) says by hand where rain stops; without it, it is worked out from the main roof. It is needed when the roof is a model of its own.
+
+### Growing conditions
+
+`site.climate: {zone, zone_source, soil, exposure}` (#1015, all optional) says what the garden's plants have to live with:
+
+| Key | Meaning |
+|---|---|
+| `zone` | The Swedish growing zone of Riksförbundet Svensk Trädgård, a whole number from 1 (mildest) to 8. **You set it**: read it on their zone map, <https://zonkartan.se/>. The map is under copyright, so home-studio has no zone borders, fetches none and never works the zone out from `geo`. |
+| `zone_source` | Where the zone is from, in your own words (`zonkartan.se 2026-12`), at most 200 characters. |
+| `soil` | The soil as it usually is on the plot: `sand`, `loam`, `clay`, `peat` or `unknown`. |
+| `exposure` | The wind: `sheltered`, `normal` or `windy`. |
+
+A `bed` (Garden features) that is not as the plot says so with its own `soil` (the same words) and `moisture` (`dry`, `normal`, `moist` or `wet`; `normal` when left out). In the editor: **House settings ▸ Place on map ▸ Growing conditions**, and the bed's Properties. As commands: `{"op":"site.set","climate":{"zone":3,"soil":"clay"}}` (keys given merge into what is there, null removes one) and `{"op":"feature.set","feature":"Border","soil":"sand","moisture":"dry"}`. `inspect` shows both. A copy of the project made for someone else keeps them: a zone covers a large part of the country, but do not write an address in `zone_source`.
 
 ### Place on the map
 
@@ -635,14 +649,14 @@ site:
 | `driveway` | line | `width` 3, `pavers` |
 | `kerb`, `edging` | line | a kerb 0.12 wide and 0.12 high in `concrete`; edging 0.05 wide and 0.04 high in `stone` |
 | `fence` | line | `height` 1.2, `style`: `picket` (pickets on two rails, default), `board` (closed boards), `panel` (solid panels, `timber`), `mesh` (a thin wire panel between a top and a bottom rail, `steel`) or `glass` (a glass panel in steel rails, `glass`); posts at the ends, at every corner and no more than `spacing` apart (2 m; panels 1.8 m); `gates` |
-| `hedge` | line | `width` 0.7, `height` 1.4, a block with soft edges and rounded bends; `gates` |
+| `hedge` | line | `width` 0.7, `height` 1.4, a block with soft edges and rounded bends; `gates`; `plant`, `cultivar`, `planted` (see Which plant it is) |
 | `wall` | line | a garden wall: `thickness` (or `width`) 0.25, `height` 1.0, `brick`; `rim`: its coping (`concrete`; `false` for none); `gates`; `retain: {upper, lower}` makes it a retaining wall (below) |
 | `rail` | line | a handrail 0.9 high on posts (`spacing` 1.5), `steel` |
 | `railing` | line | a railing of its own (#762, see Railings below; on a stair `stair`, `side`, `from`, `to`, #764): `height` 1.0 (on a stair 0.9), `style` `bars` (default), `glass`, `panel`, `board`, `picket`, `mesh` or `rail` (posts, a top rail and two thin rails); `material` by style (`steel`, `glass`, `timber`, `fence`); `spacing` (2 m; panel 1.8, rail 1.5); `handrail: true`; `on: <deck or terrace uid>` |
 | `lawn` | area | `lawn`: the ground minus everything on it (see below) |
 | `paving` | area | `pattern`: `stretcher` (default), `herringbone`, `slabs` or `gravel`; `material` changes its colour, the pattern stays |
 | `deck` | area | `height` 0.2, `decking`, `sides` (`timber`), `steps`; `under: posts` stands it on posts, open beneath (a jetty, a boardwalk; see below) |
-| `bed` | area | `fill`: `soil` (default) or `mulch`; 5 cm high |
+| `bed` | area | `fill`: `soil` (default) or `mulch`; 5 cm high; `plants`: what grows in it (see Which plant it is); `soil` and `moisture`: what it grows in, where it is not as the plot (see Growing conditions) |
 | `water` | area | a pond cut into the ground: `depth` 0.5, the water 10 cm below the edge, `rim`: stones round it (`stone`; `false` for none). A lake (400 m² or more) is brim-full (4 cm below) and has no rim. Points within 30 cm of the plot's edge lie on it, and a lake that reaches the edge has no bank along it: in 3D the water goes on past the plot. On sloped ground (`site.terrain`) the water lies at the lowest ground round its outline (plus `z`), and in 3D a lake, or a pond with `rim: false`, has a sloping shore: the ground runs down into the water from the outline (see docs/terrain-plan.md) |
 | `pool` | area | a swimming pool (#161): straight walls from the rim down to a flat floor `depth` (1.4 m) below it, tiled in `pool_tile` (`material`), the water 10 cm below the rim, `rim`: coping 35 cm wide and 3 cm high round it (`stone`; `false` for none), `steps`: `s` or `{side, width, offset}` puts steps down inside from that side (about 25 cm risers, 30 cm treads). `z` is the rim's level above the garden's level, and with `site.terrain` it holds the ground flat there (see below) |
 | `terrace` | area | a raised terrace: `height` 0.45, top `slabs`, `sides` (`stone`), `steps` |
@@ -714,7 +728,7 @@ Each feature is one object in the model named by its `name`, with `role: ground_
 
 **Commands.** `feature.add {type, points, ...}` (types: path, road, driveway, kerb, edging, fence, hedge, wall, rail, lawn, paving, deck, bed, water, terrace, pool), `feature.set {feature, ...}` (null removes a key), `feature.push {feature, edge, by}` (#747: moves one edge `by` metres across itself, its neighbouring edges keeping their directions; an area's edge out, negative in, so a deck or terrace grows or shrinks on that side; a line's segment to its left looking along it, a free end straight across; `edge` is the number of the edge from point k to k + 1, or for an area `n`/`s`/`e`/`w`), `feature.rotate {feature, by, about}` (#850: turns it `by` degrees, + counter-clockwise, about `about: [x, y]` or its middle: an area's centroid, a line's middle by length. Points go to the millimetre and quarter turns are exact. Gates, widths and heights stay where they are along the line; the sides its `steps`, `railing.sides` and `railing.gaps` name are renamed so that they stay on the same edges, and a turn is refused when no side names an edge any more, as at 45° sharp; the `railing`s standing `on` it turn with it), `feature.delete {feature}`, `gate.add {feature, at, width ...}`, `gate.set {gate, ...}`, `gate.delete {gate}` and `ground.add {surface: grass|gravel, points}` (a lawn, or paving in gravel) change `site.features` through `home-studio edit` and the editor's Site tools (one undo step each). A feature is named by its uid, its name, `site.features[i]` or an alias (`as`); a gate by `<feature>.gates[k]`. The normalizer's messages above are the commands' errors; see `edit --help`.
 
-**Placed garden things made drawn ones (#861).** `item.to-feature {id}` turns a placed `paving`, `hedge`, `fence`, `water` or `flowerbed` in `site.outdoor` into the drawn entry in `site.features` that looks like it. It happens only on request (the button **Make it a drawn area**, the right-click menu, Ctrl/⌘+K, the command line), never when a house is opened; `check` says once, as information, how many could be. The entry moves with its comments and keeps its id (now written as `id:`), name, `entity`, material, height, `level` and place; its `rot` is taken into `points`, `confirmed`/`guessed`/`provenance` follow as the drawn kind's quantities (a confirmed one needs `unlock`), and `house_parts` members given by place are named by id. Paving becomes `paving` (its pattern taken from the material), or a `deck` when thicker than 8 cm or held at a floor's `level`; a hedge a two-point `hedge` (the leafy bumps on top are not drawn); a fence a two-point `fence` with `style: board`; water a `water` outline of 32 points (lying 10 cm below the ground, its stones drawn as one edge); a flowerbed a `bed` with `colors` and `density`, which draw flowers and low shrubs on any bed (colors: material ids or `#rrggbb`; density per m², 0 to 30, 7 with colors alone). Refused with the reason: a thing drawn from a 3D model or following a component, one with a planting date, one with settings the drawn kind has no key for, a hedge, fence, pond or bed held at a `level`, and thick paving on sloping ground.
+**Placed garden things made drawn ones (#861).** `item.to-feature {id}` turns a placed `paving`, `hedge`, `fence`, `water` or `flowerbed` in `site.outdoor` into the drawn entry in `site.features` that looks like it. It happens only on request (the button **Make it a drawn area**, the right-click menu, Ctrl/⌘+K, the command line), never when a house is opened; `check` says once, as information, how many could be. The entry moves with its comments and keeps its id (now written as `id:`), name, `entity`, material, height, `level` and place; its `rot` is taken into `points`, `confirmed`/`guessed`/`provenance` follow as the drawn kind's quantities (a confirmed one needs `unlock`), and `house_parts` members given by place are named by id. Paving becomes `paving` (its pattern taken from the material), or a `deck` when thicker than 8 cm or held at a floor's `level`; a hedge a two-point `hedge` (the leafy bumps on top are not drawn); a fence a two-point `fence` with `style: board`; water a `water` outline of 32 points (lying 10 cm below the ground, its stones drawn as one edge); a flowerbed a `bed` with `colors` and `density`, which draw flowers and low shrubs on any bed (colors: material ids or `#rrggbb`; density per m², 0 to 30, 7 with colors alone). A hedge keeps `plant`, `cultivar` and `planted` (a drawn hedge does not grow in a simulated season), and a flowerbed's become the bed's `plants`. Refused with the reason: a thing drawn from a 3D model or following a component, one with `mature_years`, a flowerbed with a variety or planting date but no `plant`, one with settings the drawn kind has no key for, a hedge, fence, pond or bed held at a `level`, and thick paving on sloping ground.
 
 ### Plantings
 
@@ -737,10 +751,62 @@ site:
 | `density` | 0 to 1 (1): the share of places that get a plant. |
 | `seed`, `jitter`, `scale_range` | The random seed (0), how far a plant strays from its place in spacings (0.35), and its size range (`[0.85, 1.15]`). |
 | `overrides` | Single plants by their index: `{removed: true}`, or `at`, `scale`, `species`. |
+| `plant`, `cultivar`, `planted` | Which plant they all are and since when (see Which plant it is). `species` says only how they are drawn. |
 
 A plant is left out where it would stand on the house or another building (with 20 cm to spare beyond its spread), on a path, road, driveway, paving, deck, terrace, pond, pool, garden wall, hedge, fence, kerb or ramp, outside the plot, or under a tree or bush placed by hand in `site.outdoor` (which is never moved). Each place has its own random stream, so its index and plant stay the same when something else changes. More than 400 plants in one planting are thinned by widening the spacing, with a warning.
 
-**Commands.** `planting.add {species | mix, area | stroke + width, spacing, density, seed, id}` (without an id: `planting-1` ...; without a seed one is made from the id), `planting.set {id, ...}` (null removes a key), `planting.erase {id, at, radius}` (the eraser: marks the plants within `radius` of `at` removed), `planting.override {id, index, removed, at, scale, species}` (`reset: true` drops the plant's override) and `planting.delete {id}`; one undo step each.
+**Commands.** `planting.add {species | mix, area | stroke + width, spacing, density, seed, plant, cultivar, planted, id}` (without an id: `planting-1` ...; without a seed one is made from the id), `planting.set {id, ...}` (null removes a key), `planting.erase {id, at, radius}` (the eraser: marks the plants within `radius` of `at` removed), `planting.override {id, index, removed, at, scale, species}` (`reset: true` drops the plant's override) and `planting.delete {id}`; one undo step each.
+
+### Which plant it is
+
+A tree in the file is a shape and a bush a clump. These optional keys say which plant it is (#1014). They never change how it is drawn.
+
+```yaml
+site:
+  outdoor:
+    - {type: bush, at: [-9, 1], r: 0.9, plant: syringa-vulgaris, cultivar: Mme Lemoine, planted: 2019}
+  features:
+    - {type: hedge, points: [[-18, -10], [0, -10]], plant: fagus-sylvatica, planted: 2015}
+    - type: bed
+      name: Long bed
+      points: [[-12, 0], [-6, 0], [-6, 6], [-12, 6]]
+      plants:
+        - {plant: hosta-sieboldiana, count: 3}
+        - {plant: salvia-nemorosa, cultivar: Caradonna, count: 7, planted: 2024-05-12}
+```
+
+| Key | Meaning |
+|---|---|
+| `plant` | The plant's id: lower case letters a to z, digits and hyphens, most simply its botanical name (`syringa-vulgaris`). Any id of that form is valid, also for a plant that Home Studio does not know. |
+| `cultivar` | The variety, as text. |
+| `planted` | When it was planted: a year, `YYYY-MM` or `YYYY-MM-DD`. A placed tree, bush or hedge, and a planting, also grows from then in a simulated season. |
+| `plants` | Beds only: a list of `{plant, count, cultivar, planted}`, one per kind of plant in the bed. Only `plant` is required; `count` is a whole number from 1. |
+
+`plant`, `cultivar` and `planted` go on a `tree`, `bush`, `hedge`, `flowerbed` or `planter` in `site.outdoor`, on a drawn `hedge` and on a planting; a drawn `bed` has `plants` instead. A tree, bush, hedge or planting whose middle lies inside a drawn bed counts as standing in it, and needs no entry in the bed's list. A `plant` or `cultivar` of the wrong form is an error that names the place. A `planted` that cannot be read is an error on a drawn hedge, in a bed's list and on a planting; on a thing in `site.outdoor` it is a warning in `check`, and the thing does not grow.
+
+**Commands.** `item.add` and `item.set` (`plant`, `cultivar`, `planted`), `feature.add` and `feature.set` (the same on a hedge; `plants`, the whole list, on a bed), `planting.add` and `planting.set`; null removes a key. `item.replace` drops them, since another piece is another plant. In the editor they are in Properties, under **Which plant** and, for a bed, **What grows here**; a name typed as "Syringa vulgaris" becomes its id. `home-studio garden list house.yaml [--json]` lists everything planted, bed by bed.
+
+### The garden journal
+
+What was done in the garden and what was seen there (#1016) is not in the house file. It is in a private file beside it, `<house>.garden.yaml` (`private/garden.yaml` in a project folder), written by `home-studio garden done` and `garden observe`, or by hand; comments are kept. No export, published or shared page has it, and an archive only with `--for myself` or `--private`. Keep it out of version control: beside a loose house, add `*.garden.yaml` to your `.gitignore`.
+
+```yaml
+format: home-studio-garden/1
+tasks:
+  - {task: prune, thing: lilac, date: 2027-06-20, year: 2027, note: three old stems}
+  - {task: divide, thing: round-bed, plant: hosta, date: 2027-04-18, year: 2027, skipped: true}
+observations:
+  - {thing: lilac, what: bloom_start, date: 2027-05-24}
+  - {plant: galanthus-nivalis, what: bloom_start, date: 2027-03-02, note: by the south wall}
+```
+
+| Key | Meaning |
+|---|---|
+| `tasks` | `task` (a care task of docs/garden-plants.md, `prune`, or `establish`: the watering of the first season), `thing` (the id of the thing, or of a bed) and `date` are required. For a bed, `plant` says which plant in it; without it, all of them. `planted` tells two rows of the same plant in a bed apart. `skipped: true`: decided against. |
+| `year`, `time` | Which task it answers: the year its time begins in, and 2 for the second time that year. Left out: the one nearest the date. |
+| `observations` | `what` is `bloom_start`, `bloom_end`, `leaf_out`, `autumn_colour`, `harvest`, `lost` or `other`; `date`; and a `thing`, a `plant` or both. They are kept; nothing reads them yet. |
+
+Of two entries about the same task the last one in the file counts.
 
 ### Ramps
 

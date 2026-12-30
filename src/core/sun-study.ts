@@ -1,7 +1,7 @@
 // Sun study (H6, #265): for each window, how many hours a day direct sun can reach it. A window is lit when the
 // sun is above the horizon, in front of the facade's outward normal, and a ray from the window to the sun misses
 // the house's own walls (boxes, angled ones turned) and its roofs' slopes. Not yet: gable triangles, balconies,
-// terrain, neighbours, terrace shade, weather.
+// terrain, neighbours, terrace shade, weather. Trees and hedges: only for beds and lawns (garden-sun.ts).
 import type { House, Wall, Floor, P2 } from './spec.ts';
 import { houseParapets } from '../geom/parapet.ts';
 import { sunPosition, sunTimes, sunVector, zonedMinutes, zonedTime, type Zone } from './solar.ts';

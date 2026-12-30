@@ -1,0 +1,30 @@
+# Catmint. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: nepeta-x-faassenii
+names: {scientific: Nepeta × faassenii, sv: Kantnepeta, en: Catmint}
+type: perennial
+uses: [edging, ground-cover, pollinators]
+size: {height: [0.3, 0.5], spread: [0.4, 0.6], years_to_maturity: 2, note: "'Six Hills Giant' 40-60 cm, 'Blue Wonder' 20-40 cm."}
+evergreen: false
+hardiness: {class: B}
+sun: [sun]
+soil: {types: [well-drained, sandy, loam]}
+moisture: [dry, medium]
+bloom: {periods: [[jun-1, jul-2], [aug-2, sep-3]], colours: [purple, blue], scented: true, note: "Two flushes when it is cut down after the first; left alone it flowers thinly from June to September."}
+foliage: {periods: [may-2, sep-3], colours: [silver], note: "Grey-green, scented."}
+pruning:
+  group: cut-back
+  prefer: [[apr-1, apr-3], [jul-2, jul-3]]
+  amount: "To the ground in spring. After the first flowering, cut the whole plant down by about two thirds."
+care:
+  - {task: cut-back, when: [jul-2, jul-3], note: "Cut down after the first flowering and water: it flowers again in a few weeks."}
+  - {task: divide, when: [apr-2, may-1], every_years: 4}
+cultivars:
+  - {name: Six Hills Giant}
+  - {name: Walker's Low}
+drawn: {as: bed, species: shrub}
+guessed: [hardiness.class, size.spread, size.years_to_maturity, foliage, moisture, pruning.amount]
+sources:
+  - {name: "Splendor Plant: Nepeta faassenii", url: "https://www.splendorplant.se/sortiment/nepeta-faassenii-nepefaa-v9020c", for: [size.height, bloom]}
+  - {name: "Blomsterlandet: Kantnepeta", url: "https://www.blomsterlandet.se/vaxter/utomhus/perenner/halvhoga-perenner/kantnepeta-77821", for: [bloom, care]}
+  - {name: "Essunga Plantskola: Nepeta x faassenii 'Six Hills Giant'", url: "https://essungaplantskola.se/katalog/perenner/alla-perenner/nepeta-x-faassenii-six-hills-giant/", for: [size.note]}

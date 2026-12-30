@@ -2,10 +2,12 @@
 // (lawns, paving, decks, beds, ponds, terraces). Reads the house file's list into SiteFeature
 // (src/core/spec.ts) with every default filled in, and says clearly what is wrong with an entry.
 
+import { MOISTURES, SOILS } from './climate.ts';
 import { lenRaw, lenText } from './display-units.ts';
 import type { AreaFeatureType, Gate, PathProfile, Railing, Retain, LineFeatureType, P2, Side, SiteFeature } from './spec.ts';
 import { selfCrossing } from '../geom/opening-shapes.ts';
 import { ccw, clean, lengthOf } from '../geom/site-shape.ts';
+import { bedPlants, plantKeysProblem } from './plant-identity.ts';
 import { STAIR_RAIL_HEIGHT } from '../geom/stair-railing.ts';
 
 type Fail = (msg: string) => never;
@@ -65,6 +67,13 @@ export const ONLY: Record<string, string[]> = {
   fill: ['bed'],
   colors: ['bed'],
   density: ['bed'],
+  // what grows there (#1014, plant-identity.ts)
+  plants: ['bed'],
+  plant: ['hedge'],
+  cultivar: ['hedge'],
+  planted: ['hedge'],
+  soil: ['bed'],
+  moisture: ['bed'],
   depth: ['water', 'pool'],
   rim: ['water', 'wall', 'pool'],
   sides: ['deck', 'terrace'],
@@ -140,7 +149,7 @@ function feature(e: unknown, src: string, uid: string, floorIds: string[], fail0
   const fail: Fail = (m) => fail0(`${where}: ${m}`);
   for (const k of Object.keys(e)) {
     if (COMMON.includes(k) || PASS.includes(k) || MARKS.includes(k)) continue;
-    if (ONLY[k]) { if (!ONLY[k].includes(type)) fail(`'${k}' is only for ${ONLY[k].join(', ')}`); continue; }
+    if (ONLY[k]) { if (!ONLY[k].includes(type)) fail(`'${k}' is only for ${ONLY[k].join(', ')}${type === 'bed' && ['plant', 'cultivar', 'planted'].includes(k) ? ': a bed lists what grows in it under plants' : ''}`); continue; }
     fail(`'${k}' is not a key of a garden feature (keys: ${[...COMMON, ...Object.keys(ONLY).filter((x) => ONLY[x].includes(type)), ...PASS].join(', ')})`);
   }
   const num = (k: string, dflt: number, min = -Infinity, strict = false): number => {
@@ -253,6 +262,16 @@ function feature(e: unknown, src: string, uid: string, floorIds: string[], fail0
       out.density = num('density', 7, 0);
       if (out.density > 30) fail('density is at most 30 plants per square metre');
     }
+    if (e.soil !== undefined && e.soil !== null) out.soil = oneOf('soil', SOILS, 'unknown');
+    if (e.moisture !== undefined && e.moisture !== null) out.moisture = oneOf('moisture', MOISTURES, 'normal');
+  }
+  if (type === 'bed' && e.plants !== undefined && e.plants !== null) out.plants = bedPlants(e.plants, fail);
+  if (type === 'hedge') {
+    const why = plantKeysProblem(e);
+    if (why) fail(why.message);
+    if (e.plant) out.plant = e.plant;
+    if (e.cultivar) out.cultivar = e.cultivar;
+    if (e.planted !== undefined && e.planted !== null) out.planted = String(e.planted);
   }
   if (type === 'water') { out.depth = num('depth', 0.5, 0, true); out.rim = str('rim', 'stone'); }
   if (type === 'pool') { out.depth = num('depth', 1.4, 0.2); out.rim = str('rim', 'stone'); out.steps = steps(e.steps, fail); }

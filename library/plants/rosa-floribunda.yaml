@@ -1,0 +1,36 @@
+# Floribunda (cluster-flowered bedding) roses as a group. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: rosa-floribunda
+names: {scientific: Rosa (Floribunda-gruppen), sv: Rabattros, en: Floribunda rose, also: [Floribundaros, Klasblommig rabattros]}
+type: shrub
+uses: [cut-flower, edging, container]
+size: {height: [0.6, 1], spread: [0.5, 0.8], years_to_maturity: 3}
+evergreen: false
+hardiness: {zone: 4, note: "Several cultivars are given as zone 1-4, some only 1-3. Hardier than hybrid teas. The cultivar is what matters: put it on the plant."}
+sun: [sun]
+soil: {types: [loam, clay, humus-rich], note: "Deep and rich. Do not plant a rose where a rose has just grown."}
+moisture: [medium]
+bloom: {periods: [jun-3, oct-1], colours: [red, pink, white, yellow, orange], note: "Repeats in flushes from late June or early July until the frost."}
+pruning:
+  group: rose
+  prefer: [[apr-2, may-1]]
+  avoid: [[sep-1, mar-3]]
+  avoid_reason: "An autumn cut starts soft growth that freezes, and a cut too early in spring is hit by late frost. The old rule is to wait until the birch leaves are the size of a mouse's ear."
+  amount: "Everything dead out, then down to about 20-30 cm above the ground."
+  how: "It flowers on this year's shoots. Cut on a slant just above a bud that points outwards."
+care:
+  - {task: deadhead, when: [jul-1, sep-2], note: "Cut spent clusters back to the first full leaf."}
+  - {task: fertilise, when: [[apr-3, may-1], [jun-3, jul-1]], note: "Nothing after mid July, so that the wood ripens."}
+  - {task: winter-protect, when: [oct-3, nov-2], note: "Mound soil or compost 15-20 cm up round the base."}
+  - {task: uncover, when: [apr-1, apr-3]}
+  - {task: pest-check, when: [jun-1, aug-3], note: "Black spot, mildew, aphids."}
+cultivars:
+  - {name: Ledreborg, note: "White, zone 1-4, late June to late autumn."}
+  - {name: Astrid Lindgren, note: "Pink, about 1 m."}
+drawn: {as: bush, species: shrub}
+guessed: [size.spread, size.years_to_maturity, care, soil, pruning.avoid]
+sources:
+  - {name: "Blomsterlandet: Beskära rosor", url: "https://www.blomsterlandet.se/tips-rad/tradgard/rosor/beskara-rosor", for: [pruning]}
+  - {name: "Blomsterlandet: Floribundaros LEDREBORG", url: "https://www.blomsterlandet.se/tips-rad/vaxtinformation/utomhus/rosor/rabattrosor/floribundaros-ledreborg/", for: [hardiness, bloom, pruning.amount]}
+  - {name: "Blomsterlandet: Klasblommig rabattros 'Alain'", url: "https://www.blomsterlandet.se/tips-rad/vaxtinformation/tradgard/rosor/klaseblommande-ros/klasblommig-rabattros-alain/", for: [size.height]}
+  - {name: "Riksförbundet Svensk Trädgård: Beskära buskar (roses flower on new wood)", url: "https://svensktradgard.se/tradgardsrad/beskarning/beskara-buskar/", for: [pruning.group]}

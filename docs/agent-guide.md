@@ -39,7 +39,7 @@ A script of your own that writes `house.yaml` directly has no such net: use `edi
 
 ## Project folders (`project`, #398)
 A project folder `Name.hstudio/` holds `project.yaml`, `house.yaml`, `alts/`, `assets/` (models, textures, palettes,
-references, views), `private/` (records, measuring log and photos, links, annotations, the radio map) and `history/`; any command
+references, views), `private/` (records, measuring log and photos, links, annotations, the radio map, the garden journal) and `history/`; any command
 that takes `<house.yaml>` takes the folder. `hs project new Name.hstudio` makes an empty lot; `hs project info <path>
 [--json]` shows kind, paths, private files and warnings. `hs project migrate v.yaml [--dry-run]` copies a loose house
 and its sidecars into one (references become `assets/...`, alternatives included; `--move` removes the loose files
@@ -733,6 +733,22 @@ Not modelled yet: gable triangles, balconies, dormers' own roofs, terrain, neigh
 The editor's Live view has the same study under "Sun and time": date, time slider with sunrise and sunset, and hours per window of the viewed floor, in the browser's time zone (+y north).
 Code: `src/core/solar.ts` (NOAA position, sunrise/sunset, time zones), `src/core/sun-study.ts`, `src/cli/sun.ts`, `src/app/render-sun.ts`.
 
+## Sun on beds and lawns (`sun --beds`, #1015)
+
+`bun src/cli/main.ts sun <house.yaml> --beds [--year YYYY] [--lat N --lon E] [--north DEG] [--json]` prints for each `bed` and `lawn` in `site.features` the hours of direct sun a day in each month, and its class in the growing season (May to August; November to February in the south): **full sun** from 6 h a day, **part shade** from 3 h, **shade** below. The limits are the RHS's for midsummer; here they are held against the season's average.
+
+**Modelled under a clear sky from what is drawn, not measured.** JSON says `basis: modelled`; say so when you pass the numbers on.
+
+- **How**: every 7th day, every 15 minutes, at about a dozen points over a bed (two dozen over a lawn, none under the house or on paving, decks, ponds and beds). The number is the average; `least` and `most` are its darkest and sunniest point. The sun counts from 5° over the horizon: lower it is weak and nearly always behind something that is not drawn. `sun_up` is the most there could be.
+- **In the way**: walls, roofs, the building round a home, `site.context` neighbours, the ground, and trees, bushes (planted by a brush too) and hedges. `plants_take` is what the last three take of the season's hours. Not fences, garden walls, sheds, pergolas, balconies or trees off the drawing, so a bed by a high fence gets less than it says.
+- **Leaves**: a crown is solid in leaf. A bare deciduous tree or bush lets 70 % of the sun through (a rule of thumb), with the leaves of the simulated seasons (bare from late November to early April). Spruces, pines, columns, balls and hedges stay solid.
+- **In the bed**: its own bushes and a hedge wholly in it do not shade it; a tree in it does.
+- **Windows, terraces and the sun sensors for HA are not changed**: trees and hedges do not shade them. `solar` has its own trees (solid all year).
+- **Time**: 12 beds, a lawn and 163 garden things take about 2 s.
+- The conditions beside the sun, `site.climate` and a bed's `soil` and `moisture`: docs/format.md, Growing conditions. Never work out the zone from the position: ask the owner, who reads it at https://zonkartan.se/.
+
+Code: `src/core/garden-sun.ts` (`gardenSun`, pure), `src/core/crowns.ts` (shared with `solar`), `src/core/climate.ts`.
+
 ## Solar panels: shade and yield (`solar`, #962)
 
 `bun src/cli/main.ts solar <house.yaml> [--date YYYY-MM-DD[,..]] [--lat N --lon E] [--north DEG] [--tz ZONE|H] [--json]` prints for each group of panels (`solar:` on a roof) what shades it hour by hour and what it would make under a clear sky, on the dates (default: solstices and equinoxes) and over the year of the first date: the share in the sun by month and hour, kWh a month, what takes the most and which panels lose most. The options are those of `sun`.
@@ -1093,6 +1109,27 @@ A floor's `hidden:` list holds runs of `kind` wire|pipe|heating|drain|stud|insul
 **Privacy**: photos and receipts go in the private records sidecar `<house>.records.yaml` under the run's id (`hs records house.yaml set <run-id> photos+=a.jpg receipts+=r.pdf`); they are never exportable. The runs themselves are left out of GLB, twin.json, the viewer bundle and the publish draft unless `hidden_export: true`, and then without notes.
 **Changing runs** (`hs edit`, the same commands the editor uses): `hidden.add {kind, floor, path}` or `{kind, in_wall: {wall, along | points: [[along, height], ...], depth?, side?}}` with `z`, `size`, `confirmed`, `guessed`, `id` (one is made: wire-1); `hidden.set {id, ...}` (the `in_wall` keys given are changed, `null` removes a key); `hidden.delete {id}`. A quantity marked `confirmed` changes only with `{"op":"unlock","quantities":["wire-1:position"]}` (CLI: `--unlock wire-1:position`), only on the owner's say-so; it then loses the mark unless `reconfirm`. Never enter a run you have not been told or shown: a guess is `guessed`.
 Not yet: runs across floors (a riser), wall-to-wall routing, a clash check with new openings, moving `path` runs with a moved building, photo handling beyond `hs records`.
+## What is planted (`garden list`, #1014)
+`hs garden list house.yaml [--json]`: read-only, everything planted, bed by bed: the plant, its variety, when it was planted, how many and the thing's uid. "no plant yet": the file does not say which plant it is. JSON rows: `{uid, src, kind, name, bed, plant, cultivar, planted, count, at}`, null for what is not said or not known. `kind: bed` is a plant listed under a drawn bed's `plants`, and its `uid` is the bed's. A thing whose middle lies inside a drawn bed has that bed.
+Say which plant something is with `hs edit` (docs/format.md, Which plant it is); it never changes how the thing is drawn, and null clears a key:
+```
+[{"op":"item.set","id":"site:bush:bush-3","plant":"syringa-vulgaris","cultivar":"Mme Lemoine","planted":2019},
+ {"op":"feature.set","feature":"Back hedge","plant":"fagus-sylvatica"},
+ {"op":"feature.set","feature":"Long bed","plants":[{"plant":"salvia-nemorosa","count":7},{"plant":"hosta-sieboldiana"}]},
+ {"op":"planting.set","id":"planting-1","plant":"molinia-caerulea"}]
+```
+`plants` is the bed's whole list: read it first (`hs inspect house.yaml --id "<bed uid>" --fields plants`) and send it back with your change. `inspect` lists drawn things and plantings only with `--kind feature`, `--kind planting` or `--id`. Never guess a plant from its drawn shape: ask the owner, or say that it is a guess.
+
+## What to do in the garden (`garden tasks`, `done`, `observe`, #1016)
+`hs garden tasks house.yaml [--from DATE] [--to DATE] [--today DATE] [--bed NAME|ID] [--year [YYYY]] [--json]`: read-only. What to prune, feed, divide, water and protect, for each thing whose `plant` is in the library: four weeks from today and what was missed in the last four, by week, or with `--year` month by month. A pruning task has its good time, the time to avoid and why, how much and how. `[guessed: ...]` names what nobody found in a source: say so when you pass the advice on. The same task on the same plant in one bed is one line with a count. Times are for growing zone 3 and are not moved to the garden's own zone; the output says so.
+JSON v1: `{version, from, to, today, reference_zone, zone, cautions, tasks, unknown, no_plant}`; a task has `ref, task, plant, names, things, bed, count, from, to, windows, state, avoid, avoid_reason, avoid_now, amount, how, instruction, notes, certainty, guessed` and `group` (or `month` with `--year`). `state`: `overdue`, `due`, `upcoming`, `passed` (cannot be caught up, such as watering), `done`, `skipped`, `not-this-year` (`why_not` says why). `unknown` lists plants the library does not have.
+`hs garden done house.yaml <ref> [--date DATE] [--note TEXT] [--skip] [--dry-run]` notes a task as done, or skipped for that year. A ref is `<id>:<task>:<year>` (`.2`: the second time that year), or `<bed id>/<plant>:<task>:<year>` for a plant in a bed, and is the same from run to run.
+`hs garden observe house.yaml <thing|plant> <what> [--date DATE] [--note TEXT] [--dry-run]` notes something seen (`bloom_start`, `harvest`, `lost` ...); a plant in a bed's list is `<bed>/<plant>`. Only note what the owner says was done or seen.
+Both write the private `<house>.garden.yaml` only (docs/format.md, The garden journal), never the house file. Exit codes: 0 done, 1 wrong usage or no such task, 2 a file cannot be read. Code: `src/core/garden-tasks.ts` (rules, with their source), `src/core/garden-journal.ts`.
+
+## Bloom periods against what was seen (`garden check-plants`, #1022)
+`hs garden check-plants [--json]`: read-only, takes no house. Compares each plant record's bloom in `library/plants` with the days the species was reported in flower in Sweden at 58.5-60.5°N (`library/plants-observed/flowering.json`, 10th to 90th percentile) and lists those more than one third of a month apart, with both values and the number of records. The reports are days of sightings of mostly wild plants, a little after the real start and with long late tails: a difference is a question for the owner, never a reason to change a record or a certainty mark yourself. See docs/garden-observed.md.
+
 ## Schedules (`schedule`, #408)
 `hs schedule house.yaml [rooms|finishes|openings|items|areas|all] [--csv out.csv] [--html out.html] [--json]`: read-only tables from the model. `rooms`: floor, area, perimeter, ceiling height, floor finish, wall finishes, and ceiling finishes when a room has one. `finishes`: per material, floor m² and wall m² (faces looking into a room, net of openings; bands count as their own material) with the rooms. `openings`: id, type, style, width × height, sill, wall, the rooms on each side, swing and the room a door opens into. `items`: counts per type and model with rooms. `areas` (#882): per building living, secondary, footprint and gross area after SS 21054, an estimate; a room's `counts_as` (`room.set`) moves it between the sums (docs/format.md, Area totals). Values carry their certainty mark (✓ confirmed, ~ guessed; a total or a sum takes the weakest of its parts); in CSV the marks are in a closing `marks` column. `--html` writes one printable A4 page with totals, the house name and date; `--csv` one file (a `schedule` column when several). With neither, text tables. Code: src/core/schedules.ts (pure), src/cli/schedule.ts. A "Schedules" menu entry in the editor can call `schedules(raw, house)` then `toHtml(list, house.name, date)` and open the result.
 

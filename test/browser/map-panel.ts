@@ -120,6 +120,20 @@ try {
   await group.evaluate((e) => e.scrollIntoView({ block: 'start' }));
   await shot(page, 'panel-light');
 
+  // the growing conditions (#1015): each choice is one step, and the zone is only what the person says
+  const climate = async () => (await site(page)).climate;
+  assert.equal(await group.locator('#hs-climate-zone').inputValue(), '', 'a place on the map gives no zone');
+  await group.locator('#hs-climate-zone').selectOption('3'); await settle(page);
+  await group.locator('#hs-climate-source').fill('zonkartan.se 2026-12');
+  await group.locator('#hs-climate-source').press('Enter'); await settle(page);
+  await group.locator('#hs-climate-soil').selectOption('clay'); await settle(page);
+  assert.deepEqual(await climate(), { zone: 3, zone_source: 'zonkartan.se 2026-12', soil: 'clay' });
+  assert.equal(await group.locator('#hs-climate-zone').inputValue(), '3');
+  await group.locator('[data-climate]').evaluate((e) => e.scrollIntoView({ block: 'start' }));
+  await shot(page, 'climate');
+  await page.evaluate(() => (window as any).studio.ed.undo()); await settle(page);
+  assert.deepEqual(await climate(), { zone: 3, zone_source: 'zonkartan.se 2026-12' }, 'one undo step');
+
   // pick the point on the plan: Escape cancels, then a click near a corner takes the corner
   await group.locator('[data-place=pick]').click();
   await page.locator('.geo-pick').waitFor();

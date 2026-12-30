@@ -1,0 +1,29 @@
+# Snowdrop. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: galanthus-nivalis
+names: {scientific: Galanthus nivalis, sv: Snödroppe, en: Snowdrop}
+type: bulb
+uses: [naturalising, woodland]
+size: {height: [0.1, 0.2], spread: [0.05, 0.1], years_to_maturity: 2}
+evergreen: false
+hardiness: {note: "Bulbs have no zone. Hardy and long-lived; spreads slowly into drifts."}
+sun: [part-shade, shade, sun]
+soil: {types: [humus-rich, well-drained], note: "Leaf mould; must not bake dry in summer."}
+moisture: [moist, medium]
+bloom: {periods: [mar-1, apr-1], colours: [white], note: "The first flower of the year, through the snow. Sources say February to March for Sweden as a whole; in zone 3 mostly March."}
+pruning:
+  group: bulb
+  avoid: [[apr-1, may-2]]
+  avoid_reason: "Let the leaves die back by themselves, six to eight weeks; cut green they starve the bulb."
+care:
+  - {task: plant, when: [sep-1, oct-1], note: "Early autumn, about 5-8 cm deep. The small bulbs dry out fast: plant them the day they arrive."}
+  - {task: divide, when: [apr-1, apr-3], every_years: 4, note: "The best way to spread them: lift a clump right after flowering while the leaves are green and replant in groups of 3-5."}
+cultivation: {depth: 0.06, spacing: 0.05}
+cultivars:
+  - {name: Flore Pleno, note: "Double."}
+drawn: {as: bed}
+guessed: [hardiness, bloom.periods, size.spread, size.years_to_maturity, pruning.avoid]
+sources:
+  - {name: "Odla.nu: Snödroppe, Galanthus nivalis", url: "https://www.odla.nu/blogs/vaextlexikon/snodroppe", for: [bloom, care]}
+  - {name: "Blomsterlandet: Snödroppe, Galanthus nivalis", url: "https://www.blomsterlandet.se/tips-rad/tradgard/blomsterlok/snodroppe-galanthus-nivalis/", for: [sun, soil, care]}
+  - {name: "Wexthuset: Snödroppar, odling och fakta", url: "https://www.wexthuset.com/fakta-och-rad/skotselrad-om-vaxter-i-kruka-och-tradgard/fakta-och-tips-om-lok-knolvaxter/snodroppe-fakta-och-odlingsrad", for: [size.height, care]}

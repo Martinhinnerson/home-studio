@@ -39,6 +39,11 @@ site:
   outdoor:
     - {id: a, type: tree, shape: conifer, at: [-4, -4], r: 2, h: 10, name: North spruce}   # by the gate
     - {id: b, type: tree, at: [6, -4], r: 1.5, trunk: 2}
+  features:
+    - {id: bed, type: bed, name: Long bed, points: [[12, 8], [18, 8], [18, 12], [12, 12]]}   # sunny
+    - {id: hedge, type: hedge, points: [[-10, 14], [8, 14]]}
+  plantings:
+    - {id: grasses, species: grass, area: [[-10, -9], [-6, -9], [-6, -7], [-10, -7]]}
 floors:
   - id: ground
     name: Ground floor
@@ -301,6 +306,46 @@ try {
     await p.locator('#panel .tree-kind').waitFor();
     assert.deepEqual(await p.locator('#panel .tree-kind button').allTextContents(), language === 'sv' ? ['Lövträd', 'Björk', 'Gran', 'Tall'] : ['Round', 'Birch', 'Spruce', 'Pine']);
     assert.deepEqual(await pressed(), [language === 'sv' ? 'Gran' : 'Spruce']);
+    // which plant it is (#1014): typed, cleared, undone; a hedge, a planting and a bed's list the same way
+    const at = (path: string) => p.evaluate((path) => path.split('.').reduce((o: any, k) => o?.[k], (window as any).studio.ed.raw.site), path);
+    const type = async (id: string, value: string) => { const f = p.locator(`#panel [id="${id}"]`); await f.fill(value); await f.press('Enter'); await tr.ready(); };
+    const pickOne = async (id: string) => { await select(id); if (size.width <= 820) await p.locator('#panel-tabs [data-tab=properties]').click(); };
+    const untouched = await source();
+    await type('item-plant', 'Picea abies');
+    await type('item-cultivar', 'Nidiformis');
+    await type('item-planted', '2019');
+    assert.deepEqual([await at('outdoor.0.plant'), await at('outdoor.0.cultivar'), await at('outdoor.0.planted')], ['picea-abies', 'Nidiformis', 2019]);
+    assert.equal(await p.locator('#item-plant').inputValue(), 'picea-abies');
+    await p.locator('#item-plant').scrollIntoViewIfNeeded();
+    await p.screenshot({ path: join(shots, `plant-tree-${size.width}.png`) });
+    await type('item-planted', 'last spring');
+    assert.equal(await at('outdoor.0.planted'), 2019, 'a date that is none is not written');
+    await type('item-planted', '');
+    assert.equal(await at('outdoor.0.planted'), undefined);
+    await pickOne('hedge');
+    await type('feature-plant', 'fagus-sylvatica');
+    assert.equal(await at('features.1.plant'), 'fagus-sylvatica');
+    await p.evaluate(() => { const { ed } = (window as any).studio; ed.select(ed.selectionFrom({ src: 'site.plantings[0]' })); });
+    if (size.width <= 820) await p.locator('#panel-tabs [data-tab=properties]').click();
+    await type('planting-plant', 'molinia-caerulea');
+    assert.equal(await at('plantings.0.plant'), 'molinia-caerulea');
+    await pickOne('bed');
+    await type('bed-plant-add', 'Salvia nemorosa');
+    await type('bed-count-0', '7');
+    await type('bed-plant-add', 'hosta-sieboldiana');
+    await type('bed-planted-1', '2024-05-12');
+    assert.deepEqual(await at('features.0.plants'), [{ plant: 'salvia-nemorosa', count: 7 }, { plant: 'hosta-sieboldiana', planted: '2024-05-12' }]);
+    await p.locator('#bed-plant-add').scrollIntoViewIfNeeded();
+    await p.screenshot({ path: join(shots, `plant-bed-${size.width}.png`) });
+    assert.ok(await p.evaluate(() => document.documentElement.scrollWidth) <= size.width, 'the bed\'s rows fit');
+    await p.locator('#panel button[aria-label$=": salvia-nemorosa"]').click();
+    await tr.ready();
+    assert.deepEqual(await at('features.0.plants'), [{ plant: 'hosta-sieboldiana', planted: '2024-05-12' }]);
+    for (let i = 0; i < 20 && await source() !== untouched; i++) { await p.keyboard.press('Control+z'); await tr.ready(); }
+    assert.equal(await source(), untouched, 'undo takes each change back');
+    await pickOne('a');
+    await p.locator('#panel .tree-kind').waitFor();
+
     const spruce = await drawn(), before = await source();
     await p.locator('#panel .tree-kind').scrollIntoViewIfNeeded();
     await p.screenshot({ path: join(shots, `tree-spruce-${size.width}.png`) });

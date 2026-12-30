@@ -1,0 +1,40 @@
+# Panicle hydrangea. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: hydrangea-paniculata
+names: {scientific: Hydrangea paniculata, sv: Vipphortensia, en: Panicle hydrangea, also: [Syrenhortensia]}
+type: shrub
+uses: [specimen, cut-flower, container]
+size:
+  height: [1, 2.5]
+  spread: [1, 2]
+  years_to_maturity: 6
+  note: "Cultivars run from 0.5 m to over 2 m."
+evergreen: false
+hardiness: {zone: 4, note: "Many cultivars are given as zone 1-4, some 1-5 and some only 1-3: check the cultivar."}
+sun: [sun, part-shade]
+soil: {types: [humus-rich, loam], note: "Not chalky; likes an acid-soil fertiliser."}
+moisture: [medium, moist]
+bloom: {periods: [jul-3, sep-3], colours: [white, cream, pink], note: "Opens white or lime and turns pink towards autumn. Early cultivars start in June, late ones run into October."}
+winter: {periods: [oct-1, mar-2], what: "The dried flower heads stay on and catch frost."}
+pruning:
+  group: spring-hard
+  prefer: [[mar-2, apr-2]]
+  avoid: [[may-2, jul-3]]
+  avoid_reason: "It flowers on this year's shoots: a cut after growth has started removes the summer's flowers."
+  amount: "Hard: last year's shoots back to one or two pairs of buds on a framework, or by about a third for a larger, looser bush."
+  how: "Every spring before the leaves open. Harder pruning gives fewer and larger panicles."
+care:
+  - {task: fertilise, when: [apr-3, may-2], note: "Once in spring, a fertiliser for acid-soil plants."}
+  - {task: water, when: [jun-1, aug-3], note: "Wilts quickly in dry weeks, most of all in sun."}
+  - {task: mulch, when: [may-1, may-3]}
+cultivars:
+  - {name: Limelight, note: "Lime, then white and pink."}
+  - {name: Wim's Red, note: "1.5-2 m, zone 1-4 (5)."}
+  - {name: Grandiflora, note: "The old syrenhortensia."}
+drawn: {as: bush, species: shrub}
+guessed: [size.years_to_maturity, winter, pruning.amount, pruning.avoid, moisture]
+sources:
+  - {name: "Plantagen: Vipphortensia, plantering och skötsel", url: "https://plantagen.se/vipphortensia.html", for: [size, hardiness, care]}
+  - {name: "Splendor Plant: Hydrangea paniculata 'Wim's Red'", url: "https://www.splendorplant.se/sortiment/hydrangea-paniculata-wim-s-red-pbr-hydpanwr4050c050", for: [size, hardiness]}
+  - {name: "Riksförbundet Svensk Trädgård: Beskära buskar", url: "https://svensktradgard.se/tradgardsrad/beskarning/beskara-buskar/", for: [pruning.group, pruning.prefer]}
+  - {name: "Hornbach: Vipphortensia 'Pinky Winky'", url: "https://www.hornbach.se/p/vipphortensia-floraself-hydrangea-paniculata-pinky-winky-40-60cm-co-5l/7261859/", for: [bloom, hardiness]}

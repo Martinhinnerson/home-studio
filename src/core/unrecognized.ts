@@ -8,6 +8,7 @@
 import { unknownType } from '../geom/furniture.ts';
 import { TYPES } from '../geom/furniture-shapes.ts';
 import { HOUSE_SCHEMA, pathString } from './validate.ts';
+import { isPlantType, PLANT_TYPES, plantedProblem } from './plant-identity.ts';
 import { radarProblems } from './radar.ts';
 import { peopleProblem } from './whereabouts.ts';
 
@@ -82,6 +83,14 @@ export function unrecognized(raw: any): string[] {
     things(floor.devices, ['floors', f, 'devices']);
   });
   things(raw?.site?.outdoor, ['site', 'outdoor']);
+  // #1014: a planting date nobody can read was always passed over, so it is said here and is no error
+  list(raw?.site?.outdoor).forEach((item, i) => {
+    if (!isObj(item) || typeof item.type !== 'string') return;
+    const grows = isPlantType(item.type), at = ['site', 'outdoor', i];
+    for (const k of ['plant', 'cultivar']) if (!grows && item[k] !== undefined) out.push(`${pathString([...at, k])}: '${k}' is only read on ${PLANT_TYPES.join(', ')}`);
+    const why = grows && item.planted !== undefined && item.planted !== null ? plantedProblem(item.planted) : null;
+    if (why) out.push(`${pathString([...at, 'planted'])}: ${why}`);
+  });
   const who = raw?.people === undefined || raw.people === null ? null : peopleProblem(raw.people);
   if (who) out.push(who);
   for (const [id, model] of Object.entries(isObj(raw?.models) ? raw.models : {})) {

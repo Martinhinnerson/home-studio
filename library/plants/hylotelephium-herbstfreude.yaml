@@ -1,0 +1,27 @@
+# Sedum 'Herbstfreude' (Autumn Joy). Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: hylotelephium-herbstfreude
+names: {scientific: Hylotelephium 'Herbstfreude', sv: Kärleksört, en: Sedum Autumn Joy, also: [Sedum 'Herbstfreude', Höstglädje]}
+type: perennial
+uses: [pollinators, cut-flower, edging]
+size: {height: [0.4, 0.6], spread: [0.4, 0.6], years_to_maturity: 3}
+evergreen: false
+hardiness: {class: A}
+sun: [sun, part-shade]
+soil: {types: [well-drained, sandy, poor], note: "Flops in rich, moist soil."}
+moisture: [dry, medium]
+bloom: {periods: [aug-2, oct-2], colours: [pink, red], note: "Flat heads that open dusky pink and darken to rust red; full of bees and butterflies."}
+foliage: {periods: [may-2, aug-1], colours: [green], note: "Fleshy grey-green mounds, with pale green buds like broccoli from July."}
+winter: {periods: [oct-3, mar-2], what: "The brown seed heads stand through the winter."}
+pruning:
+  group: cut-back
+  prefer: [[mar-3, apr-2]]
+  amount: "Last year's stems down to the ground, above the new rosettes."
+care:
+  - {task: divide, when: [apr-2, may-1], every_years: 4, note: "When the clump opens in the middle."}
+drawn: {as: bed, species: shrub}
+guessed: [size.spread, size.years_to_maturity, foliage, winter, pruning, care, moisture]
+sources:
+  - {name: "Splendor Plant: Hylotelephium 'Herbstfreude'", url: "https://www.splendorplant.se/sortiment/hylotelephium-herbstfreude-hyloher-v9454c035", for: [size.height, bloom, sun, soil]}
+  - {name: "Essunga Plantskola: Hylotelephium 'Herbstfreude'", url: "https://essungaplantskola.se/katalog/perenner/alla-perenner/hylotelephium-herbstfreude/", for: [size.height]}
+  - {name: "Blomsterlandet: Kärleksört 'Herbstfreude'", url: "https://www.blomsterlandet.se/produkter/vaxter/utomhus/perenner/halvhoga-perenner/karleksort-herbstfreude-26069/", for: [bloom, hardiness]}

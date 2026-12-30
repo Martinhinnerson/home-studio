@@ -17,7 +17,7 @@
 // Modelled obstructions: the house's walls (every floor and detached building) and roof slopes, the building it is in
 // (site.within), the neighbours from
 // site.context (prisms of their footprint and height), and the terrain. Not modelled: gables, balconies, trees,
-// fences, weather. A window is sampled at its centre; a terrace at a few points over its top and counts as in sun
+// fences, weather (trees and hedges shade the beds of garden-sun.ts, not these). A window is sampled at its centre; a terrace at a few points over its top and counts as in sun
 // when at least half of them are.
 import type { Floor, House, P2, SiteFeature } from './spec.ts';
 import type { ContextBuilding } from './geo.ts';

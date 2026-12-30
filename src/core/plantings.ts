@@ -5,6 +5,7 @@
 // rescaled or another species. This reads the file's list into Planting with every default filled in.
 
 import type { P2 } from './spec.ts';
+import { plantKeysProblem } from './plant-identity.ts';
 import { selfCrossing } from '../geom/opening-shapes.ts';
 
 /** What a species is built as: an existing garden thing (tree or bush) with its shape and radius. */
@@ -42,10 +43,13 @@ export interface Planting {
   scale_range: [number, number];
   /** When it was planted (a year or YYYY-MM-DD): a simulated season grows it from then (#326). */
   planted?: string;
+  /** Which plant they are (#1014): never how they are drawn, which `mix` says. */
+  plant?: string;
+  cultivar?: string;
   overrides: Record<number, PlantingOverride>;
 }
 
-export const PLANTING_KEYS = ['id', 'name', 'species', 'mix', 'area', 'spacing', 'density', 'seed', 'jitter', 'scale_range', 'overrides', 'planted'];
+export const PLANTING_KEYS = ['id', 'name', 'species', 'mix', 'area', 'spacing', 'density', 'seed', 'jitter', 'scale_range', 'overrides', 'plant', 'cultivar', 'planted'];
 
 const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === 'object' && !Array.isArray(v);
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -101,6 +105,10 @@ export function planting(e: unknown, src: string, fail0: (m: string) => never): 
     if (!Array.isArray(s) || s.length !== 2 || !isNum(s[0]) || !isNum(s[1]) || s[0] <= 0 || s[1] < s[0]) fail('scale_range is [min, max], 0 < min <= max');
     out.scale_range = [s[0], s[1]];
   }
+  const why = plantKeysProblem(e, ['plant', 'cultivar']);
+  if (why) fail(why.message);
+  if (e.plant) out.plant = e.plant;
+  if (e.cultivar) out.cultivar = e.cultivar;
   if (e.planted !== undefined && e.planted !== null) {
     if (!/^\d{4}(-\d\d(-\d\d)?)?$/.test(String(e.planted))) fail('planted is a year or a date YYYY-MM-DD');
     out.planted = String(e.planted);

@@ -15,6 +15,7 @@ import { parseLength } from '../units.ts';
 import { OpError } from '../edit-ops.ts';
 import { checkBelongs } from '../belongs.ts';
 import { FEATURE_TYPES, ONLY } from '../site-features.ts';
+import { PLANT_KEYS, plantKeysProblem } from '../plant-identity.ts';
 import { areaOf, lengthOf } from '../../geom/site-shape.ts';
 import { pushOutline, sideIndex } from '../../geom/block-solid.ts';
 import { edgeFacing, levels as levelsOf, sideOf } from '../../geom/site-features.ts';
@@ -23,11 +24,11 @@ import { middleOf, turned } from '../../geom/turn-outline.ts';
 
 export const GARDEN_TYPES = Object.keys(FEATURE_TYPES);
 /** Every key feature.add takes besides `type`; feature.set takes them all but `type` and `id`. */
-export const FEATURE_FIELDS = ['name', 'id', 'points', 'width', 'thickness', 'height', 'material', 'z', 'level', 'radius', 'closed', 'style', 'pattern', 'fill', 'colors', 'density',
+export const FEATURE_FIELDS = ['name', 'id', 'points', 'width', 'thickness', 'height', 'material', 'z', 'level', 'radius', 'closed', 'style', 'pattern', 'fill', 'colors', 'density', 'soil', 'moisture', 'plants', ...PLANT_KEYS,
   'depth', 'rim', 'sides', 'under', 'steps', 'railing', 'kerbs', 'profile', 'widths', 'spacing', 'centre', 'retain', 'handrail', 'on', 'stair', 'side', 'from', 'to', 'building', 'entity', 'kind', 'alert', 'alert_text'];
 export const GATE_FIELDS = ['at', 'width', 'hinge', 'opens', 'swing', 'open', 'height', 'material', 'name', 'entity'];
-const ORDER = ['type', 'name', 'id', 'building', 'points', 'closed', 'width', 'thickness', 'height', 'material', 'style', 'pattern', 'fill', 'colors', 'density', 'depth', 'rim', 'sides', 'under',
-  'steps', 'railing', 'kerbs', 'profile', 'widths', 'spacing', 'handrail', 'centre', 'retain', 'radius', 'on', 'stair', 'side', 'from', 'to', 'z', 'level', 'gates', 'entity', 'kind', 'alert', 'alert_text'];
+const ORDER = ['type', 'name', 'id', 'building', 'points', 'closed', 'width', 'thickness', 'height', 'material', 'style', 'pattern', 'fill', 'colors', 'density', 'soil', 'moisture', ...PLANT_KEYS, 'depth', 'rim', 'sides', 'under',
+  'steps', 'railing', 'kerbs', 'profile', 'widths', 'spacing', 'handrail', 'centre', 'retain', 'radius', 'on', 'stair', 'side', 'from', 'to', 'z', 'level', 'gates', 'plants', 'entity', 'kind', 'alert', 'alert_text'];
 
 export type GardenCommand = { op: string; [k: string]: unknown };
 export type GardenTarget = { kind: 'feature'; i: number; gate?: number };
@@ -36,7 +37,7 @@ type Len = (v: unknown, field: string, signed?: boolean) => number;
 
 /** For COMMANDS in src/app/commands.ts (edit --help). */
 export const GARDEN_COMMANDS = [
-  { op: 'feature.add', fields: ['type', ...FEATURE_FIELDS, 'as'], summary: `add a garden feature to site.features: type ${GARDEN_TYPES.join('|')}; points (a line's centre line, at least 2, or an area's outline, at least 3), width, height, material, z/level (base), radius (rounded corners), closed; style (fence: picket|board|panel|mesh|glass), pattern (paving), kerbs (path, driveway: true or {material, width 0.05, height 0.03}), fill (bed), colors and density (bed: flowers on it, per m²), centre (road: dashed|solid|none, default dashed), depth and rim (pond; pool: depth 1.4, rim = coping; a pool's z is its rim level above the garden, and with terrain the ground round it is held flat there), sides and steps (deck, terrace: "s" or {side, width, offset}; pool: steps down inside), under (deck: posts, a jetty or boardwalk on posts, open beneath; solid, the default), railing (deck, terrace: true or {style, height, material, sides, gaps}; free sides only), profile (path, driveway: {stations: [{at|point, z}], max_slope, landings, runout}), widths (path, driveway, road: [{at|point, width}]), retain (wall: {upper, lower}, a retaining wall: the ground's height above grade on its left and right, looking along it; height is then the parapet above the upper side, default 0). building: the building it belongs to (a detached building\'s name, or house): it then goes with it. Without an id the uid is site:<type>:<name>. Alias names it`, example: '{"op":"feature.add","type":"path","name":"Garden path","points":[[3,-9],[3,-4.5],[5,-2.5]],"width":1.1,"material":"gravel","as":"path"}' },
+  { op: 'feature.add', fields: ['type', ...FEATURE_FIELDS, 'as'], summary: `add a garden feature to site.features: type ${GARDEN_TYPES.join('|')}; points (a line's centre line, at least 2, or an area's outline, at least 3), width, height, material, z/level (base), radius (rounded corners), closed; style (fence: picket|board|panel|mesh|glass), pattern (paving), kerbs (path, driveway: true or {material, width 0.05, height 0.03}), fill (bed), colors and density (bed: flowers on it, per m²), plants (bed: what grows in it, [{plant, count, cultivar, planted}], the whole list), plant, cultivar and planted (hedge: which plant it is, an id such as fagus-sylvatica, and since when), soil (bed: sand|loam|clay|peat|unknown, where it is not as site.climate) and moisture (bed: dry|normal|moist|wet), centre (road: dashed|solid|none, default dashed), depth and rim (pond; pool: depth 1.4, rim = coping; a pool's z is its rim level above the garden, and with terrain the ground round it is held flat there), sides and steps (deck, terrace: "s" or {side, width, offset}; pool: steps down inside), under (deck: posts, a jetty or boardwalk on posts, open beneath; solid, the default), railing (deck, terrace: true or {style, height, material, sides, gaps}; free sides only), profile (path, driveway: {stations: [{at|point, z}], max_slope, landings, runout}), widths (path, driveway, road: [{at|point, width}]), retain (wall: {upper, lower}, a retaining wall: the ground's height above grade on its left and right, looking along it; height is then the parapet above the upper side, default 0). building: the building it belongs to (a detached building\'s name, or house): it then goes with it. Without an id the uid is site:<type>:<name>. Alias names it`, example: '{"op":"feature.add","type":"path","name":"Garden path","points":[[3,-9],[3,-4.5],[5,-2.5]],"width":1.1,"material":"gravel","as":"path"}' },
   { op: 'feature.set', fields: ['feature', 'type', ...FEATURE_FIELDS.filter((k) => k !== 'id'), 'railings'], summary: 'change a feature (its uid, name, "site.features[i]" or an alias): points and any key of feature.add; building: the building it belongs to (a detached building\'s name, or house), so that it goes with it; null removes a key (back to the type\'s default). type retypes it within its shape (line to line, area to area); its id and name stay, and keys the new type does not take are dropped. New points for a deck or terrace take the railings standing on it (`on`) along: all of it moved, or the corners and edges they stand on; an outline with another number of points leaves them, and so does railings: false', example: '{"op":"feature.set","feature":"Garden path","width":1.4}' },
   { op: 'feature.push', fields: ['feature', 'edge', 'by'], summary: 'move one edge of a feature by metres along its normal (#747): an area\'s edge out (negative: in), its neighbouring edges keeping their directions, so a deck or terrace grows or shrinks on that side; a line\'s segment to its left looking along the line (negative: right). edge is the number of an edge (from point k to k + 1) or, for an area, n/s/e/w (the edge that faces that way). Steps, railing sides and gates stay as they are; the railings standing on a deck or terrace follow the edge they stand on', example: '{"op":"feature.push","feature":"Deck","edge":"s","by":1.5}' },
   { op: 'feature.rotate', fields: ['feature', 'by', 'about'], summary: 'turn a feature by degrees, counter-clockwise (negative: clockwise), about its middle or the point about [x, y] (#850): its points turn, a deck\'s or terrace\'s steps and railing sides keep to their edges, gates stay where they are along the line, and the railings standing on it turn with it', example: '{"op":"feature.rotate","feature":"Deck","by":15}' },
@@ -144,6 +145,8 @@ function keys(c: GardenCommand, fields: string[], len: Len): Record<string, unkn
   put('z', (v) => r3(len(v, 'z', true)));
   put('colors', (v) => (Array.isArray(v) ? v.map((c, i) => material(c, `colors[${i}]`)) : fail('colors is a list of material ids or "#rrggbb"', 'colors')));
   put('density', (v) => { if (typeof v !== 'number' || !(v >= 0 && v <= 30)) fail('density is flowers per square metre, 0 to 30', 'density'); return v; });
+  for (const k of PLANT_KEYS) put(k, (v) => { const why = plantKeysProblem({ [k]: v }); if (why) fail(why.message, k); return v; });
+  put('plants', (v) => (Array.isArray(v) ? v : fail('plants is a list of what grows in the bed: [{plant, count, cultivar, planted}]', 'plants')));   // the normalizer checks the entries
   put('building', (v) => v);      // checked against the house's buildings by checkOwner
   put('level', (v) => { if (typeof v !== 'string' || !v) fail('level is a floor id', 'level'); return v; });
   put('closed', (v) => { if (typeof v !== 'boolean') fail('closed is true or false', 'closed'); return v; });
@@ -181,7 +184,7 @@ function keys(c: GardenCommand, fields: string[], len: Len): Record<string, unkn
   put('profile', (v) => prof(v, 'profile'));
   put('widths', (v) => (v === false ? null : Array.isArray(v) ? JSON.parse(JSON.stringify(v), (_k, x) => (typeof x === 'number' ? r3(x) : x)) : fail('widths is a list of {at, width} or {point, width}', 'widths')));
   put('railing', (v) => (v === false ? null : v === true || isObj(v) ? v : fail('railing is true or {style, height, material, sides, gaps}', 'railing')));
-  for (const k of ['style', 'centre', 'pattern', 'fill', 'entity', 'kind', 'alert', 'alert_text']) put(k, (v) => v);
+  for (const k of ['style', 'centre', 'pattern', 'fill', 'soil', 'moisture', 'entity', 'kind', 'alert', 'alert_text']) put(k, (v) => v);
   return out;
 }
 
@@ -189,9 +192,21 @@ const write = (doc: HouseDocument, path: (string | number)[], values: Record<str
   const now = doc.get(path) as Record<string, unknown>;
   for (const [k, v] of Object.entries(values)) {
     if (v === null) { if (now[k] !== undefined) doc.remove([...path, k]); }
+    else if (k === 'plants' && Array.isArray(v) && v.length && Array.isArray(now[k])) writeList(doc, [...path, k], now[k], v);
     else if (JSON.stringify(v) !== JSON.stringify(now[k])) doc.set([...path, k], v);
   }
 };
+/** A bed's plants, only the entries that differ, so that each of the others keeps its comments. */
+function writeList(doc: HouseDocument, path: (string | number)[], was: unknown[], next: unknown[]) {
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+  let head = 0, tail = 0;
+  while (head < was.length && head < next.length && same(was[head], next[head])) head++;
+  while (tail < was.length - head && tail < next.length - head && same(was[was.length - 1 - tail], next[next.length - 1 - tail])) tail++;
+  const old = was.length - tail, now = next.length - tail;
+  for (let i = head; i < Math.min(old, now); i++) doc.set([...path, i], next[i]);
+  for (let i = old - 1; i >= now; i--) doc.remove([...path, i]);
+  for (let i = old; i < now; i++) doc.insert(path, i, next[i]);
+}
 
 /** A feature's entry in the file with its keys in reading order. */
 const ordered = (e: Record<string, unknown>) => Object.fromEntries(Object.entries(e).sort(([a], [b]) => (ORDER.indexOf(a) + 1 || 99) - (ORDER.indexOf(b) + 1 || 99)));

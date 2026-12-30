@@ -7,6 +7,7 @@ import type { HouseDocument } from '../document.ts';
 import { uidKey, uids } from '../normalize.ts';
 import { resolveComponents } from '../components.ts';
 import { OpError } from '../edit-ops.ts';
+import { PLANT_KEYS } from '../plant-identity.ts';
 import { checkCommon, ITEM_TYPES, itemHit, modelSize, type ItemFields } from './item.ts';
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000 + 0;
@@ -15,8 +16,8 @@ const r3 = (v: number) => Math.round(v * 1000) / 1000 + 0;
 export const PIECE_KEYS = ['facing', 'style', 'frame', 'fabric', 'soft', 'metal', 'legs', 'bedding', 'r', 'h', 'trunk', 'shape', 'alt', 'greens', 'leafy', 'roof', 'rim',
   'colors', 'density', 'door', 'open', 'sink', 'hob', 'upper', 'exterior', 'keep_materials', 'units', 'handle', 'worktop', 'doors', 'door_style', 'sensor_doors', 'plinth', 'counter', 'unit', 'front_style', 'drawers', 'hinge', 'corner', 'stripe', 'afloat'] as const;
 export const ITEM_REPLACE_FIELDS = ['type', 'model', 'size', 'material', 'name', ...PIECE_KEYS] as const;
-/** The old piece's shape, colours and definition: `lamp` only when it is a colour, not a light. */
-const OLD_ONLY = ['material', 'component', 'parts', 'stretch', ...PIECE_KEYS];
+/** The old piece's shape, colours, definition and which plant it was (#1014): `lamp` only when it is a colour, not a light. */
+const OLD_ONLY = ['material', 'component', 'parts', 'stretch', ...PLANT_KEYS, ...PIECE_KEYS];
 
 export function replaceItem(doc: HouseDocument, uid: string, f: ItemFields) {
   const { path, item } = itemHit(doc, uid);

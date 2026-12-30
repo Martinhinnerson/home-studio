@@ -1,0 +1,41 @@
+# Hostas as a genus. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: hosta
+names: {scientific: Hosta, sv: Funkia, en: Hosta, also: [Plantain lily]}
+type: perennial
+uses: [ground-cover, edging, woodland, container]
+size:
+  height: [0.3, 0.8]
+  spread: [0.4, 1]
+  years_to_maturity: 5
+  note: "From 20 cm miniatures to metre-wide giants: the cultivar decides."
+evergreen: false
+hardiness: {class: A, note: "Nurseries print hardiness A. The shoots come late and can be nipped by a May frost."}
+sun: [part-shade, shade]
+soil: {types: [humus-rich, loam]}
+moisture: [moist, medium]
+bloom: {periods: [jul-1, aug-2], colours: [purple, white], note: "Tall stems of bells; grown for the leaves."}
+foliage:
+  periods: [may-3, sep-3]
+  colours: [green, blue, yellow, white]
+  autumn: {periods: [oct-1, oct-2], colours: [yellow]}
+  note: "The reason to grow it: blue-grey, yellow or white-edged leaves from late May until the frost."
+pruning:
+  group: cut-back
+  prefer: [[mar-3, apr-3]]
+  amount: "The withered leaves down to the ground."
+care:
+  - {task: fertilise, when: [[apr-2, may-1], [jun-3, jul-1]]}
+  - {task: pest-check, when: [may-1, jul-3], note: "Slugs and snails, worst on the new shoots. Hosta plantaginea is seldom eaten."}
+  - {task: divide, when: [apr-2, may-1], every_years: 5, note: "Wait until the plant is 4-5 years old; early spring before the leaves open, or autumn."}
+  - {task: water, when: [jun-1, aug-2], note: "In sun the soil must never dry out."}
+cultivars:
+  - {name: Francee, note: "Green with a white edge."}
+  - {name: Sum and Substance, note: "Very large, yellow-green."}
+  - {name: Big Daddy, note: "Blue-grey."}
+drawn: {as: bed, species: shrub}
+guessed: [size.years_to_maturity, foliage.autumn, foliage.periods]
+sources:
+  - {name: "Plantagen: Funkia, plantering och skötsel", url: "https://plantagen.se/artiklar/tips-och-rad/vaxtguider/funkia-plantering-och-skotsel", for: [sun, pruning, care]}
+  - {name: "Splendor Plant: Hosta (Fortunei) 'Francee'", url: "https://www.splendorplant.se/sortiment/hosta-(fortunei)-francee-hostforfr-v9454c020", for: [hardiness, bloom]}
+  - {name: "Blomsterlandet: Höstfunkia", url: "https://www.blomsterlandet.se/tips-rad/vaxtinformation/tradgard/perenner/halvhoga/hostfunkia/", for: [size.height, bloom]}

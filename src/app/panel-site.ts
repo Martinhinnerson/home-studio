@@ -19,6 +19,7 @@ import { tryoutSection } from './tryout-panel.ts';
 import { designsSection } from './designs-panel.ts';
 import { hasShape, pathShape } from './panel-path-shape.ts';
 import { Materials } from '../geom/materials.ts';
+import { gardenRows } from './panel-garden-later.ts';
 import { t, tn } from './i18n.ts';
 import { pointRows } from './panel-points.ts';
 import { featureWord } from './words.ts';
@@ -150,6 +151,8 @@ export function featureSections(ui: SiteUi, s: Selection, v: any): boolean {
     type === 'pool' && ui.row(t('Coping'), ...ui.mat([...p, 'rim'], v.rim, 'stone')));
   // The type's own look, each choice one command (feature.set, the same op `home-studio edit` runs).
   const choose = (key: string, value: unknown) => void ui.ed.edit((d) => { applyCommands(d, [{ op: 'feature.set', feature: `site.features[${p[2]}]`, [key]: value } as EditCommand]); });
+  if (type === 'hedge') ui.add(t('Which plant'), gardenRows((m) => m.plantRows(ui.row, 'feature', v, (fields) => void ui.ed.edit((d) => { applyCommands(d, [{ op: 'feature.set', feature: `site.features[${p[2]}]`, ...fields } as EditCommand]); }))));   // #1014
+  if (type === 'bed') ui.add(t('What grows here'), gardenRows((m) => m.bedPlantRows(ui.row, v.plants, (plants) => choose('plants', plants))));
   const pick = (label: string, key: string, options: [string, string][], dflt: string) =>
     ui.row(label, ui.seg(options, v[key] === undefined || v[key] === null || v[key] === false ? dflt : String(v[key]), (k) => choose(key, k === dflt ? null : k)));
   const kinds = [
@@ -159,6 +162,7 @@ export function featureSections(ui: SiteUi, s: Selection, v: any): boolean {
     type === 'fence' && pick(t('Style'), 'style', [['picket', t('Picket')], ['board', t('Board')], ['panel', t('Panel|fence')], ['mesh', t('Mesh')], ['glass', t('Glass')], ['bars', t('Bars')]], 'picket'),
   ].filter(Boolean) as HTMLElement[];
   if (kinds.length) ui.add(t('Type'), ...kinds);
+  if (type === 'bed') ui.add(t('Soil|garden'), gardenRows((m) => m.bedGroundRows(ui, v, choose)));   // #1015
   if (type === 'railing') railingSection(ui, p, v, home, choose);
   if (type === 'path' || type === 'driveway') {
     const on = !!v.kerbs, obj = v.kerbs && typeof v.kerbs === 'object';

@@ -1,0 +1,39 @@
+# Common lilac. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: syringa-vulgaris
+names: {scientific: Syringa vulgaris, sv: Syren, en: Common lilac, also: [Bondsyren]}
+type: shrub
+uses: [hedge, screen, specimen, cut-flower, pollinators]
+size:
+  height: [3, 5]
+  spread: [3, 5]
+  years_to_maturity: 12
+  note: "A free-growing hedge is 2-4 m; it spreads by suckers."
+evergreen: false
+hardiness: {zone: 6, note: "The species is given as zone 1-6; named cultivars are often a zone or two less hardy."}
+sun: [sun, part-shade]
+soil: {types: [any, well-drained], note: "Flowers best in rich, drained soil."}
+moisture: [medium, dry]
+bloom: {periods: [may-3, jun-2], colours: [purple, white], scented: true}
+pruning:
+  group: renewal
+  prefer: [[jun-2, jul-1]]
+  avoid: [[aug-1, may-2]]
+  avoid_reason: "It flowers on last year's wood and sets next year's buds in summer: a later cut removes the flowers."
+  amount: "A few of the oldest stems out at the base each year. An overgrown bush is renewed over three years, about a third of the very old stems each time."
+  how: "Right after flowering. Take stems at the ground, do not shorten the tops; snap off the spent flower heads."
+care:
+  - {task: deadhead, when: [jun-2, jul-1], note: "Removing the spent heads gives a better show next year."}
+  - {task: thin, when: [jun-2, jul-1], note: "Pull or cut suckers that leave the bush."}
+cultivars:
+  - {name: Mme Lemoine, note: "Double white."}
+  - {name: Andenken an Ludwig Späth, note: "Dark purple."}
+  - {name: Norrfjärden, note: "E-planta, 2-3 m, hardy in the north."}
+drawn: {as: bush, species: shrub}
+guessed: [size.years_to_maturity, moisture]
+sources:
+  - {name: "Essunga Plantskola: Syringa vulgaris", url: "https://essungaplantskola.se/katalog/trad-buskar/syringa-vulgaris/", for: [size, hardiness, bloom]}
+  - {name: "Splendor Plant: Syringa vulgaris", url: "https://www.splendorplant.se/sortiment/syringa-vulgaris-syrvul4451c150", for: [size]}
+  - {name: "Riksförbundet Svensk Trädgård: Beskära buskar", url: "https://svensktradgard.se/tradgardsrad/beskarning/beskara-buskar/", for: [pruning]}
+  - {name: "Plantagen: Syren, plantering och skötsel", url: "https://plantagen.se/artiklar/tips-och-rad/vaxtguider/syren-plantering-och-skotsel", for: [care, pruning.prefer]}
+  - {name: "Artportalen through GBIF: 320 reports in flower at 58.5-60.5°N, as counted in library/plants-observed", url: "https://doi.org/10.15468/kllkyl", for: [bloom.periods]}

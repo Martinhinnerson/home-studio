@@ -6,19 +6,20 @@ import type { HouseDocument } from '../document.ts';
 import { HouseError } from '../normalize.ts';
 import type { House } from '../spec.ts';
 import { OpError } from '../edit-ops.ts';
+import { PLANT_KEYS, plantKeysProblem } from '../plant-identity.ts';
 import { SPECIES, type Planting } from '../plantings.ts';
 import { plantInstances } from '../../geom/planting.ts';
 
 type Len = (v: unknown, field: string, signed?: boolean) => number;
 export type PlantingCommand = { op: string; [k: string]: unknown };
 
-const KEYS = ['name', 'species', 'mix', 'area', 'stroke', 'width', 'spacing', 'density', 'seed', 'jitter', 'scale_range'];
-const ORDER = ['id', 'name', 'species', 'mix', 'area', 'spacing', 'density', 'seed', 'jitter', 'scale_range', 'overrides'];
+const KEYS = ['name', 'species', 'mix', 'area', 'stroke', 'width', 'spacing', 'density', 'seed', 'jitter', 'scale_range', ...PLANT_KEYS];
+const ORDER = ['id', 'name', 'species', 'mix', 'area', 'spacing', 'density', 'seed', 'jitter', 'scale_range', ...PLANT_KEYS, 'overrides'];
 const SP = Object.keys(SPECIES).join('|');
 
 /** For COMMANDS in src/app/commands.ts (edit --help). Kept short. */
 export const PLANTING_COMMANDS = [
-  { op: 'planting.add', fields: ['id', ...KEYS], summary: `plant an area: species ${SP} (or mix [{species, weight}]); area [[x,y]...] or stroke [[x,y]...] + width; spacing, density 0-1, seed`, example: '{"op":"planting.add","species":"shrub","stroke":[[0,8],[6,9]],"width":1.5,"density":0.8}' },
+  { op: 'planting.add', fields: ['id', ...KEYS], summary: `plant an area: species ${SP} (or mix [{species, weight}]); area [[x,y]...] or stroke [[x,y]...] + width; spacing, density 0-1, seed; plant (which plant it is: an id such as salvia-nemorosa), cultivar, planted`, example: '{"op":"planting.add","species":"shrub","stroke":[[0,8],[6,9]],"width":1.5,"density":0.8}' },
   { op: 'planting.set', fields: ['id', ...KEYS], summary: 'change a planting (null removes a key)', example: '{"op":"planting.set","id":"planting-1","seed":7}' },
   { op: 'planting.erase', fields: ['id', 'at', 'radius'], summary: 'remove its plants within radius of at', example: '{"op":"planting.erase","id":"planting-1","at":[3,8.5],"radius":1}' },
   { op: 'planting.override', fields: ['id', 'index', 'removed', 'at', 'scale', 'species', 'reset'], summary: 'change one plant by index: removed, at, scale, species; reset drops it', example: '{"op":"planting.override","id":"planting-1","index":12,"scale":1.4}' },
@@ -50,6 +51,9 @@ const pts = (v: unknown, field: string, len: Len) => {
 function keys(c: PlantingCommand, len: Len, now: Record<string, any> = {}): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const k of ['name', 'species', 'mix', 'seed', 'density', 'jitter', 'scale_range']) if (c[k] !== undefined) out[k] = c[k];
+  const why = plantKeysProblem(c);
+  if (why) fail(why.message, why.key);
+  for (const k of PLANT_KEYS) if (c[k] !== undefined) out[k] = c[k];
   if (c.spacing !== undefined) out.spacing = c.spacing === null ? null : r3(len(c.spacing, 'spacing'));
   if (c.species !== undefined && c.species !== null) out.mix = null;
   if (c.mix !== undefined && c.mix !== null) out.species = null;

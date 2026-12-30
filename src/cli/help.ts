@@ -22,7 +22,7 @@ export const GROUPS: Record<string, string[]> = {
   look: ['photo', 'film', 'find', 'related', 'dimensions', 'constraints', 'collection', 'marks', 'views', 'annotations', 'schedule', 'confidence', 'completeness', 'rules', 'tour', 'cost'],
   drawings: ['drawing', 'drawings', 'sheets', 'section', 'elevation', 'profile', 'handbook', 'share', 'seasons'],
   ground: ['terrain', 'register', 'import-parcel', 'geo', 'site', 'cutfill', 'foundation', 'runoff', 'suggest-walls'],
-  analysis: ['quantities', 'kitchen', 'heatloss', 'feasible', 'sun', 'solar', 'lighting', 'audio', 'coverage', 'mesh', 'electrical', 'hidden'],
+  analysis: ['quantities', 'kitchen', 'heatloss', 'feasible', 'sun', 'solar', 'lighting', 'audio', 'coverage', 'mesh', 'electrical', 'hidden', 'garden'],
   records: ['measure', 'capture', 'replace', 'history', 'inventory', 'records', 'notes', 'card-info', 'task'],
   'home-assistant': ['entities', 'sensors', 'place-guide', 'commission', 'drift', 'ha', 'publish', 'troubleshoot', 'playback', 'investigate', 'automation', 'scenario'],
   agents: ['mcp'],
@@ -113,8 +113,11 @@ export const USAGE: Record<string, string> = {
   automation: `  home-studio automation <house.yaml> <list|new|show|explain|resolve|simulate|install> [name]  (automations drafted by place; automation --help)`,
   scenario: `  home-studio scenario <house.yaml> [name|file] [--automations f.yaml] [--json] | --list  (automations vs synthetic arrival, leak, outage...; simulated)`,
   schedule: `  home-studio schedule <house.yaml> [rooms|finishes|openings|items|all] [--csv f] [--html f]  (room, finish, opening and item schedules, printable page, schedule --help)`,
+  garden: `  home-studio garden  list <house.yaml> [--json]  (everything planted: which plant, variety, planting date, how many and in which bed)
+  home-studio garden  tasks <house.yaml> [--from DATE] [--to DATE] [--bed NAME] [--year [YYYY]] [--json]  (what to prune, feed, divide and water, and when)
+  home-studio garden  done <house.yaml> <task-ref> [--skip] | observe <house.yaml> <thing|plant> <what>  [--date DATE] [--note TEXT] [--dry-run]  (the private garden journal)`,
   hidden: `  home-studio hidden <house.yaml> list [--floor F]|at <wall-id> <along> <height> [--clearance m]|section <wall-id> [--json]  (hidden wiring, pipes, studs; drill check)`,
-  sun: `  home-studio sun     <house.yaml> [--date YYYY-MM-DD] [--lat N --lon E] [--north DEG] [--json]  (hours of direct sun per window)`,
+  sun: `  home-studio sun     <house.yaml> [--date YYYY-MM-DD] [--lat N --lon E] [--north DEG] [--json]  (hours of direct sun per window; --beds: per garden bed and lawn, by month)`,
   solar: `  home-studio solar   <house.yaml> [--date YYYY-MM-DD] [--lat N --lon E] [--north DEG] [--json]  (what shades the solar panels, and what a clear sky would give)`,
   seasons: `  home-studio seasons <house.yaml> -o sheet.png [--all] [--date-time ISO ...]  (simulated seasons side by side, one camera)`,
   capture: `  home-studio capture <house.yaml> import <scan.json|plan.csv>|trace|list|confirm <id> [value]|adopt  (assisted capture: suggestions from a room scan, a measured plan or the walls in an underlay picture, adopted as an alternative)`,

@@ -1,0 +1,37 @@
+# Privet. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: ligustrum-vulgare
+names: {scientific: Ligustrum vulgare, sv: Liguster, en: Common privet}
+type: hedge
+uses: [hedge, screen]
+size:
+  height: [2, 4]
+  spread: [1.5, 3]
+  years_to_maturity: 8
+  note: "Free-growing size. As a clipped hedge it is kept at 1-2 m; plant about 30 cm apart."
+evergreen: false
+hardiness: {zone: 4, note: "Zone 1-4. Keeps some leaves through a mild winter."}
+sun: [sun, part-shade, shade]
+soil: {types: [any]}
+moisture: [medium, dry]
+bloom: {periods: [jun-3, jul-2], colours: [white], scented: true, note: "Only on an unclipped bush."}
+berries: {periods: [sep-2, nov-3], colours: [black], edible: false, note: "Poisonous. Only on an unclipped bush."}
+pruning:
+  group: hedge
+  prefer: [[jun-2, jul-1], [aug-1, sep-1]]
+  avoid: [[apr-3, may-3]]
+  avoid_reason: "Bud burst: the hedge is pushing out its reserves."
+  amount: "Clip this year's growth two or three times in summer, wider at the base than at the top. A hedge gone bare below is cut down to 10-15 cm in late winter, about every tenth year."
+  how: "Start the shaping in June. A new hedge is cut back hard the first years so that it branches from the ground."
+care:
+  - {task: fertilise, when: [apr-3, may-2]}
+  - {task: water, when: [may-2, aug-2], note: "A newly planted hedge."}
+cultivars:
+  - {name: Lodense, note: "Dwarf, for low clipped hedges."}
+  - {name: Atrovirens, note: "Keeps its leaves longer."}
+drawn: {as: hedge, species: shrub}
+guessed: [size.years_to_maturity, bloom, berries, moisture, care]
+sources:
+  - {name: "Splendor Plant: Ligustrum vulgare", url: "https://www.splendorplant.se/sortiment/ligustrum-vulgare/", for: [size, hardiness, sun, pruning.prefer]}
+  - {name: "Riksförbundet Svensk Trädgård: Uppbyggnadsbeskärning ligusterhäck", url: "https://svensktradgard.se/faq-radgivarna/aktuella-fragor-mars/uppbyggnadsbeskarning-ligusterhack/", for: [pruning]}
+  - {name: "Riksförbundet Svensk Trädgård: Beskära buskar", url: "https://svensktradgard.se/tradgardsrad/beskarning/beskara-buskar/", for: [pruning.amount, pruning.avoid]}

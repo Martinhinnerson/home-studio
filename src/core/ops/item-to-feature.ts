@@ -14,6 +14,7 @@ import { PAVING } from '../site-features.ts';
 import { PARTS_KEY } from '../house-parts.ts';
 import type { House, Item } from '../spec.ts';
 import type { Unlock } from '../certainty.ts';
+import { PLANT_KEYS } from '../plant-identity.ts';
 import { Materials } from '../../geom/materials.ts';
 
 export const TO_FEATURE_COMMAND = {
@@ -24,7 +25,7 @@ export const TO_FEATURE_COMMAND = {
 
 export const DRAWN_KINDS = ['paving', 'hedge', 'fence', 'water', 'flowerbed'] as const;
 export type DrawnKind = (typeof DRAWN_KINDS)[number];
-export type DrawnNote = 'bumps' | 'posts' | 'hollow' | 'flowers' | 'slope' | 'laid' | 'ha-none' | 'exterior' | 'marks';
+export type DrawnNote = 'bumps' | 'posts' | 'hollow' | 'flowers' | 'slope' | 'laid' | 'ha-none' | 'exterior' | 'marks' | 'grows';
 export const NOTE_TEXT: Record<DrawnNote, string> = {
   bumps: 'the leafy bumps on top of the hedge are not drawn',
   posts: 'the fence is drawn with posts and boards',
@@ -34,13 +35,14 @@ export const NOTE_TEXT: Record<DrawnNote, string> = {
   laid: 'the plain colour is drawn laid in a paving pattern',
   'ha-none': 'the mark that it has no Home Assistant entity is dropped',
   exterior: 'it is also shown in the views inside the house',
+  grows: 'it no longer grows from its planting date in a simulated season',
   marks: 'its height above the ground is no longer protected by the measured mark',
 };
 
 export interface DrawnForm { entry: Record<string, unknown>; notes: DrawnNote[] }
 
 const COMMON = ['type', 'id', 'name', 'at', 'rect', 'size', 'rot', 'z', 'material', 'entity', 'kind', 'alert', 'alert_text', 'level', 'building', 'confirmed', 'guessed', 'provenance', 'style', 'ha', 'exterior'];
-const OWN: Record<DrawnKind, string[]> = { paving: ['h'], hedge: ['leafy', 'seed'], fence: [], water: ['rim', 'seed'], flowerbed: ['colors', 'density', 'seed'] };
+const OWN: Record<DrawnKind, string[]> = { paving: ['h'], hedge: ['leafy', 'seed', ...PLANT_KEYS], fence: [], water: ['rim', 'seed'], flowerbed: ['colors', 'density', 'seed', ...PLANT_KEYS] };
 /** The size each is drawn with when the file gives none (furniture-shapes.ts). */
 const SIZE: Record<DrawnKind, [number, number, number]> = { paving: [2, 2, 0.03], hedge: [4, 0.6, 1.2], fence: [4, 0.05, 1.1], water: [2, 1.4, 0.02], flowerbed: [2, 0.8, 0.06] };
 const MATERIAL: Record<DrawnKind, string> = { paving: 'pavers', hedge: 'hedge', fence: 'fence', water: 'pond', flowerbed: 'soil' };
@@ -64,7 +66,8 @@ export function drawnForm(house: House, raw: Record<string, unknown>, i: number)
   const kind = it.type as DrawnKind;
   if (it.model) fail('it is drawn as a 3D model, which a drawn area cannot be');
   if (raw.component !== undefined) fail('it follows a component: take it out of the component first');
-  if (raw.planted !== undefined || raw.mature_years !== undefined) fail('it grows from a planting date, which a drawn hedge cannot keep');
+  if (raw.mature_years !== undefined) fail('it has its own number of years to grow, which a drawn hedge cannot keep');
+  if (kind === 'flowerbed' && (raw.plant === undefined || raw.plant === null) && PLANT_KEYS.some((k) => raw[k] !== undefined && raw[k] !== null)) fail('it says a variety or a planting date but not which plant, and a drawn bed lists its plants by plant: set plant first');
   const extra = Object.keys(raw).filter((k) => !COMMON.includes(k) && !OWN[kind].includes(k));
   if (extra.length) fail(`it has settings a drawn area cannot keep: ${extra.join(', ')}`);
 
@@ -110,7 +113,9 @@ export function drawnForm(house: House, raw: Record<string, unknown>, i: number)
     }
   } else if (kind === 'hedge') {
     entry = { type: 'hedge', points: along(), width: r3(Math.min(w, d)), height: r3(height), material };
+    for (const k of PLANT_KEYS) if (raw[k] !== undefined && raw[k] !== null) entry[k] = raw[k];
     if (it.leafy !== false) notes.push('bumps');
+    if (entry.planted !== undefined) notes.push('grows');
   } else if (kind === 'fence') {
     entry = { type: 'fence', points: along(), height: r3(height), style: 'board', material };
     notes.push('posts');
@@ -124,6 +129,7 @@ export function drawnForm(house: House, raw: Record<string, unknown>, i: number)
     notes.push('hollow');
   } else {
     entry = { type: 'bed', points: box(), height: 0.06, material, ...(it.colors ? { colors: [...(it.colors as string[])] } : {}), density: Number(it.density ?? 7) };
+    if (raw.plant) entry.plants = [Object.fromEntries(PLANT_KEYS.filter((k) => raw[k] !== undefined && raw[k] !== null).map((k) => [k, raw[k]]))];
     notes.push('flowers');
   }
   if (sloping && !level) notes.push('slope');

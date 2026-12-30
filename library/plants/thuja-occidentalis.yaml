@@ -1,0 +1,37 @@
+# Thuja for hedges ('Smaragd', 'Brabant'). Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: thuja-occidentalis
+names: {scientific: Thuja occidentalis, sv: Tuja, en: White cedar, also: [Ädeltuja, Arborvitae]}
+type: hedge
+uses: [hedge, screen]
+size:
+  height: [3, 6]
+  spread: [1, 2]
+  years_to_maturity: 20
+  note: "The sizes are for 'Smaragd', the usual hedge cultivar (15-30 cm a year). The plain species becomes a 10-15 m tree."
+evergreen: true
+hardiness: {zone: 5, note: "'Smaragd' zone 1-5."}
+sun: [sun, part-shade]
+soil: {types: [humus-rich, loam]}
+moisture: [medium, moist]
+winter: {periods: [nov-1, mar-3], what: "Evergreen screen; 'Smaragd' keeps its green, others bronze in the cold."}
+pruning:
+  group: conifer-hedge
+  prefer: [[apr-1, may-1], [aug-1, sep-1]]
+  avoid: [[oct-2, mar-1]]
+  avoid_reason: "Fresh cuts brown in frost."
+  amount: "Only this year's green growth. When the hedge has reached its height, take the top shoot and after that about 10-15 cm of new growth a year."
+  how: "It does not shoot from old brown wood: always leave green behind the cut, and clip the sides every year so the hedge never has to be cut back hard. 'Smaragd' keeps its shape without clipping."
+care:
+  - {task: water, when: [[may-1, aug-3], [oct-1, oct-3]], note: "The first years after planting, and well before winter: most thuja that die have dried out."}
+  - {task: fertilise, when: [apr-3, may-3]}
+cultivars:
+  - {name: Smaragd, note: "Narrow, emerald green all winter, 3-5 m."}
+  - {name: Brabant, note: "Faster and wider, needs clipping."}
+drawn: {as: hedge, species: column, note: "A single plant is a column bush."}
+guessed: [size.years_to_maturity, moisture, pruning.avoid, care]
+sources:
+  - {name: "Splendor Plant: Thuja occidentalis 'Smaragd'", url: "https://www.splendorplant.se/sortiment/thuja-occidentalis-smaragd/", for: [size.height, hardiness, sun, soil]}
+  - {name: "Essunga Plantskola: Thuja occidentalis 'Smaragd'", url: "https://essungaplantskola.se/katalog/barrvaxter/thuja-tuja/thuja-occidentalis-smaragd/", for: [size, hardiness]}
+  - {name: "Hornbach: Plantera tujahäck", url: "https://www.hornbach.se/projekt/plantera-tujahack/", for: [pruning]}
+  - {name: "Byggahus: Tuja och tujahäckar", url: "https://byggahus.se/tomt/tuja-tujahackar-kopa-plantera-varda", for: [pruning]}

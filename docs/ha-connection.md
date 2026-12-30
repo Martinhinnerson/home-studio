@@ -369,8 +369,8 @@ reads only: the house here, the draft and the record of the last sync stay as th
 - **Never whole when it is not.** What has no operation, or comes out otherwise, is named and the exit code is 5. No file is
   written then, unless `--partial`: the file says `partial: true` with `not_covered`, and `edit` refuses it without its own `--partial`.
 - No operation exists for: the order of things in a list (floors have `floor.move`), heating (`heat`), `timeline`, `paths`,
-  `collections`, `prices`, `ha_sensors`, `ha_entities`, `card`, `radio`, `plan_dimensions`, a wall's `layers` and `u`, `planted` of a
-  planting, and the `parts` of an outdoor thing.
+  `collections`, `prices`, `ha_sensors`, `ha_entities`, `card`, `radio`, `plan_dimensions`, a wall's `layers` and `u`,
+  and the `parts` of an outdoor thing.
 - Confirmed measurements that change are listed with the `--unlock` that the replay needs. The batch never holds an unlock.
 - More operations than one `edit` takes (100, or 64 KiB) come as `batch-1.json`, `batch-2.json` ..., to be used in turn. A file that is
   there already is not written over.

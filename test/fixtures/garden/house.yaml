@@ -1,0 +1,41 @@
+# A made-up house with a garden, for the garden tests (#1016). No real place.
+house: Garden of tests
+site:
+  plot: [-20, -20, 30, 30]
+  climate: {zone: 5}
+  outdoor:
+    - {id: apple-old, name: Old apple, type: tree, at: [-15, 10], plant: malus-domestica, cultivar: Aroma, planted: 1995}
+    - {id: apple-new, name: New apple, type: tree, at: [-15, 16], plant: malus-domestica, planted: 2024-10-05}
+    - {id: cherry, type: tree, at: [-15, 22], plant: prunus-avium, planted: 2015}
+    - {id: birch, type: tree, at: [20, 22], plant: betula-pendula}
+    - {id: lilac-old, name: Lilac by the gate, type: bush, at: [20, -10], plant: syringa-vulgaris, planted: 2005}
+    - {id: lilac-young, type: bush, at: [22, -10], plant: syringa-vulgaris, planted: 2023}
+    - {id: rose-1, type: bush, at: [-11, 1], plant: rosa-floribunda, planted: 2018}
+    - {id: rose-2, type: bush, at: [-10, 1], plant: rosa-floribunda, planted: 2018}
+    - {id: rose-3, type: bush, at: [-9, 1], plant: rosa-floribunda, planted: 2018}
+    - {id: maple, type: tree, at: [25, 25], plant: acer-platanoides}
+    - {id: some-bush, type: bush, at: [25, 5]}
+  features:
+    - {id: rose-bed, type: bed, name: Rose bed, points: [[-12, 0], [-6, 0], [-6, 6], [-12, 6]]}
+    - id: round
+      type: bed
+      name: Round bed
+      points: [[10, 10], [14, 10], [14, 14], [10, 14]]
+      plants:
+        - {plant: hosta, count: 3, cultivar: Francee, planted: 2021}
+        - {plant: hosta, count: 2, cultivar: Big Daddy, planted: 2021}
+        - {plant: paeonia-lactiflora, count: 1, planted: 2024}
+        - {plant: nepeta-x-faassenii, count: 7}
+        - {plant: galanthus-nivalis, count: 50}
+    - {id: thuja, name: Thuja hedge, type: hedge, points: [[-18, -10], [0, -10]], plant: thuja-occidentalis, planted: 2012}
+    - {id: privet, name: Privet hedge, type: hedge, points: [[2, -10], [12, -10]], plant: ligustrum-vulgare, planted: 2016}
+floors:
+  - id: ground
+    z: 0
+    height: 2.5
+    walls:
+      - {from: [0, 0], to: [5, 0], outer: true}
+      - {from: [5, 0], to: [5, 4], outer: true}
+      - {from: [5, 4], to: [0, 4], outer: true}
+      - {from: [0, 4], to: [0, 0], outer: true}
+    rooms: [{key: hall, rects: [[0, 0, 5, 4]]}]

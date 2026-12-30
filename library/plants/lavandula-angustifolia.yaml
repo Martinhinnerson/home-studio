@@ -1,0 +1,33 @@
+# Lavender. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: lavandula-angustifolia
+names: {scientific: Lavandula angustifolia, sv: Lavendel, en: English lavender}
+type: perennial
+uses: [edging, pollinators, cut-flower, container]
+size: {height: [0.25, 0.4], spread: [0.3, 0.5], years_to_maturity: 3, note: "'Hidcote' about 35 cm, planted 25 cm apart for an edging."}
+evergreen: true
+hardiness: {class: C, note: "A small evergreen shrub sold as a perennial. Reliable in zone 3 only in sun and sharply drained soil: winter wet kills it, not cold."}
+sun: [sun]
+soil: {types: [sandy, well-drained, poor], ph: alkaline}
+moisture: [dry]
+bloom: {periods: [jul-1, aug-3], colours: [purple], scented: true}
+foliage: {periods: [may-1, oct-3], colours: [silver], note: "Grey-green, scented needles."}
+winter: {periods: [nov-1, mar-3], what: "Low grey cushions that keep their leaves."}
+pruning:
+  group: subshrub
+  prefer: [[apr-1, apr-3]]
+  avoid: [[sep-2, feb-3]]
+  avoid_reason: "A late cut leaves it open to frost and rot over winter."
+  amount: "Down to about 10-15 cm, always leaving green leaves below the cut."
+  how: "Every year in early spring to keep it compact; it does not reshoot from bare old wood."
+care:
+  - {task: deadhead, when: [aug-2, sep-1], note: "Shear off the flower stalks after flowering, no deeper."}
+  - {task: harvest, when: [jul-1, jul-3], note: "Cut for drying as the first flowers on the spike open."}
+cultivars:
+  - {name: Hidcote, note: "Dark blue-violet, compact, about 35 cm."}
+  - {name: Munstead, note: "A little looser and lighter."}
+drawn: {as: bush, species: boxwood, note: "A low ball."}
+guessed: [hardiness, evergreen, winter, soil.ph, pruning.avoid, size.years_to_maturity, size.spread, care]
+sources:
+  - {name: "Splendor Plant: Lavandula angustifolia 'Hidcote'", url: "https://www.splendorplant.se/sortiment/lavandula-angustifolia-hidcote-lavaanghi-v9454c020", for: [size, bloom]}
+  - {name: "Blomsterlandet: Lavendel 'Hidcote Blue'", url: "https://www.blomsterlandet.se/tips-rad/vaxtinformation/utomhus/perenner/laga-perenner/lavendel-hidcote-blue/", for: [size.height, pruning.prefer, pruning.amount]}

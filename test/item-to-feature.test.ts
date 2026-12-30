@@ -175,7 +175,8 @@ describe('what is refused', () => {
 
   test('with a plain reason', () => {
     fails('{type: tree, id: it, at: [1, 9]}', /only a placed/);
-    fails('{type: hedge, id: it, at: [1, 9], planted: 2026-01-01}', /planting date/);
+    fails('{type: hedge, id: it, at: [1, 9], planted: 2026-01-01, mature_years: 4}', /years to grow/);
+    fails('{type: flowerbed, id: it, at: [1, 9], planted: 2026-01-01}', /not which plant/);
     fails('{type: hedge, id: it, at: [1, 9], level: ground}', /held at the floor/);
     fails('{type: fence, id: it, at: [1, 9], exterior: true, keep_materials: true}', /keep_materials/);
     fails('{type: paving, id: it, at: [1, 9], model: lib:sofa}', /3D model/);

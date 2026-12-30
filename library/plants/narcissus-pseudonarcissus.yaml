@@ -1,0 +1,32 @@
+# Daffodil. Periods are thirds of a month for zone 3 (docs/garden-plants.md).
+format: home-studio-plant/1
+id: narcissus-pseudonarcissus
+names: {scientific: Narcissus pseudonarcissus, sv: Påsklilja, en: Daffodil, also: [Narciss, Trumpetnarciss]}
+type: bulb
+uses: [naturalising, cut-flower, container]
+size: {height: [0.25, 0.45], spread: [0.1, 0.15], years_to_maturity: 1}
+evergreen: false
+hardiness: {note: "Bulbs have no zone. Daffodils come back year after year over most of Sweden and are left alone by deer and voles."}
+sun: [sun, part-shade]
+soil: {types: [well-drained, loam, humus-rich]}
+moisture: [medium]
+bloom: {periods: [apr-2, may-2], colours: [yellow, white]}
+pruning:
+  group: bulb
+  avoid: [[may-2, jun-3]]
+  avoid_reason: "The leaves feed the bulb for next year for six to eight weeks after flowering: do not cut, tie or mow them until they have yellowed."
+care:
+  - {task: plant, when: [sep-1, oct-3], note: "As early as possible, 10-15 cm deep (three times the bulb's height), 10 cm apart."}
+  - {task: deadhead, when: [may-1, may-3], note: "Take the spent flower, leave the stalk and leaves."}
+  - {task: divide, when: [jun-3, jul-2], every_years: 5, note: "When a clump flowers less: lift as the leaves die down, split and replant."}
+cultivation: {depth: 0.12, spacing: 0.1}
+cultivars:
+  - {name: Carlton}
+  - {name: Tête-à-Tête, note: "Low and early."}
+drawn: {as: bed}
+guessed: [hardiness, size.spread, moisture, pruning.avoid]
+sources:
+  - {name: "Odla.nu: Påsklilja, Narciss", url: "https://www.odla.nu/blogs/vaextlexikon/pasklilja-narciss", for: [care, cultivation]}
+  - {name: "Impecta: Odla vårblommande narcisser", url: "https://www.impecta.se/sv/jordnara/odla-varblommande-narcisser", for: [care, cultivation]}
+  - {name: "Plantagen: Narciss", url: "https://plantagen.se/p/narciss-sunny-side-up-gul-313ce-538147", for: [care]}
+  - {name: "Artportalen through GBIF: 604 reports in flower at 58.5-60.5°N, as counted in library/plants-observed", url: "https://doi.org/10.15468/kllkyl", for: [bloom.periods]}
