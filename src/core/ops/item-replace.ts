@@ -14,7 +14,7 @@ const r3 = (v: number) => Math.round(v * 1000) / 1000 + 0;
 
 /** The options and colours a new piece may be given, and the old one's that go. */
 export const PIECE_KEYS = ['facing', 'style', 'frame', 'fabric', 'soft', 'metal', 'soft_metal', 'dark', 'plant', 'legs', 'bedding', 'r', 'h', 'trunk', 'shape', 'alt', 'greens', 'leafy', 'roof', 'rim',
-  'colors', 'density', 'door', 'open', 'sink', 'hob', 'upper', 'exterior', 'keep_materials', 'units', 'handle', 'worktop', 'upper_material', 'doors', 'door_style', 'sensor_doors', 'plinth', 'counter', 'unit', 'front_style', 'drawers', 'hinge', 'corner', 'stripe', 'afloat'] as const;
+  'colors', 'density', 'door', 'open', 'sink', 'hob', 'upper', 'exterior', 'keep_materials', 'units', 'handle', 'worktop', 'upper_material', 'doors', 'door_style', 'sensor_doors', 'plinth', 'counter', 'unit', 'front_style', 'drawers', 'hinge', 'corner', 'downdraft', 'microwave', 'stripe', 'afloat'] as const;
 export const ITEM_REPLACE_FIELDS = ['type', 'model', 'size', 'material', 'name', ...PIECE_KEYS] as const;
 /** The old piece's shape, colours, definition and which plant it was (#1014): `lamp` only when it is a colour, not a light. */
 const OLD_ONLY = ['material', 'component', 'parts', 'stretch', ...PLANT_KEYS, ...PIECE_KEYS];

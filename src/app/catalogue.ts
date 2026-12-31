@@ -66,6 +66,7 @@ export const TYPE_OPTIONS: Record<string, TypeOption[]> = {
     ['handle', t('Handles'), 'seg', [['bar', t('Bar')], ['knob', t('Knob')], ['none', t('None')]]],
     ['hinge', t('Hinges'), 'seg', [['left', t('Left')], ['right', t('Right')]]],
     ['drawers', t('Drawers'), 'num', t('drawers')], ['sink', t('Sink'), 'bool'], ['hob', t('Hob'), 'bool'],
+    ['downdraft', t('Extractor in the hob'), 'bool'], ['microwave', t('Microwave'), 'bool'],
     ['worktop', t('Worktop|material'), 'material'], ['plinth', t('Plinth'), 'num', 'm'],
   ],
   island: [
@@ -86,7 +87,7 @@ export function typeOptions(v: { type?: unknown; unit?: unknown; size?: unknown 
   const door = /_(door|glass|hood|larder|fridge|oven)$/.test(u) && u !== 'base_oven';
   const has: Record<string, boolean> = {
     size: !/corner|worktop|plinth|panel/.test(u) && typeof (v as { run?: unknown }).run !== 'string' /* in a run: its Kitchen run section (#945) */, front_style: !/open|worktop|plinth|panel/.test(u), handle: !/open|worktop|plinth|panel/.test(u),
-    hinge: door && !wide, drawers: u === 'base_drawers', sink: base && u !== 'base_corner' && u !== 'base_oven', hob: base && u !== 'base_corner', worktop: base || u === 'worktop', plinth: base || u.startsWith('tall_'),
+    hinge: door && !wide, drawers: u === 'base_drawers', sink: base && u !== 'base_corner' && u !== 'base_oven', hob: base && u !== 'base_corner', downdraft: base && u !== 'base_corner' && (v as { hob?: unknown }).hob === true, microwave: u === 'tall_oven', worktop: base || u === 'worktop', plinth: base || u.startsWith('tall_'),
   };
   return all!.filter(([key]) => has[key]);
 }

@@ -70,6 +70,7 @@ export function kitchenUnitProblem(it: Record<string, unknown>): string | null {
   const d = it.drawers, p = it.plinth;
   return bad('unit', KITCHEN_UNITS) ?? bad('front_style', FRONT_STYLES) ?? bad('handle', ['bar', 'knob', 'none']) ?? bad('hinge', ['left', 'right']) ?? bad('corner', CORNER_KINDS)
     ?? (it.corner === 'blind' && it.unit === 'wall_corner' ? 'corner blind is for a base cabinet: a wall one is square or diagonal' : null)
+    ?? bad('downdraft', ['true', 'false']) ?? bad('microwave', ['true', 'false'])
     ?? (d !== undefined && d !== null && !(Number.isInteger(d) && (d as number) >= 1 && (d as number) <= 6) ? 'drawers is how many drawers it has, 1 to 6' : null)
     ?? (p !== undefined && p !== null && !(typeof p === 'number' && p >= 0 && p <= 0.3) ? 'plinth is the toe kick height, 0 to 0.3 m' : null);
 }
@@ -129,7 +130,7 @@ export function openBody(m: Mesh, mat: Material, x0: number, y0: number, x1: num
   }
 }
 
-/** A built-in oven's (or microwave's) front: a control strip, a dark door and its handle. */
+/** A built-in oven's front: a control strip, a dark door and its handle. */
 function ovenFront(m: Mesh, L: Look, x0: number, x1: number, z0: number, z1: number, yf: number): void {
   const a = x0 + 0.002, b = x1 - 0.002, h = z1 - z0, w = b - a, cx = (a + b) / 2, strip = Math.min(0.1, h * 0.24), zs = z1 - strip;
   m.box(a, yf - G.front, b, yf, zs, z1 - 0.002, L.metal);
@@ -139,6 +140,18 @@ function ovenFront(m: Mesh, L: Look, x0: number, x1: number, z0: number, z1: num
   for (const s of [-0.34, 0.34]) m.box(cx + s * w - 0.005, yf, cx + s * w + 0.005, yf + 0.03, zs - 0.045, zs - 0.035, L.metal);
   m.box(cx - 0.05, yf, cx + 0.05, yf + 0.001, z1 - strip * 0.72, z1 - strip * 0.28, L.black);
   for (const s of [-0.36, 0.36]) m.hcyl(cx + s * w, yf + 0.009, z1 - strip / 2, Math.min(0.017, strip * 0.3), 0.018, L.black, 'y', 12);
+}
+
+/** A built-in microwave's front (#1030): a dark door with its window on the left, the controls in a strip on the right. */
+function microFront(m: Mesh, L: Look, x0: number, x1: number, z0: number, z1: number, yf: number): void {
+  const a = x0 + 0.002, b = x1 - 0.002, c = z0 + 0.002, d = z1 - 0.002, xs = b - Math.min(0.13, (b - a) * 0.24);
+  m.box(a, yf - G.front, xs - 0.002, yf, c, d, L.black);
+  m.box(xs, yf - G.front, b, yf, c, d, L.metal);
+  m.box(a + 0.05, yf, xs - 0.05, yf + 0.001, c + 0.05, d - 0.05, L.grey);
+  const mx = (xs + b) / 2;
+  m.box(mx - 0.03, yf, mx + 0.03, yf + 0.001, d - 0.08, d - 0.04, L.black);
+  m.hcyl(mx, yf + 0.009, (c + d) / 2 + 0.02, Math.min(0.02, (b - xs) * 0.25), 0.018, L.black, 'y', 12);
+  m.box(mx - 0.025, yf, mx + 0.025, yf + 0.004, c + 0.05, c + 0.075, L.black);
 }
 
 const SINK_DEEP = 0.17;
@@ -180,10 +193,15 @@ function sinkTop(m: Mesh, L: Look, w: number, d: number, z0: number, z1: number,
   m.box(0.02, ty - 0.006, 0.075, ty + 0.006, z1 + 0.018, z1 + 0.028, s);
 }
 
-function hobOn(m: Mesh, L: Look, w: number, d: number, z: number): void {
-  const [hw, hd] = hobHalf(w, d);
+/** The hob; `downdraft` (#1030): its own extractor, a grille from front to back between the zones, so no hood over it. */
+function hobOn(m: Mesh, L: Look, w: number, d: number, z: number, downdraft: boolean): void {
+  const [hw, hd] = hobHalf(w, d), out = downdraft ? 0.62 : 0.5;
   m.box(-hw, -hd, hw, hd, z, z + 0.006, L.black);
-  for (const [x, y, r] of [[-0.5, -0.42, 0.075], [0.5, -0.42, 0.09], [-0.5, 0.42, 0.09], [0.5, 0.42, 0.075]] as const) m.cyl(x * hw, y * hd, Math.min(r, hw * 0.36), z + 0.006, z + 0.0072, L.grey, 16);
+  for (const [x, y, r] of [[-out, -0.42, 0.075], [out, -0.42, 0.09], [-out, 0.42, 0.09], [out, 0.42, 0.075]] as const) m.cyl(x * hw, y * hd, Math.min(r, hw * (downdraft ? 0.3 : 0.36)), z + 0.006, z + 0.0072, L.grey, 16);
+  if (!downdraft) return;
+  const gw = Math.min(0.045, hw * 0.16);
+  m.box(-gw, -hd + 0.03, gw, hd - 0.03, z + 0.006, z + 0.0075, L.metal);
+  for (let y = -hd + 0.05; y < hd - 0.045; y += 0.025) m.box(-gw + 0.006, y, gw - 0.006, y + 0.012, z + 0.0075, z + 0.008, L.black);
 }
 
 /** A corner cabinet: its back corner at (-x, -y), the rows it joins going to +x and to +y. */
@@ -252,8 +270,10 @@ export function kitchenUnit(b: B, it: Item): void {
     if (unit === 'tall_oven') {
       drawers(m, L, -X, X, plinth, at(0.6), yf, [0, 2 / 3, 1]);
       ovenFront(m, L, -X, X, at(0.6), at(1.2), yf);
-      ovenFront(m, L, -X, X, at(1.2), at(1.6), yf);
-      doors(m, L, -X, X, at(1.6), h, yf, true, it.hinge);
+      // a microwave over the oven (`microwave: true`, #1030); without one the doors come down to the oven
+      const micro = on(it.microwave);
+      if (micro) microFront(m, L, -X, X, at(1.2), at(1.6), yf);
+      doors(m, L, -X, X, at(micro ? 1.6 : 1.2), h, yf, true, it.hinge);
     } else {
       const split = at(unit === 'tall_fridge' ? 0.8 : 1.4);
       doors(m, L, -X, X, plinth, split, yf, false, it.hinge);
@@ -278,7 +298,7 @@ export function kitchenUnit(b: B, it: Item): void {
     ovenFront(m, L, -X, X, plinth + (z1 - plinth) / 4, z1, yf);
   }
   if (sink) sinkTop(m, L, w, d, z1, h, !shared); else if (L.top && !shared) m.box(-X, -Y, X, Y, z1, h, L.top);
-  if (hob) hobOn(m, L, w, d, h);
+  if (hob) hobOn(m, L, w, d, h, on(it.downdraft));
 }
 
 /** A joined worktop's outline in the plan (#944), in its first cabinet's axes: over the cabinets, which draw the rest. */
@@ -313,7 +333,9 @@ export function kitchenUnitPlan(w: number, d: number, it: Partial<Item> | undefi
   } else if (hob) {
     const hw = Math.min(0.58, w - 0.06), hd = Math.min(0.5, d * 0.8);
     out += rect((w - hw) / 2, (d - hd) / 2, hw, hd, 'none', 0.02);
-    for (const sx of [-1, 1]) for (const sy of [-1, 1]) out += `<circle cx="${n(w / 2 + sx * hw * 0.25)}" cy="${n(d / 2 + sy * hd * 0.21)}" r="${n(Math.min(0.08, hw * 0.17))}" fill="none"/>`;
+    const dd = on(it?.downdraft), gx = Math.min(0.045, hw * 0.08);
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) out += `<circle cx="${n(w / 2 + sx * hw * (dd ? 0.31 : 0.25))}" cy="${n(d / 2 + sy * hd * 0.21)}" r="${n(Math.min(dd ? 0.07 : 0.08, hw * (dd ? 0.15 : 0.17)))}" fill="none"/>`;
+    if (dd) out += rect(w / 2 - gx, (d - hd) / 2 + 0.03, gx * 2, hd - 0.06);           // the extractor's grille
   } else if (unit === 'base_dishwasher') out += line([1, 2, 3, 4, 5].map((i) => `M${n(w * (0.14 + i * 0.12))} ${n(d * 0.2)}V${n(d * 0.66)}`).join(''));
   else if (unit === 'base_drawers') out += line(`M${n(w * 0.2)} ${n(d - 0.075)}H${n(w * 0.8)}M${n(w * 0.2)} ${n(d - 0.11)}H${n(w * 0.8)}`);
   else if (unit === 'base_pullout') out += line(`M${n(w / 2)} ${n(d * 0.25)}V${n(d * 0.75)}`);

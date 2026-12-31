@@ -353,7 +353,8 @@ try {
   assert.equal(parseAlt((await onDisk(page))['house.alts/big-bath.yaml']!).adopted, undefined);
   await page.click('#save');
   await page.waitForFunction(() => !(window as any).studio.ed.dirty);
-  await page.waitForFunction(async () => (await (await (await (await (await navigator.storage.getDirectory()).getDirectoryHandle('cabin')).getDirectoryHandle('house.alts')).getFileHandle('big-bath.yaml')).getFile()).text().then((x) => x.includes('adopted:')));
+  // (a file that is read while the editor replaces it is not found for that moment: look again, #1047)
+  await page.waitForFunction(async () => { try { return await (await (await (await (await (await navigator.storage.getDirectory()).getDirectoryHandle('cabin')).getDirectoryHandle('house.alts')).getFileHandle('big-bath.yaml')).getFile()).text().then((x) => x.includes('adopted:')); } catch (e) { if ((e as Error).name === 'NotFoundError') return false; throw e; } });
   assert.equal(parseAlt((await onDisk(page))['house.alts/big-bath.yaml']!).adopted!.revision, revisionOf(now));
   await act(page, 'big-bath', 'choose');
   assert.match((await toast(page))!, /Nothing differs/);

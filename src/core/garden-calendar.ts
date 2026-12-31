@@ -380,7 +380,7 @@ export function calendarText(cal: GardenCalendar): string {
 export function gapsText(cal: GardenCalendar): string {
   const gaps = calendarGaps(cal), out: string[] = [];
   if (!cal.beds.length) out.push(cal.planted ? 'no planted thing says which plant it is, so nothing can be said of gaps' : 'nothing is planted in this garden');
-  else if (!gaps.length) out.push(...calendarPeaks(cal).map((p) => p.text), cal.garden.plants ? 'no gaps: something is in bloom from April to September, there is something to look at from April to October, and in winter' : 'no plant of this garden is in the plant library, so nothing can be said of gaps');
+  else if (!gaps.length) out.push(...calendarPeaks(cal).map((p) => p.text), cal.garden.plants ? 'no gaps where they are looked for: in flowering from April to September, in anything to look at from April to October, and in winter' : 'no plant of this garden is in the plant library, so nothing can be said of gaps');
   else out.push(...[...cal.beds, cal].flatMap((b) => [...b.gaps, ...b.peaks]).map((x) => x.text));
   if (cal.unknown.length) out.push(`not counted, as the plant library does not know them: ${cal.unknown.join(', ')}`);
   out.push(cal.reference.note);

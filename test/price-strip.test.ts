@@ -18,6 +18,17 @@ const points = (answers: any[], now = 0, value: number | null = null, unit = 'SE
 const TODAY = nordpool('2026-12-29T00:00:00+01:00', DAY), TOMORROW = nordpool('2026-12-30T00:00:00+01:00', DAY.map((p) => p - 10));
 
 describe('the hours ahead', () => {
+  test('a home in another time zone than the market\'s has the hours ahead all day, also just after the market\'s midnight', () => {
+    const answer = (day: string) => nordpool(`${day}T00:00:00+01:00`, DAY);
+    for (const timeZone of ['Europe/Stockholm', 'Europe/Helsinki', 'Europe/London', 'Atlantic/Azores', 'UTC']) for (let q = 0; q < 48; q++) {
+      const now = Date.parse('2026-12-31T00:05:00+01:00') + (q * H) / 2, days = priceReads('sensor.p', now, timeZone).filter((r) => r.service.startsWith('nordpool')).map((r) => answer(r.day));
+      const s = priceStrip(points(days, now), now, { timeZone });
+      expect(s ? s.cells.length > 0 : `none in ${timeZone} at ${new Date(now).toISOString()}`).toBe(true);
+    }
+    // 23:20 in London is 00:20 at the market: 0.30, low in the market's new day
+    const now = Date.parse('2026-12-29T23:20:00Z'), s = priceStrip(points([TOMORROW]), now, { timeZone: 'Europe/London' })!;
+    expect([s.level, s.cells.length]).toEqual(['cheap', 24]);
+  });
   for (const per of [1, 4]) test(`${per === 1 ? '24 hours' : '96 quarters'}: bands of today, now, and the cheapest three hours over midnight`, () => {
     const p = points([nordpool('2026-12-29T00:00:00+01:00', DAY, per), nordpool('2026-12-30T00:00:00+01:00', DAY.map((x) => x - 10), per)]);
     expect(p).toHaveLength(48 * per);

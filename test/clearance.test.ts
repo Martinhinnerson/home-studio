@@ -147,3 +147,11 @@ floors:
   expect(scene.bodies.some((b) => b.uid.includes('spot'))).toBe(false);
   expect(scene.unmeasured.some((u) => u.includes('spot'))).toBe(false);
 });
+
+test('a robot vacuum on the floor is in nobody\'s way; a round thing has the height it says (#1050)', () => {
+  const robot = body({ id: 'robot', type: 'cylinder', kind: 'vacuum', at: [0, 0], r: 0.17, h: 0.1 } as any);
+  expect([robot.z1, robot.covering]).toEqual([0.1, true]);
+  const post = body({ id: 'post', type: 'cylinder', at: [0, 0], r: 0.17, h: 1.2 } as any);
+  expect([post.z1, post.covering, post.flags.includes('height-nominal')]).toEqual([1.2, false, false]);
+  expect(body({ id: 'tower', type: 'cylinder', kind: 'vacuum', at: [0, 0], r: 0.2, h: 0.9 } as any).covering).toBe(false);
+});

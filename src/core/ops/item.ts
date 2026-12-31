@@ -37,7 +37,7 @@ export const ITEM_EXTRA_KEYS = ['facing', 'style', 'frame', 'fabric', 'soft', 'm
   // kitchen run and closet (src/geom/furniture-built-in.ts)
   'units', 'handle', 'worktop', 'upper_material', 'doors', 'door_style', 'sensor_doors', 'plinth', 'counter',
   // one kitchen cabinet (src/geom/kitchen-unit.ts)
-  'unit', 'front_style', 'drawers', 'hinge', 'corner',
+  'unit', 'front_style', 'drawers', 'hinge', 'corner', 'downdraft', 'microwave',
   // the kitchen run it is part of (#939, src/core/kitchen-run.ts)
   'run',
   // a boat (src/geom/boats.ts): the colour of its stripe, and whether it floats where no water is drawn

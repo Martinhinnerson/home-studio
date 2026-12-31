@@ -91,7 +91,10 @@ const quantile = (sorted: readonly number[], q: number) => { const x = (sorted.l
 
 /** The coming hours. null when today's prices are not known, or do not differ (a fixed price): there is nothing to show. */
 export function priceStrip(points: readonly PricePoint[], now: number, o: { timeZone?: string; hours?: number; run?: number } = {}): Required<Pick<PricePicture, 'level' | 'cells'>> & Pick<PricePicture, 'cheapest'> | null {
-  const current = at(points, now), day = dayIn(now, o.timeZone), today = points.filter((p) => dayIn(p.start, o.timeZone) === day);
+  const current = at(points, now), day = dayIn(now, o.timeZone), ours = points.filter((p) => dayIn(p.start, o.timeZone) === day);
+  // the market's day begins at another time than a home's in another zone: just after its midnight only an hour or so of the
+  // home's day is among the prices, too little to call anything dear or cheap by. Then all that is known is compared
+  const today = ours.length && ours.at(-1)!.end - ours[0]!.start < 4 * HOUR ? points : ours;
   if (!current || !today.length) return null;
   const hoursFrom = (start: number, end: number) => Array.from({ length: Math.ceil((end - start) / HOUR - 1e-9) }, (_, i) => start + i * HOUR);
   const known = hoursFrom(today[0]!.start, today.at(-1)!.end).map((s) => mean(today, s, Math.min(s + HOUR, today.at(-1)!.end))).filter((x): x is number => x !== null).sort((a, b) => a - b);

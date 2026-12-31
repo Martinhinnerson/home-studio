@@ -10,8 +10,11 @@ const HELP = `usage:
   home-studio import <kitchen.bmproj> --into <house.yaml | Name.hstudio> [--floor ID] [--near X,Y] [--replace] [--prefix P]
       [--material M] [--worktop M] [--handle H] [--front flat|framed]
 Reads a kitchen planner project (the planner's own JSON file, .bmproj) and prints the edit ops that put its cabinets into
-the house: each base, wall and tall cabinet as a kitchen_unit with its size, the sink, the hob, the dishwasher, drawers,
-blind corners, fridge and oven cabinets, fillers, and the worktop over dead corners. The kitchen is turned and moved so that
+the house: each base, wall and tall cabinet as a kitchen_unit with its size, the sink, the hob (and its own extractor),
+the dishwasher, drawers, blind corners, fridge and oven cabinets (and a microwave), cover panels, fillers, and the worktop
+over dead corners; the worktop's boards (overhangs and all) and the plinth and riser runs as drawn; no handles on fronts
+with push openers; and a material for each colour of the fronts, worktop and plinth the file gives (--material, --worktop
+and --handle are for what it does not say). The kitchen is turned and moved so that
 the most cabinet backs stand against the floor's walls; --near X,Y keeps its middle within 2.5 m of that point.
 --replace also deletes the floor's kitchen_units where the new kitchen stands. Apply the ops with
   home-studio edit <house> --write --expect <revision> < ops.json`;
@@ -35,12 +38,13 @@ export async function runKitchenImport(argv: string[]): Promise<number> {
     if (!fit) { console.error('import: the kitchen fits nowhere against these walls'); return 2; }
     const front = val('--front');
     const ops = kitchenOps(kitchen, fit, { floor: floorId, items: floor.furniture, replace: argv.includes('--replace'), held, kept: (ids) => { kept = ids; }, prefix: val('--prefix') ?? 'kitchen',
-      material: val('--material'), worktop: val('--worktop'), handle: val('--handle') }).map((o) => (front && o.op === 'item.add' ? { ...o, front_style: front } : o));
+      materials: Object.keys(doc.raw().materials ?? {}), material: val('--material'), worktop: val('--worktop'), handle: val('--handle') }).map((o) => (front && o.op === 'item.add' ? { ...o, front_style: front } : o));
     const items = ops.filter((o) => o.op === 'item.add');
     console.log(JSON.stringify(ops, null, 1));
     const corner = place([0, 0], fit);
     console.error(`fitted: turned ${fit.turn}°, the planner's 0,0 at ${corner.join(', ')}; ${fit.against} of ${fit.of} cabinets have their back against a wall`);
-    console.error(`brought in: ${items.length} pieces${ops.length > items.length ? `; deleted ${ops.length - items.length} kitchen_units` : ''}${kept.length ? `; kept ${kept.length} confirmed: ${kept.join(', ')}` : ''}`);
+    const gone = ops.filter((o) => o.op === 'item.delete').length, mats = ops.filter((o) => o.op === 'material.add');
+    console.error(`brought in: ${items.length} pieces${gone ? `; deleted ${gone} kitchen_units` : ''}${kept.length ? `; kept ${kept.length} confirmed: ${kept.join(', ')}` : ''}${mats.length ? `; new materials ${mats.map((m) => `${m.id} ${m.color}`).join(', ')}` : ''}`);
     if (kitchen.left.length) console.error(`left out: ${kitchen.left.join('; ')}`);
     return 0;
   } catch (e) {

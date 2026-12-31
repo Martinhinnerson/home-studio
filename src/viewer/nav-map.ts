@@ -1,6 +1,29 @@
 // @ts-nocheck — the card's code, moved here from core.ts unchanged (#579); see docs/viewer-core.md.
 // Game mode's walkable map of a floor, and where the figure can stand on it.
 import * as THREE from 'three';
+import { roleOf, WALL_ROLES } from './roles.ts';
+
+// The meshes of a model (three.js, loaded from house.glb) a figure can stand on or bump into: everything but door leaves
+// (a sliding door's moving panel too, not a patio door's fixed one), so doorways are open, and the rooms' glow plates.
+// floor: the floor (key) a mesh is on; stairs: steps to stand on; above: above the cut; wall: a wall that blocks.
+export function navSources(model) {
+  const out = [];
+  const floorOf = (o) => { for (let p = o; p; p = p.parent) if (p.userData.floor) return p.userData.floor; return null; };
+  model.traverse((o) => {
+    if (!o.isMesh) return;
+    let stairs = false, above = false;
+    for (let p = o; p && !p.userData.floor; p = p.parent) {
+      // parts above the cut are only for looks, except the top half of a stair, which is walked on (#586)
+      if (p.userData.upper) { if (roleOf(p) !== 'stairs') return; above = true; }
+      if (p.userData.well) return;                    // the rail round a stairwell: the drop itself keeps one out (#586)
+      if (roleOf(p) === 'door' || p.userData.room || ['door', 'slide', 'lift'].includes(p.userData.kind)) return;
+      if (roleOf(p) === 'stairs') stairs = true;      // indoor stairs: steps to stand on above floor level
+    }
+    const k = floorOf(o);
+    if (k) out.push({ mesh: o, floor: k, stairs, above, wall: WALL_ROLES.has(roleOf(o)) || WALL_ROLES.has(roleOf(o.parent)) });
+  });
+  return out;
+}
 
 // Game mode ("Spelläge"): a small figure walks around the house and garden. The walkable map
 // is worked out from the model itself, per floor: a 10 cm grid with the height of the floor
@@ -58,24 +81,64 @@ export function buildNav(key, floors, navSrc, site) {
   const onStairs = new Uint8Array(w * h);
   for (const { a, cap: c, stairs } of tris) if (stairs) for (let o = 0; o < a.length; o += 9) each(a, o, (k, lo, hi, up) => { if (up && lo <= c && lo > H[k]) { H[k] = lo; onStairs[k] = 1; } });
   for (const { a, cap: c, stairs } of tris) if (!stairs) for (let o = 0; o < a.length; o += 9) each(a, o, (k, lo, hi, up) => { if (up && !onStairs[k] && lo <= c && lo > H[k]) H[k] = lo; });
+  // the walls' tops (cut at the view's height, or under a window): their insides are no doorway. Not a top at the floor's
+  // level, such as a plinth's under a door
+  const topped = new Uint8Array(w * h);
+  for (const { a, wall } of tris) if (wall) for (let o = 0; o < a.length; o += 9) each(a, o, (k, lo, hi, up) => { if (up && lo > cap) topped[k] = 1; });
+  fillDoorways(H, w, h, topped);
   const solid = new Uint8Array(w * h);                  // where a wall stands, floor under it or not (#586)
   for (const { a, wall } of tris) if (wall) for (let o = 0; o < a.length; o += 9) each(a, o, (k, lo) => { if (lo < f.z + 1.0) solid[k] = 1; });
   for (const { a, stairs } of tris) for (let o = 0; o < a.length; o += 9) each(a, o, (k, lo, hi, up) => {
     if (up && !stairs && onStairs[k]) return;
     if (hi > H[k] + 0.3 && lo < H[k] + 1.0) hit[k] = 1;
   });
-  // keep the figure's body (radius 0.2 m) clear of everything
-  const block = new Uint8Array(w * h);
+  // keep the figure's body (BODY) clear of everything: a cell that something stands in marks the cells round it. Such a
+  // cell's centre is up to TOL from the thing, so the ring is the body less that (#1024: it was 0.22 m and the thing
+  // TOL more, about 0.3 m in all, which left a 0.9 m glass door a gap of a few centimetres)
+  const block = new Uint8Array(w * h), ring = Math.ceil(BODY / C), reach = ((BODY - TOL / 2) / C) ** 2;
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
     const k = j * w + i;
-    if (H[k] < -1e8) { block[k] = 1; continue; }
-    if (!hit[k]) continue;
-    for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) {
+    if (H[k] < -1e8) block[k] = 1;
+    if (!hit[k] && !topped[k]) continue;                // (a wall's inside too: its faces in a doorway are in the way)
+    for (let dj = -ring; dj <= ring; dj++) for (let di = -ring; di <= ring; di++) {
       const ii = i + di, jj = j + dj;
-      if (di * di + dj * dj <= 5 && ii >= 0 && jj >= 0 && ii < w && jj < h) block[jj * w + ii] = 1;
+      if (di * di + dj * dj <= reach && ii >= 0 && jj >= 0 && ii < w && jj < h) block[jj * w + ii] = 1;
     }
   }
   return { x0, z0, w, h, C, H, block, solid, cap, inv };
+}
+
+/** The walking figure's body: a round column this wide (radius, m) is kept clear of walls, furniture and glass. */
+export const BODY = 0.2;
+/** The widest wall a doorway's floor is carried across (m): see fillDoorways. */
+const DOORWAY = 0.6;
+
+/** A door in a wall whose rooms' floors end at its faces (an outer wall, a thick one) has nothing to stand on in the
+ *  wall's depth, so nobody could walk through it (#1024). A cell without a floor gets one where floors lie close on two
+ *  opposite sides (along x or along z, at most DOORWAY apart) at heights a step apart: the doorway's foot. Not under a
+ *  wall's top (`topped`: the wall itself, or the wall under a window), so a wall's inside stays out of reach; stairwells
+ *  and drops are wider than a wall. H: the cells' floor heights, -1e9 for none; w × h cells of C metres. */
+export function fillDoorways(H: Float32Array, w: number, h: number, topped: Uint8Array, C = 0.1): void {
+  const n = Math.round(DOORWAY / C), from = Float32Array.from(H);
+  const side = (i: number, j: number, di: number, dj: number): [number, number] | null => {
+    for (let s = 1; s <= n; s++) {
+      const ii = i + di * s, jj = j + dj * s;
+      if (ii < 0 || jj < 0 || ii >= w || jj >= h) return null;
+      const v = from[jj * w + ii]!;
+      if (v > -1e8) return [s, v];
+    }
+    return null;
+  };
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    const k = j * w + i;
+    if (from[k]! > -1e8 || topped[k]) continue;
+    for (const [di, dj] of [[1, 0], [0, 1]] as const) {
+      const a = side(i, j, di, dj), b = a && side(i, j, -di, -dj);
+      if (!a || !b || a[0] + b[0] - 1 > n || Math.abs(a[1] - b[1]) > 0.3) continue;
+      H[k] = Math.min(a[1], b[1]);
+      break;
+    }
+  }
 }
 
 // snowman: its node, or null

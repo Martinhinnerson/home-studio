@@ -90,8 +90,9 @@ export abstract class Tool {
   abstract readonly name: string;
   /** What is shown waits for an answer (Finish), so it stays when the pointer leaves the drawing. */
   get holdsPreview(): boolean { return false; }
-  /** A drawing step can finish with Enter, cancel with Escape, or need another canvas point. */
-  get guidance(): { step: string; finish: boolean; cancel: boolean } | null { return null; }
+  /** A drawing step can finish with Enter, cancel with Escape, or need another canvas point.
+   *  `does`: what the Finish button says instead. */
+  get guidance(): { step: string; finish: boolean; cancel: boolean; does?: string } | null { return null; }
   abstract readonly hint: string;
   constructor(protected ed: Editor) {
     // the snap context is rebuilt after every change of the house

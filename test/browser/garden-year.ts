@@ -77,7 +77,7 @@ try {
   assert.equal(await front.locator('.gy-sum .gy-gap').count(), 6);      // both stretches on both lines, and the winter in two on the second
   assert.deepEqual(await page.locator(`${panel} .gy-bed[data-bed=sunny] .gy-gaps li`).allInnerTexts(), ['Nothing in bloom from early April to late May.', 'Nothing in bloom and nothing else to look at from early April to late April.']);
   assert.equal(await page.locator(`${panel} .gy-bed[data-bed="-"] .gy-gaps`).count(), 0);
-  assert.match(await page.locator(`${panel} .gy-bed[data-bed="*"]`).innerText(), /No gaps: something is in bloom from April to September, and there is something to look at from April to October and in winter\./);
+  assert.match(await page.locator(`${panel} .gy-bed[data-bed="*"]`).innerText(), /No gaps where they are looked for: in flowering from April to September, and in anything to look at from April to October and in winter\./);
   // peaks in words, beside the gaps
   assert.deepEqual(await page.locator(`${panel} .gy-bed[data-bed=spring] .gy-peaks li`).allInnerTexts(), ['4 of 5 flowering plants bloom at the same time between mid May and early June, and nothing flowers from late June to late September. Something for late summer would spread it out.']);
   assert.deepEqual(await page.locator(`${panel} .gy-peaks`).evaluateAll((l) => l.map((e) => (e.closest('.gy-bed') as HTMLElement).dataset.bed)), ['spring']);      // Sunny bed flowers from June to September: its plants meeting in August is no peak

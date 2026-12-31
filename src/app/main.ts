@@ -220,7 +220,7 @@ tools.underlay = underlay;
 const scanTool = new ScanTool(ed, { done: () => { setTool('select'); panel.render(); }, show: (id) => goToFloor(ed.raw.floors.findIndex((f: any) => String(f.id) === id)), panel: () => panel.render(),
   asHouse: (scan) => void openScanAsHouse(scan, true).catch((e) => showFileProblem(scan.name, e)) });   // a room scan against the house (#389)
 tools.scan = scanTool;
-const kitchenTool = new KitchenTool(ed, { done: () => { if (tool === kitchenTool) setTool('select'); }, options: () => { if (tool === kitchenTool) kitchenTool.options($('#tool-options')); } });
+const kitchenTool = new KitchenTool(ed, { done: () => { if (tool === kitchenTool) setTool('select'); }, options: () => { if (tool === kitchenTool) { kitchenTool.options($('#tool-options')); updateGuide(); } } });
 tools.kitchen = kitchenTool;      // a kitchen planner's project put into the house (#1028)
 let tool: Tool = tools.select;
 const panel = new Panel($('#properties'), ed, {
@@ -1084,6 +1084,7 @@ function updateGuide() {
   guide.hidden = !text;
   if (textChanged) { step.textContent = text; step.title = text; }
   finish.hidden = cancel.hidden = !state;
+  finish.textContent = state?.does ?? t('Finish');
   finish.disabled = !state || !state.finish;
   cancel.disabled = !state || !state.cancel;
   // Update projection before the next click if the guide changed the canvas size.
@@ -1686,7 +1687,7 @@ async function openFile(): Promise<void> {
 /** A Live Home 3D project (#504), picked or dropped: an unsaved new house, and what became of the drawing. It is read
  *  and checked before the open house is replaced. */
 async function openForeign(file: File, ask = false): Promise<void> {
-  if (/\.bmproj$/i.test(file.name) || (/\.json$/i.test(file.name) && (await file.slice(0, 4096).text()).includes('"buildingDocument"'))) return openKitchen(file);
+  if (/\.bmproj$/i.test(file.name) || (/\.json$/i.test(file.name) && (await file.slice(0, 4096).text()).includes('"buildingDocument"'))) return openKitchen(file, ask);
   if (!/\.lhzd$/i.test(file.name)) return openScan(file);
   const { readForeign, foreignReport } = await import('./livehome-open.ts');
   const made = await readForeign(file);
@@ -1695,11 +1696,19 @@ async function openForeign(file: File, ask = false): Promise<void> {
   ed.drafts.update(ed.doc!.toString(), ed.source, ed.base);   // closing the tab keeps it
   foreignReport(made);
 }
-/** A kitchen planner's project (#1028): into the open house, shown where it fits before anything changes. */
-async function openKitchen(file: File): Promise<void> {
-  if (!ed.doc || ed.error) { ed.toast(t('A kitchen goes into a house: open the house first, then open the kitchen planner file.')); return; }
-  if (ed.lookOnly()) return;
+/** A kitchen planner's project (#1028): into the open house, shown where it fits before anything changes; with no house
+ *  open, a new house of its room with the kitchen in it (#1031). */
+async function openKitchen(file: File, ask = false): Promise<void> {
   if (file.size > 64 * 1048576) throw new Error(t('{name} is too large for a kitchen planner project.', { name: file.name }));
+  if (!ed.doc || ed.error) {
+    const { readKitchenHouse, kitchenHouseReport } = await import('./kitchen-room-open.ts'), made = await readKitchenHouse(file);
+    if (!made) { ed.toast(t('A kitchen goes into a house: open the house first, then open the kitchen planner file.')); return; }
+    if (ask && !await confirmDiscard()) return;
+    if (!loadText(made.text, { name: 'house.yaml', label: made.name, handle: null, readFile: async (p) => { throw new Error(`no file ${p}`); } }, 'plan', true)) return;
+    ed.drafts.update(ed.doc!.toString(), ed.source, ed.base);
+    return kitchenHouseReport(made);
+  }
+  if (ed.lookOnly()) return;
   const lib = await import('../io/kitchen-planner.ts');
   const kitchen = lib.readPlannerProject(await file.text());
   if (!kitchen.units.length) { ed.toast(t('{name} has no cabinets in it.', { name: file.name })); return; }

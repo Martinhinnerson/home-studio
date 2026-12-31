@@ -21,6 +21,8 @@ import { foldSweep, freeWidth, hasSwing, swingLeaves } from './door-forms.ts';
 import { wallId, wallSegment, type WallRef } from './wall-graph.ts';
 import { wallAt } from '../core/file-places.ts';
 
+/** A robot vacuum on the floor is no obstacle either: it is low, drives off by itself and goes under things (#1050). */
+const ROBOT_HEIGHT = 0.15;
 /** Contact tolerance, metres: touching or penetrating by no more than this is contact, not a collision. */
 export const TOL = 0.005;
 /** A footprint this flat (a rug) covers the floor and collides with nothing. */
@@ -149,7 +151,7 @@ export interface Body {
   /** vertical interval above the floor's level */
   z0: number;
   z1: number;
-  /** a flat covering (a rug): never collides */
+  /** a flat covering (a rug), or a robot vacuum: never collides */
   covering: boolean;
   flags: ApproxFlag[];
   /** a hollow or L/U-shaped piece (a house model drawn from parts, or a library model with a footprint in its metadata):
@@ -257,16 +259,17 @@ export function bodyOf(item: Item, kind: BodyKind, floor: string, opts: BodyOpti
   } else return null;
 
   if (h == null) {
-    h = kind === 'lamp' ? h : nominal?.[2];
+    // what is drawn by its radius says its height as `h` (a cylinder, a bush, a lamp post)
+    h = kind === 'lamp' ? h : num(raw.h) ? raw.h : nominal?.[2];
     // a kitchen run without wall units is only worktop height (the catalogue's height includes the wall units)
     if (item.type === 'kitchen' && raw.upper === false) h = num(raw.counter) ? raw.counter as number : KITCHEN_BASE_HEIGHT;
     if (h == null) h = 0.5;
-    if (kind !== 'lamp') flags.push('height-nominal');
+    if (kind !== 'lamp' && !num(raw.h)) flags.push('height-nominal');
   }
   const z0 = num(item.z) ? item.z : 0;
   const id = (raw.id as string | undefined) || item.uid;
   return { id, uid: item.uid, src: item.src, kind, type: item.type, floor, at, rot, size: [w, d, h], shape: shape ?? rotatedRect(at, w, d, rot),
-    z0, z1: z0 + h, covering: h <= COVERING_HEIGHT || FLAT_TYPES.has(item.type), flags: [...new Set(flags)],
+    z0, z1: z0 + h, covering: h <= COVERING_HEIGHT || FLAT_TYPES.has(item.type) || (raw.kind === 'vacuum' && z0 < 0.05 && h <= ROBOT_HEIGHT), flags: [...new Set(flags)],
     ...(shape || rect || kind === 'lamp' ? {} : (() => { const parts = partsOf(item, at, w, d, rot, opts); return parts ? { parts } : {}; })()) };
 }
 

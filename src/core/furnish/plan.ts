@@ -115,7 +115,9 @@ const SLOTS: [Slot, RegExp][] = [
   ['bench', /\bbench\b/i], ['plant', /plant\b|potted/i], ['dining_table', /dining|\btable\b|round table/i], ['sideboard', /sideboard/i],
 ];
 /** What a thing in the house does the work of; null for what the planner has nothing to put in place of. */
-export function slotOf(b: Pick<Body, 'type' | 'size' | 'z0'>, item: { model?: unknown; name?: unknown } | undefined): Slot | null {
+export function slotOf(b: Pick<Body, 'type' | 'size' | 'z0'>, item: { model?: unknown; name?: unknown; kind?: unknown } | undefined): Slot | null {
+  // a lamp of the house's own list, linked to Home Assistant or not (#1044)
+  if (b.type === 'lamp' && (item?.kind === 'floor' || item?.kind === 'table')) return item.kind === 'floor' ? 'floor_lamp' : 'table_lamp';
   const words = wordsOf(b.type, item?.model), name = typeof item?.name === 'string' ? item.name : '';
   const all = `${b.type === 'chair' && /desk/i.test(name) ? 'office chair ' : ''}${words}`;
   if (b.type === 'table' && /coffee/i.test(name)) return 'coffee_table';

@@ -193,3 +193,18 @@ test('the command: a dry run, a write that needs the revision, and an alternativ
     expect(await runStyle([...base, '--write', '--expect', rev])).toBe(3);
   } finally { console.log = log; console.error = error; rmSync(dir, { recursive: true, force: true }); }
 }, 60000);
+
+describe('floor lamps (#1044)', () => {
+  const lampsAt = (l: FurnishLayout) => l.pieces.filter((p) => p.name === NAMES.floor_lamp).length;
+  test('a floor lamp that stands by the seats, linked or not, is the one: no second', () => {
+    const source = example('bungalow');
+    expect(slotOf({ type: 'lamp', size: [0.3, 0.3, 1.5], z0: 0 }, { kind: 'floor' })).toBe('floor_lamp');
+    const r = plan(source, { room: 'living', replace: true });
+    expect(r.stays.some((x) => /reading-lamp/.test(x.id))).toBe(true);
+    for (const l of r.layouts) expect([l.id, lampsAt(l)]).toEqual([l.id, 0]);
+  });
+  test('a room without one gets one at most', () => {
+    const r = plan(room({ w: 6, d: 5 }), { room: 'r' }), n = r.layouts.map(lampsAt);
+    expect(Math.max(...n)).toBe(1);
+  });
+});

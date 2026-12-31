@@ -202,7 +202,7 @@ function livingRoom(l: Layout, sofa: Body, f: Focus | null, id: SchemeId, wish: 
         const a = (Math.atan2(u[1], u[0]) * 180 / Math.PI + deg) * Math.PI / 180, dir: P2 = [Math.cos(a), Math.sin(a)], at = add(heart, dir, r);
         spots.push({ at, rot: Math.round(rotFacing([-dir[0], -dir[1]]) / 5) * 5, score: (l.of('dining_chair').some((c) => dist(c.at, at) < 1.1) ? -99 : 1) - Math.abs(Math.abs(deg) - 70) * 0.006 - (r - 1.2) * 0.8 - 0.12 * Math.min(3, s.toWindow(at)) - (s.toDoor(at) < 1.1 ? 0.6 : 0) - (f ? 0.8 * Math.max(0, 1.3 - dist(at, f.at)) : 0) });
       }
-      const b = l.best(p, spots, { value: k ? 0.6 : 1, way: 'front', quiet: k > 0 });
+      const b = l.best(p, spots, { value: k ? 0.6 : 1.8, way: 'front', quiet: k > 0 });
       if (!b) break;
     }
   }
@@ -213,9 +213,13 @@ function livingRoom(l: Layout, sofa: Body, f: Focus | null, id: SchemeId, wish: 
 
   // a floor lamp at the sofa's end or by the armchair, a small table at the other
   const chair = l.of('armchair')[0], y = -d / 2 + 0.3;
-  if (!l.has('floor_lamp')) {
+  // one for the whole group: a floor lamp that stands by it already is it (#1044)
+  if (!l.of('floor_lamp').some((q) => dist(q.at, heart) < 3.5)) {
     const p = l.piece('floor_lamp'), arc = /arc/.test(p.model ?? ''), spots: Spot[] = [];
-    const spot = (at: P2, rot: number, bonus: number) => spots.push({ at, rot, score: bonus - 0.15 * Math.min(3, s.toOutlet(at)) - (s.toDoor(at) < 0.9 ? 0.7 : 0) });
+    // at the group's outer corner, never in the view of the TV or fire from the sofa and what is behind it
+    const view = f ? sub(f.at, sofa.at) : null, far = view ? Math.hypot(view[0], view[1]) || 1 : 1;
+    const inView = (at: P2) => { if (!view) return 0; const q = sub(at, sofa.at), along = dot(q, view) / far; return along > d / 2 && along < far ? Math.max(0, 1.6 - Math.abs(q[0] * view[1] - q[1] * view[0]) / far) : 0; };
+    const spot = (at: P2, rot: number, bonus: number) => spots.push({ at, rot, score: bonus - 0.15 * Math.min(3, s.toOutlet(at)) - (s.toDoor(at) < 0.9 ? 0.7 : 0) - 0.6 * inView(at) });
     for (const k of [1, -1]) for (const g of [0.05, 0.15, 0.3]) for (const yy of [y, y + 0.25, y - 0.12]) {
       if (arc) spot(local(sofa.at, sofa.rot, k * (w / 2 + g + 0.2 - p.size[0] / 2), yy), sofa.rot + (k > 0 ? 180 : 0), 0.5);
       else spot(local(sofa.at, sofa.rot, k * (w / 2 + g + p.size[0] / 2), yy), sofa.rot, 0.5);

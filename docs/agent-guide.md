@@ -80,14 +80,35 @@ opens it as an unsaved new house. Both say what was brought in, what was changed
   Code: `src/io/livehome.ts` (the format is described at its top), `src/io/xml-read.ts`, `unpackOne` in `src/io/archive.ts`,
   `src/cli/import.ts`, `src/app/livehome-open.ts`.
 
+**Getting the project file (#1052).** The planner has no menu that saves its project file: its own menus give a PDF
+(drawings and a list of articles, no positions) and a share link, and the link cannot be read without the planner's own key
+(#1027, dropped). Saved projects need the planner's account. The only way we know to the file is the browser's developer
+tools: with the project open in the planner, the Network tab's request whose name ends in `.BMPROJ` is the file (Save /
+Copy response). That is a workaround for people at ease with developer tools, not something the planner offers, and it may
+stop working; say so plainly to anyone who asks, and never sign in or fetch on someone's behalf.
+
 **A kitchen from an online kitchen planner (#1025).** `hs import kitchen.bmproj --into <house> [--floor ID] [--near X,Y] [--replace] [--prefix P] [--material M] [--worktop M] [--handle H] [--front flat|framed]`
 prints edit ops (pipe them to `edit --write --expect REV`, or `alt edit … --ops`); what was fitted and left out goes to stderr.
 The project file is the planner's own JSON (`core.buildingDocument.buildings[0].levels[0]`: walls as centre lines in mm,
 `furnitures` with a column-major 4x4 `transfo` in mm and width/depth/height in `parametersConfig`). Each cabinet becomes a
-`kitchen_unit` by its own options, never a product name: sink, hob, dishwasher, fridge, oven (tall), blind corner, drawers
-(their push openers), wall cabinets (above 1 m); fillers 40 mm and wider are `panel`, a corner filler is a worktop piece over
-the dead corner, accessories and the worktop and plinth runs are left out (each cabinet draws its own). Base cabinets get
-the 20 mm of front and the worktop's thickness in their size (60 cm deep, 80 + 8 legs + 2.8 cm: [w, 0.62, 0.91]).
+`kitchen_unit` by its own options, never a product name: sink (with its tap), hob, dishwasher, fridge, oven (tall, or base),
+blind corner, drawers (their push openers), wall cabinets (above 1 m). Appliances are the cabinet's options (#1030): a hob
+with `extractorHob` is `downdraft: true` (no hood), a tall oven cabinet with `micro` is `microwave: true`. Cover panels
+(`coverPanel` pieces, and a cabinet's `leftCoverOption`/`rightCoverOption`, 12 mm, once where both say the same) are
+`panel` pieces of their own; fillers 40 mm and wider are `panel` (narrower ones are left out), a corner filler is a worktop
+piece over the dead corner (only when the file draws no worktop run); accessories are left out. Base cabinets get the 20 mm
+of front and the worktop's thickness in their size (60 cm deep, 80 + 8 legs + 2.8 cm: [w, 0.62, 0.91]).
+The look (#1029): the runs (`isKitchenLinear` items; which is which from `furnitureToLinearTypeMap`, else their shape) are
+read from their `embedResourceInfo.designTree`: each worktop board (an extruded sketch, cut-outs left out) is a `worktop`
+piece the size of the board, overhangs and all, cut round the sink and hob cabinets, which keep their own piece (a board
+has no holes); the other base cabinets get `worktop: none`. Each straight stretch of a plinth sweep is a `plinth` piece
+(the floor cabinets then stand on their legs, `z` and `plinth: 0`), a riser over tall cabinets a `panel`. `handle: none`
+for push openers or an empty handle (a cabinet that says nothing goes with the others, else the style). Colours: the style
+(`linkedDistribs[].data.style`: `baseCabinetFrontID`…, or `furnitureStyle`/`linearStyle`), the runs' and cabinets' own
+product ids, looked up in `productResourceInfos` for a colour or material parameter (`#rrggbb`, `…color_green`, `oak`);
+each colour becomes one `material.add` (`kitchen_fronts`, `kitchen_wall_fronts`, `kitchen_worktop`, `kitchen_plinth`, named
+by the caller's `materialName`). Real projects usually name only product ids: then `--material`/`--worktop` (or the
+house's defaults) stay and `left` says so. Nothing is fetched from the network.
 The kitchen is turned (by quarters) and moved so that the most cabinet backs touch the floor's walls without a cabinet in a
 wall; `--near` keeps it within 2.5 m of a point. Code: `src/io/kitchen-planner.ts`, `src/cli/kitchen-import.ts`.
 In the editor (#1028) File > Open file or a drop with the project (`.bmproj`, or a `.json` that is one) while a house is
@@ -95,6 +116,15 @@ open starts the Kitchen tool on the ground floor: the kitchen is shown where it 
 turns it by quarters (the best place for each turn), Replace (on) leaves out the kitchen units it covers, it can be dragged
 or moved with the arrow keys (Shift: 10 cm), and Put it in is one step of undo; Escape ends with no change. Pieces are named
 in the editor's language. Code: `src/app/tool-kitchen.ts`; browser suite `kitchen-import`.
+**The planner's room as a new house (#1031).** `hs import kitchen.bmproj <Name.hstudio | house.yaml> [--name N] [--force] [--json] | --dry-run`
+(no `--into`) makes a house like the Live Home import: one floor `ground` (height from the level's `wallHeight`), the walls
+from their centre lines with thickness and height (the south-west corner of the centre lines at 0, 0; outer where the
+outside is on one side), the `bays` as windows and doors on the wall whose centre line their `transfo` stands on (`width`,
+`height` from `parametersConfig`, the sill from the placement's z; a door has `opening_side`, or stands on the floor and is
+1.7 m or taller), rooms from the areas the walls and `roomSeparators` close in, named by the planner's `rooms` (their
+`idOrigin` ids round them) or numbered; then the kitchen as drawn (`kitchenOps`, no fitting). In the editor, opening a
+planner file with no house open does the same as an unsaved new house with a report. Code: `src/io/kitchen-room.ts`,
+`src/app/kitchen-room-open.ts` (loaded with import()).
 
 **A room scan in the editor (#389).** File > Open file, or a drop on the page, takes an Apple RoomPlan scan saved as JSON (or the
 `room-scan` JSON of `capture`, below). It is read on this computer and sent nowhere; no path is stored.

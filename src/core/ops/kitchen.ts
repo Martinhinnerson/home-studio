@@ -19,7 +19,7 @@ const fail = (message: string, field?: string): never => { throw new OpError(mes
 /** The look all cabinets of a run share (kitchen.style); a new cabinet takes them from the run. */
 export const RUN_STYLE_KEYS = ['material', 'frame', 'handle', 'front_style', 'worktop', 'metal', 'plinth'] as const;
 /** A cabinet's own options. */
-export const UNIT_OPTION_KEYS = ['drawers', 'sink', 'hob', 'hinge', 'corner', 'name', ...RUN_STYLE_KEYS] as const;
+export const UNIT_OPTION_KEYS = ['drawers', 'sink', 'hob', 'downdraft', 'microwave', 'hinge', 'corner', 'name', ...RUN_STYLE_KEYS] as const;
 const LONG = ['left', 'right'];
 const UNITS = RUN_UNITS.join('|'), WIDTHS = RUN_WIDTHS.join(', ');
 

@@ -58,7 +58,7 @@ const YAML_TYPES = [{ description: t('House file'), accept: { 'text/yaml': ['.ya
 
 /** Another program's project that opens as a new house (#504), or a room scan (#389; the kinds that cannot be read say so). */
 export const FOREIGN_FILE = /\.(lhzd|bmproj|json|usdz|ply|e57|las|laz|pts|xyz)$/i;
-const OPEN_TYPES = [{ description: t('House file, room scan or Live Home 3D project'), accept: { 'text/yaml': ['.yaml', '.yml'], 'application/json': ['.json', '.bmproj'], 'application/zip': ['.lhzd', ARCHIVE_EXT] } }];
+const OPEN_TYPES = [{ description: t('House file, room scan, Live Home 3D or kitchen planner project'), accept: { 'text/yaml': ['.yaml', '.yml'], 'application/json': ['.json', '.bmproj'], 'application/zip': ['.lhzd', ARCHIVE_EXT] } }];
 
 // Compare actual YAML, so same-size changes and timestamp quirks are handled.
 const baselines = new WeakMap<FileSystemFileHandle, string>();

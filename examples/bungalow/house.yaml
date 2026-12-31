@@ -9,7 +9,9 @@
 # Newer features it shows: reusable `components:` (the kitchen's fronts, wall cabinets, the terrace rail
 # and chairs, bedside tables), a detached garage (`building: Garage`) with an up-and-over door
 # (`style: up-and-over`) that tilts open with a `kind: lift` device bound to a contact sensor, and the
-# kitchen's wide opening to the living room with its own `head` (a lintel 30 cm under the ceiling).
+# kitchen's wide opening to the living room with its own `head` (a lintel 30 cm under the ceiling). Solar
+# panels on the roof (`solar:`), a home battery with its inverter (`energy:`) and a robot vacuum that is
+# followed as it cleans (`track:`).
 #
 # The plan: the front door (north) opens into a hall with the basement stair along its east wall; the
 # hall runs on south as a corridor to the bedrooms and the bathroom (west) and to the living room. The
@@ -109,6 +111,16 @@ site:
 
 grid: {sensor: sensor.house_power, at: [7.2, 8.2, 1.4], floor: basement}
 
+# the home's energy (Live, the Energy button): panels on the roof's south slope, a battery in the boiler room
+# and the price of electricity. Without Home Assistant, Live makes up a day that follows the simulated sun
+energy:
+  grid: {power: sensor.house_power, price: sensor.electricity_price}
+  solar:
+    - {entity: sensor.solar_lower_power, roof: "Roof.solar[0]", name: Lower panels}
+    - {entity: sensor.solar_upper_power, roof: "Roof.solar[1]", name: Upper panels}
+  battery:
+    - {power: sensor.home_battery_power, soc: sensor.home_battery_level, device: home-battery, name: Home battery}
+
 floors:
   - id: basement
     name: Basement
@@ -182,6 +194,9 @@ floors:
       - {type: washer, model: dryer, entity: binary_sensor.dryer_running, kind: running, at: [1.13, 8.53], rot: 180, name: Dryer}
       - {id: heat-pump, type: box, model: lib:heat-pump-ground, entity: binary_sensor.heat_pump_heating, kind: heatpump, at: [11.5, 8.5], rot: 180, size: [0.6, 0.7, 1.8], name: Heat pump}
       - {type: box, model: lib:electrical-panel, entity: sensor.house_power, kind: meter, at: [7.11, 8.2], rot: -90, z: 1.0, size: [0.6, 0.1, 0.8], name: Fuse box}
+      # the panels' inverter on the south wall, the home battery beside it
+      - {id: inverter, type: box, model: lib:solar-inverter, kind: inverter, entity: sensor.inverter_status, at: [8.9, 5.65], z: 1.1, size: [0.45, 0.18, 0.55], name: Solar inverter}
+      - {id: home-battery, type: box, model: lib:home-battery, kind: battery, entity: sensor.home_battery_level, soc: sensor.home_battery_level, power: sensor.home_battery_power, at: [9.9, 5.635], z: 0.3, size: [0.75, 0.15, 1.1], name: Home battery}
     lamps:
       - {entity: light.hobby_room, kind: ceiling, at: [2.3, 2.75], lumens: 2500, kelvin: 4000}
       - {entity: light.laundry, kind: ceiling, at: [2.2, 7.2], lumens: 2500, kelvin: 4000}
@@ -357,6 +372,9 @@ floors:
       - {type: speaker, model: speaker, entity: media_player.living_room_left, kind: speaker, at: [7.2, 3.2], rot: -90, size: [0.22, 0.22, 0.95], pair: living, role: left, facing: 16, height: 0.85, name: Speaker left}
       - {type: speaker, model: speaker, entity: media_player.living_room_right, kind: speaker, at: [7.2, 5.3], rot: -90, size: [0.22, 0.22, 0.95], pair: living, role: right, facing: -15, height: 0.85, name: Speaker right}
       - {kind: listening, at: [11.0, 4.3], facing: 180, room: living, name: Sofa seat}
+      # the robot vacuum by its place at the end of the TV wall; in Live it drives, room by room
+      - {id: vacuum, type: cylinder, kind: vacuum, entity: vacuum.robot, at: [7.3, 2.7], r: 0.17, h: 0.1, material: "#f4f2ee", name: Robot vacuum,
+         track: {source: sensors, position: {x: sensor.robot_vacuum_x, y: sensor.robot_vacuum_y}}}
       - {type: speaker, model: speaker, entity: media_player.kitchen_speaker, kind: speaker, at: [11.55, 8.62], z: 0.91, size: [0.18, 0.18, 0.25], name: Kitchen speaker}
       - {type: radiator, entity: climate.living_room, kind: heat, at: [8.6, 0.25]}
       - {id: fridge, type: fridge, entity: binary_sensor.fridge_door, kind: fridge, at: [7.37, 8.53], rot: 180, size: [0.6, 0.62, 1.85]}
@@ -436,6 +454,10 @@ floors:
         overhang: 0.6
         material: roof_tiles
         chimney: {at: [8.6, 7.2], size: [0.5, 0.5], material: render}
+        solar:
+          # two strings: the slope narrows upwards between its hips
+          - {side: s, at: 6, up: 0.5, rows: 1, columns: 6, entity: sensor.solar_lower_power}
+          - {side: s, at: 6, up: 2.24, rows: 1, columns: 3, entity: sensor.solar_upper_power}
       - {name: Garage roof, type: hip, floor: garage, ridge: y, pitch: 25, overhang: 0.4, material: roof_tiles}
 
 # the fuse box's circuits: what is wired together, apart from any Home Assistant binding

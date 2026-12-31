@@ -176,7 +176,7 @@ import { CAP, CUT, cutAmount, cutFrame, cutUniforms, patchCutaway } from './cuta
 import { dropInnerFloorFaces } from './floor-faces.ts';
 import { hangCeilings, lightCeilings, ownCeilings } from './own-ceilings.ts';
 import { buildingPlace, frameMatrix, ownBox, ownXZ } from './building-place.ts';
-import { buildNav, navAt, navOverlay, navSpawn } from './nav-map.ts';
+import { buildNav, navAt, navOverlay, navSpawn, navSources } from './nav-map.ts';
 import { makeFigure } from './figure.ts';
 import { soilBlock, stackShadow } from './soil.ts';
 import { SHADOW_STEP, onShadowGrid } from './steady-shadow.ts';
@@ -763,22 +763,8 @@ export class HouseCore {
     });
     const floorOf = (o) => { for (let p = o; p; p = p.parent) if (p.userData.floor) return p.userData.floor; return null; };
     const floorNode = (o) => { for (let p = o; p; p = p.parent) if (p.userData.floor) return p; return this._scene; };
-    // Game mode: the meshes a figure can stand on or bump into (everything but door leaves, so
-    // doorways are open, and the rooms' glow plates)
-    this._navSrc = [];
-    model.traverse((o) => {
-      if (!o.isMesh) return;
-      let stairs = false, above = false;
-      for (let p = o; p && !p.userData.floor; p = p.parent) {
-        // parts above the cut are only for looks, except the top half of a stair, which is walked on (#586)
-        if (p.userData.upper) { if (roleOf(p) !== 'stairs') return; above = true; }
-        if (p.userData.well) return;                    // the rail round a stairwell: the drop itself keeps one out (#586)
-        if (roleOf(p) === 'door' || p.userData.room || ['door', 'slide', 'lift'].includes(p.userData.kind)) return;
-        if (roleOf(p) === 'stairs') stairs = true;      // indoor stairs: steps to stand on above floor level
-      }
-      const k = floorOf(o);
-      if (k) this._navSrc.push({ mesh: o, floor: k, stairs, above, wall: WALL_ROLES.has(roleOf(o)) || WALL_ROLES.has(roleOf(o.parent)) });
-    });
+    // Game mode: the meshes a figure can stand on or bump into (nav-map.ts)
+    this._navSrc = navSources(model);
     if (this._config.surroundings !== false) this._surround(model);
     this._mapAndContext();
     this._buildWithin();

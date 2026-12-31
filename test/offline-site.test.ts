@@ -68,10 +68,11 @@ test('every file is listed once with its own hash: the shell at once, library an
   }
   for (const p of ['index.html', 'pwa.js', 'build-worker.js', 'manifest.webmanifest', 'api/examples', 'examples/small-villa/house.yaml']) expect(shell[p]).toBeDefined();
   // every script is there offline from the first visit, but those of Furnish a room (#977) and the garden's
-  // year (#1014, no use without the plant library, which is fetched then too), kept when they are first opened
+  // year (#1014, no use without the plant library, which is fetched then too), kept when they are first opened, and the
+  // agent's chat and Home Assistant's Why did this change?, which this site never opens (#1050)
   const opened = all.filter((x) => isLaterScript(x, () => readFileSync(join(dir, x), 'utf8')));
-  expect(opened.length).toBe(3);
-  expect(opened.reduce((n, p) => n + later[p]![1], 0)).toBeLessThan(110_000);
+  expect(opened.length).toBe(5);
+  expect(opened.reduce((n, p) => n + later[p]![1], 0)).toBeLessThan(155_000);
   for (const p of opened) expect(firstScripts(dir)).not.toContain(p);
   for (const p of all.filter((x) => /^chunk-.*\.(js|css)$/.test(x) && !opened.includes(x))) expect(shell[p]).toBeDefined();
   expect(later['pdfjs/pdf.min.mjs']).toBeDefined();

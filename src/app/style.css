@@ -768,6 +768,7 @@ details.adv .path { font-size: 12px; }
 .render-alt p { margin: 0 0 4px; font-size: 12px; overflow-wrap: anywhere; }
 .render-alt label.r select { flex: 1; min-width: 0; }
 .render-info { font-size: 11px; margin: 4px 0 2px; overflow-wrap: anywhere; }
+label.r:has(+ .render-quality) { display: flex; align-items: center; gap: 8px; }
 .render-quality { font-size: 11px; margin: 4px 0 2px; }
 .render-info .render-address { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .render-sec h5 { margin: 12px 0 5px; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .4px; }
@@ -1058,6 +1059,11 @@ dialog.changes { width: min(520px, 94vw); max-height: 75vh; padding: 14px; }
   #context-bar #drawing-guide button { padding: 3px 7px; }
   #context-bar:has(#drawing-guide:not([hidden])) #tool-options { flex: 1 1 0; min-width: 0; overflow-x: auto; scrollbar-width: none; }
   #context-bar:has(#drawing-guide:not([hidden])) #hint { display: none; }
+}
+/* the kitchen from a planner (#1046): what came in on a line of its own, whole, then the two buttons */
+@container vp (max-width: 700px) {
+  #viewport #context-bar[data-tool=kitchen] #drawing-guide:not([hidden]) { flex-wrap: wrap; }
+  #viewport #context-bar[data-tool=kitchen] #drawing-guide span { flex: 1 1 100%; display: block; overflow: visible; font-size: 12px; }
 }
 :is(#panel, #house-settings) .house-more { margin: 6px 0; }
 /* a unit written after a field, not the box a field sits in */

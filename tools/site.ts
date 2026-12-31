@@ -57,8 +57,9 @@ async function firstModels(examples: string[]): Promise<Set<string>> {
 }
 
 /** Scripts of a tool few open, that only an import() asks for: kept when first used, as the library is. Furnish a room
- *  (#977): its planner and its card. The garden's year (#1014): it draws from the plant library, which is kept then too. */
-export const isLaterScript = (path: string, text: () => string): boolean => /^chunk-.*\.js$/.test(path) && /check:"furnish"|"fits-check"|library\/plants\/index\.json/.test(text());
+ *  (#977): its planner and its card. The garden's year (#1014): it draws from the plant library, which is kept then too.
+ *  And two that the published editor never asks for: the agent's chat (a server's) and Why did this change? (Home Assistant's panel). */
+export const isLaterScript = (path: string, text: () => string): boolean => /^chunk-.*\.js$/.test(path) && /check:"furnish"|"fits-check"|library\/plants\/index\.json|\bas (?:mountAgentPanel|panelWhy)\b/.test(text());
 
 /** Which files the service worker keeps from the first visit (`shell`) and which when first used (`later`). */
 export async function siteFiles(out: string, first: ReadonlySet<string>): Promise<Pick<SiteFiles, 'shell' | 'later'>> {

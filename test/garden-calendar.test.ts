@@ -132,6 +132,14 @@ describe('gaps', () => {
     expect(kinds('[feb-3, mar-3], [apr-1, oct-3]')).toEqual([[], THIRDS, 1]);
     expect(kinds('[jan-1, feb-3], [apr-1, oct-3]')).toEqual([[], THIRDS, 0]);      // nothing in March: a gap to neither question
   });
+  test('bars from March to October: the summary names the season that was checked, not the span of the bars (#1045)', () => {
+    const cal = gardenCalendar(garden('{plant: a}'), [plant('a', 'bloom: {periods: [[mar-1, oct-3]], colours: [white]}\nwinter: {periods: [nov-1, feb-3], what: stems}')]);
+    const drawn = cal.garden.bloom.flatMap((n, i) => (n ? [i + 1] : []));
+    expect([drawn[0], drawn.at(-1)]).toEqual([th('mar-1'), th('oct-3')]);      // wider than what is checked
+    const month = (t: number) => new Intl.DateTimeFormat('en', { month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(2001, Math.floor((t - 1) / 3), 1)));
+    expect(gapsText(cal)).toContain(`no gaps where they are looked for: in flowering from ${month(BLOOM_SEASON[0])} to ${month(BLOOM_SEASON[1])},`);
+  });
+
   test('a bed of unknown plants has no gaps: nothing is known', () => {
     const cal = gardenCalendar(garden('{plant: nobody-knows}'), PLANTS);
     expect([calendarGaps(cal), cal.unknown, cal.garden.plants]).toEqual([[], ['nobody-knows'], 0]);
@@ -192,7 +200,7 @@ describe('peaks', () => {
   test('the whole garden has its own, counted over all beds; a peak without a gap is said beside "no gaps"', () => {
     const cal = gardenCalendar(garden('{plant: a}, {plant: b}, {plant: c}, {plant: d}, {plant: e}'), [plant('a', 'bloom: {periods: [apr-1, oct-3], colours: [white]}\nwinter: {periods: [nov-1, feb-3], what: stems}'), ...['b', 'c', 'd', 'e'].map((id) => plant(id, 'bloom: {periods: [jun-1, jun-2], colours: [white]}'))]);
     expect(cal.peaks.map((p) => [p.bed, p.name, p.plants.length, p.of])).toEqual([[null, 'The whole garden', 4, 5]]);
-    expect(gapsText(cal).split('\n').slice(0, 3).map((l) => l.slice(0, 20))).toEqual(['Border: 4 of its 5 f', 'The whole garden: 4 ', 'no gaps: something i']);
+    expect(gapsText(cal).split('\n').slice(0, 3).map((l) => l.slice(0, 20))).toEqual(['Border: 4 of its 5 f', 'The whole garden: 4 ', 'no gaps where they a']);
   });
   test('the fixture: two beds peak, the front border and what stands in no bed do not, nor the whole garden', () => {
     expect(calendarPeaks(fixture()).map((p) => [p.bed, p.kind, p.plants.length, p.of])).toEqual([['spring', 'together', 4, 5]]);      // Sunny bed's four meet in August, but it flowers from June to September: no peak

@@ -4,7 +4,7 @@
 // quarters, it can be dragged or moved with the arrow keys, and "Put it in" adds it as one step of undo. Escape ends
 // without a change.
 // the reader comes with import() when a planner file is opened (main.ts): only its types here, so the shell stays small
-import type { Fit, PlannerKitchen, PlannerUnit } from '../io/kitchen-planner.ts';
+import type { Fit, PlannerKitchen, PlannerPart, PlannerUnit } from '../io/kitchen-planner.ts';
 type Lib = typeof import('../io/kitchen-planner.ts');
 import { applyCommands, type EditCommand } from './commands.ts';
 import { markedElements } from '../core/certainty.ts';
@@ -20,16 +20,25 @@ export interface KitchenHost {
   /** show the bar again */
   options(): void;
 }
-interface State { lib: Lib; kitchen: PlannerKitchen; file: string; session: number; floor: number; turn: Fit['turn']; shift: [number, number]; against: number; of: number; replace: boolean; byHand: boolean; kept: string[] }
+interface State { lib: Lib; kitchen: PlannerKitchen; file: string; session: number; floor: number; turn: Fit['turn']; shift: [number, number]; against: number; of: number; replace: boolean; byHand: boolean; kept: string[]; said: string }
 
 const TURNS = [0, 90, 180, 270] as const;
+/** The name of a material made of the planner's colours (#1029), in the house's words. */
+export function materialName(part: PlannerPart): string {
+  return { fronts: t('Kitchen fronts'), wall_fronts: t('Wall unit fronts'), worktop: t('Worktop'), plinth: t('Plinth') }[part];
+}
 /** What each piece is called in the house: the house's own words for it (UI language at the time of import). */
 export function pieceName(u: PlannerUnit, fridges: number): string {
+  if (u.linear === 'worktop') return t('Worktop');
+  if (u.linear === 'plinth') return t('Plinth');
+  if (u.linear === 'riser') return t('Riser over the tall cabinets');
   if (u.unit === 'tall_fridge') return fridges ? t('Tall cabinet for a freezer') : t('Tall cabinet for a fridge');
   if (u.sink) return t('Sink cabinet');
-  if (u.hob) return t('Drawers under the hob');
+  if (u.hob && u.unit !== 'base_oven') return t('Drawers under the hob');
+  if (u.unit === 'panel' && u.size[0] <= 0.03) return t('Cover panel');
+  if (u.microwave) return t('Tall cabinet for an oven and a microwave');
   return ({
-    base_drawers: t('Drawer cabinet'), base_door: t('Base cabinet'), base_dishwasher: t('Dishwasher'), base_corner: t('Corner cabinet'),
+    base_drawers: t('Drawer cabinet'), base_door: t('Base cabinet'), base_dishwasher: t('Dishwasher'), base_oven: t('Base cabinet with oven and hob'), base_corner: t('Corner cabinet'),
     wall_door: t('Wall cabinet'), tall_oven: t('Tall cabinet for an oven'), tall_larder: t('Larder cabinet'), panel: t('Filler'), worktop: t('Worktop in the corner'),
   } as Record<string, string>)[u.unit] ?? t('Cabinet');
 }
@@ -50,12 +59,13 @@ export class KitchenTool extends Tool {
   }
 
   get holdsPreview(): boolean { return true; }
-  get guidance() { return this.state ? { step: t('Kitchen from the planner: turn or move it, then put it in.'), finish: false, cancel: true } : null; }
+  /** The bar's own two buttons put the kitchen in and leave it out (#1046). */
+  get guidance() { return this.state ? { step: this.state.said, finish: true, cancel: true, does: t('Put it in') } : null; }
   get active(): boolean { return !!this.state; }
 
   /** Begin with a read kitchen on the floor `floor` (its index): placed where it fits best, or in the middle of the floor. */
   start(lib: Lib, kitchen: PlannerKitchen, file: string, floor: number): void {
-    this.state = { lib, kitchen, file, session: this.ed.session, floor, turn: 0, shift: [0, 0], against: 0, of: 0, replace: true, byHand: false, kept: [] };
+    this.state = { lib, kitchen, file, session: this.ed.session, floor, turn: 0, shift: [0, 0], against: 0, of: 0, replace: true, byHand: false, kept: [], said: '' };
     if (!this.fit()) this.middle();
     this.show();
   }
@@ -85,13 +95,14 @@ export class KitchenTool extends Tool {
     let fridges = 0;
     return s.lib.kitchenOps(s.kitchen, s, { floor: floor?.id ?? '', items: floor?.furniture ?? [], replace: s.replace, prefix: 'kitchen',
       held: heldItems(this.ed.raw), kept: (ids) => { s.kept = ids; },
-      names: (u) => pieceName(u, u.unit === 'tall_fridge' ? fridges++ : 0) }) as unknown as EditCommand[];
+      names: (u) => pieceName(u, u.unit === 'tall_fridge' ? fridges++ : 0), materials: Object.keys(this.ed.doc?.raw().materials ?? {}), materialName }) as unknown as EditCommand[];
   }
   private show(): void {
     const s = this.state;
     if (!s) return;
     const ops = this.ops();
     this.ed.hold({ key: `kitchen ${s.file} ${s.turn} ${s.shift} ${s.replace} ${this.ed.revision}`, apply: (d) => { applyCommands(d, ops, false, { maxOps: ops.length }); } });
+    s.said = this.words();
     this.host.options();
   }
 
@@ -102,15 +113,14 @@ export class KitchenTool extends Tool {
     bar.chips({ id: 'kitchen-turn', label: t('Turn'), value: String(s.turn), options: TURNS.map((n) => ({ value: String(n), label: `${n}°` })),
       onPick: (v) => { const turn = Number(v) as Fit['turn']; if (!this.fit(turn)) { s.turn = turn; this.middle(); } this.show(); } });
     bar.toggle({ id: 'kitchen-replace', label: t('Replace the kitchen units it covers'), checked: s.replace, onChange: (on) => { s.replace = on; this.show(); } });
-    bar.button({ id: 'kitchen-put', label: t('Put it in'), onClick: () => this.take() });
-    bar.button({ id: 'kitchen-cancel', label: t('Cancel'), onClick: () => this.end() });
-    const pieces = s.kitchen.units.length, said = document.createElement('span');
-    said.id = 'kitchen-said';
-    said.setAttribute('role', 'status');
-    el.append(said);
-    said.textContent = (s.byHand ? t('{n} pieces from {file}, placed by hand.', { n: String(pieces), file: s.file }) : (s.against
-      ? t('{n} pieces from {file}; {a} of {b} cabinets have their back against a wall.', { n: String(pieces), file: s.file, a: String(s.against), b: String(s.of) })
-      : t('{n} pieces from {file}. No place on this floor has the cabinets against walls: move it by hand.', { n: String(pieces), file: s.file }))) + (s.replace && s.kept.length ? ' ' + t('{n} confirmed kitchen units stay where they are.', { n: String(s.kept.length) }) : '') + this.inWalls();
+  }
+  /** What came from the file and how it stands, for the bar. */
+  private words(): string {
+    const s = this.state!, n = String(s.kitchen.units.length), file = s.file;
+    return (s.byHand ? t('{n} pieces from {file}, placed by hand.', { n, file }) : s.against
+      ? t('{n} pieces from {file}; {a} of {b} cabinets have their back against a wall.', { n, file, a: String(s.against), b: String(s.of) })
+      : t('{n} pieces from {file}. No place on this floor has the cabinets against walls: move it by hand.', { n, file }))
+      + (s.replace && s.kept.length ? ' ' + t('{n} confirmed kitchen units stay where they are.', { n: String(s.kept.length) }) : '') + this.inWalls();
   }
   /** A word when a piece stands in or beyond a wall where it is now. */
   private inWalls(): string {

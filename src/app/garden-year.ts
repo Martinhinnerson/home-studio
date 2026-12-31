@@ -278,7 +278,7 @@ export function openGardenYear(ed: Editor, host: GardenYearHost): void {
       h('p', { class: 'gy-note gy-zone' }, zoneText(cal.reference)),
       legend,
       ...(bed ? [] : [h('section', { class: 'gy-bed', 'data-bed': '*' }, h('h3', {}, t('The whole garden')), months(), ...summary(cal.garden, cal.gaps, cal.peaks),
-        ...(cal.garden.plants && !cal.gaps.length ? [h('p', { class: 'gy-fine' }, t('No gaps: something is in bloom from April to September, and there is something to look at from April to October and in winter.'))] : []))]),
+        ...(cal.garden.plants && !cal.gaps.length ? [h('p', { class: 'gy-fine' }, t('No gaps where they are looked for: in flowering from April to September, and in anything to look at from April to October and in winter.'))] : []))]),
       ...beds.map((b) => h('section', { class: 'gy-bed', 'data-bed': keyOf(b) }, h('h3', {}, bedName(b)), months(),
         ...b.rows.map((r) => rowOf(r, can)), ...summary(b.summary, b.gaps, b.peaks))),
       ...(unknown.length ? [h('p', { class: 'gy-fine gy-unknown-hint' }, t('The plant library does not have {list} yet. The bars come when the plant is added to the library.', { list: unknown.join(', ') }))] : []),
